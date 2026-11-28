@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>비서 앱</title>
+  <style>
+    /* 배경을 완전히 투명하게 */
+    body {
+      background: transparent;
+      margin: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      /* 창을 드래그해서 옮길 수 있게 */
+      -webkit-app-region: drag;
+    }
+    .character {
+      font-size: 80px;
+      -webkit-app-region: drag;
+      user-select: none;
+    }
+
+    /* 우클릭 메뉴 */
+    #context-menu {
+      display: none;           /* 평소엔 숨김 */
+      position: fixed;
+      background: white;
+      border-radius: 8px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+      padding: 4px 0;
+      min-width: 100px;
+      -webkit-app-region: no-drag;  /* 메뉴는 드래그 안 됨 */
+    }
+    #context-menu button {
+      display: block;
+      width: 100%;
+      padding: 8px 16px;
+      border: none;
+      background: none;
+      text-align: left;
+      cursor: pointer;
+      font-size: 13px;
+      color: #333;
+    }
+    #context-menu button:hover {
+      background: #f0f0f0;
+    }
+  </style>
+</head>
+<body>
+  <div class="character">🐣</div>
+
+  <!-- 우클릭 메뉴 (평소엔 숨겨져 있음) -->
+  <div id="context-menu">
+    <button id="btn-quit">종료</button>
+  </div>
+
+  <script>
+    // ipcRenderer: main.js에 메시지를 보내는 도구
+    const { ipcRenderer } = require('electron')
+
+    const menu = document.getElementById('context-menu')
+
+    // 우클릭하면 메뉴를 클릭한 위치에 표시
+    document.addEventListener('contextmenu', (e) => {
+      e.preventDefault()           // 브라우저 기본 메뉴 막기
+      menu.style.display = 'block'
+      menu.style.left = e.clientX + 'px'
+      menu.style.top = e.clientY + 'px'
+    })
+
+    // 다른 곳 클릭하면 메뉴 숨기기
+    document.addEventListener('click', () => {
+      menu.style.display = 'none'
+    })
+
+    // "종료" 버튼 클릭 → main.js에 메시지 전송
+    document.getElementById('btn-quit').addEventListener('click', () => {
+      ipcRenderer.send('quit-app')
+    })
+  </script>
+</body>
+</html>
