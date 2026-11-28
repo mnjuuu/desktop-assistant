@@ -8,7 +8,8 @@
     body {
       background: transparent;
       width: 180px;
-      height: 220px;
+      height: 100vh;
+      min-height: 220px;
       overflow: hidden;
       -webkit-app-region: drag;
     }
@@ -22,6 +23,11 @@
       height: 160px;
       image-rendering: pixelated;
       -webkit-app-region: drag;
+    }
+
+    #character.notif-active {
+      -webkit-app-region: no-drag;
+      cursor: pointer;
     }
 
     #bubble {
@@ -328,14 +334,15 @@
       currentNotif = notifQueue.shift()
       updateBadge()
 
-      // E1 → E2: 말풍선 표시 → 10초 후 자동닫기
+      // E1(1.6배 느리게) → E2 → 말풍선 표시 → 10초 후 자동닫기
+      characterEl.classList.add('notif-active')
       playMotion('E1', () => {
-        playMotion('E2', null)
+        playMotion('E2', null, 1.6)
         notifText.textContent = currentNotif.text
         notifBubble.classList.add('show')
-        ipcRenderer.send('resize-window', 360)
+        ipcRenderer.send('resize-window', 300)
         notifAutoTimer = setTimeout(() => dismissNotif('seen'), 10000)
-      })
+      }, 1.6)
     }
 
     function dismissNotif(action) {
@@ -356,8 +363,9 @@
           test: n.test || false
         })
       }
-      // E3: 수화기 내리고 A2 복귀
-      playMotion('E3', () => { isIdle = true; playMotion('A2') })
+      characterEl.classList.remove('notif-active')
+      // E3: 1.6배 느리게, 수화기 내리고 A2 복귀
+      playMotion('E3', () => { isIdle = true; playMotion('A2') }, 1.6)
       setTimeout(showNextNotif, 800)
     }
 
