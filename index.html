@@ -2,82 +2,199 @@
 <html>
 <head>
   <meta charset="UTF-8">
-  <title>비서 앱</title>
   <style>
-    /* 배경을 완전히 투명하게 */
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
     body {
       background: transparent;
-      margin: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      height: 100vh;
-      /* 창을 드래그해서 옮길 수 있게 */
+      width: 180px;
+      height: 220px;
+      overflow: hidden;
       -webkit-app-region: drag;
-    }
-    .character {
-      font-size: 80px;
-      -webkit-app-region: drag;
-      user-select: none;
     }
 
-    /* 우클릭 메뉴 */
-    #context-menu {
-      display: none;           /* 평소엔 숨김 */
-      position: fixed;
-      background: white;
-      border-radius: 8px;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.2);
-      padding: 4px 0;
-      min-width: 100px;
-      -webkit-app-region: no-drag;  /* 메뉴는 드래그 안 됨 */
+    #character {
+      position: absolute;
+      bottom: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 160px;
+      height: 160px;
+      image-rendering: pixelated;
+      -webkit-app-region: drag;
     }
-    #context-menu button {
-      display: block;
-      width: 100%;
-      padding: 8px 16px;
+
+    #bubble {
+      position: absolute;
+      bottom: 168px;
+      left: 50%;
+      width: 158px;
+      margin-left: -79px;
+      background: #fff;
+      border-radius: 12px;
+      padding: 7px 10px;
+      font-size: 11px;
+      font-family: -apple-system, sans-serif;
+      line-height: 1.5;
+      text-align: center;
+      color: #222;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.12);
       border: none;
-      background: none;
-      text-align: left;
-      cursor: pointer;
-      font-size: 13px;
-      color: #333;
+      pointer-events: none;
+      -webkit-app-region: no-drag;
+      transform-origin: bottom center;
+      opacity: 0;
+      transform: scale(0);
     }
-    #context-menu button:hover {
-      background: #f0f0f0;
+
+    #bubble::after {
+      content: '';
+      position: absolute;
+      bottom: -7px;
+      left: 50%;
+      margin-left: -7px;
+      border: 7px solid transparent;
+      border-bottom: none;
+      border-top-color: #fff;
+    }
+
+    @keyframes balloon-in {
+      0%   { transform: scale(0.05); opacity: 0; }
+      55%  { transform: scale(1.08); opacity: 1; }
+      75%  { transform: scale(0.96); }
+      100% { transform: scale(1);    opacity: 1; }
+    }
+
+    @keyframes balloon-out {
+      0%   { transform: scale(1); opacity: 1; }
+      100% { transform: scale(0.05); opacity: 0; }
+    }
+
+    #bubble.show {
+      animation: balloon-in 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    #bubble.hide {
+      animation: balloon-out 0.25s ease-in forwards;
     }
   </style>
 </head>
 <body>
-  <div class="character">🐣</div>
 
-  <!-- 우클릭 메뉴 (평소엔 숨겨져 있음) -->
-  <div id="context-menu">
-    <button id="btn-quit">종료</button>
-  </div>
+  <div id="bubble"></div>
+  <img id="character" src="" alt="">
 
   <script>
-    // ipcRenderer: main.js에 메시지를 보내는 도구
-    const { ipcRenderer } = require('electron')
+    const { ipcRenderer, webUtils } = require('electron')
+    const path = require('path')
+    const fs = require('fs')
 
-    const menu = document.getElementById('context-menu')
+    const ASSETS_DIR = path.join(__dirname, 'assets')
+    const manifest = JSON.parse(fs.readFileSync(path.join(ASSETS_DIR, 'manifest.json'), 'utf8'))
 
-    // 우클릭하면 메뉴를 클릭한 위치에 표시
+    const characterEl = document.getElementById('character')
+    const bubbleEl = document.getElementById('bubble')
+    let motionTimer = null
+    let bubbleTimer = null
+    let isIdle = true
+
+    function showBubble(text, durationMs = 4000) {
+      if (bubbleTimer) clearTimeout(bubbleTimer)
+      bubbleEl.classList.remove('show', 'hide')
+      bubbleEl.textContent = text
+      void bubbleEl.offsetWidth // reflow
+      bubbleEl.classList.add('show')
+      bubbleTimer = setTimeout(() => {
+        bubbleEl.classList.remove('show')
+        bubbleEl.classList.add('hide')
+      }, durationMs)
+    }
+
+    // speed: 1.0=보통, 2.0=2배 느림
+    function playMotion(motionId, onFinish, speed = 1.0) {
+      if (motionTimer) clearTimeout(motionTimer)
+
+      const motion = manifest.motions.find(m => m.id === motionId)
+      if (!motion) return
+
+      let frameIndex = 0
+
+      function showFrame() {
+        const frameName = motion.frames[frameIndex]
+        characterEl.src = path.join(ASSETS_DIR, motion.folder, frameName)
+
+        const duration = motion.durationsMs[frameIndex] * speed
+        frameIndex++
+
+        if (frameIndex < motion.frames.length) {
+          motionTimer = setTimeout(showFrame, duration)
+        } else if (motion.loop) {
+          frameIndex = 0
+          motionTimer = setTimeout(showFrame, duration)
+        } else if (motion.holdLast) {
+          // 마지막 프레임 유지
+        } else {
+          if (onFinish) onFinish()
+          else playMotion('A2')
+        }
+      }
+
+      showFrame()
+    }
+
+    playMotion('A2')
+
+    // 액막이: 30분마다, 고구마: 60분마다 (유휴 상태일 때만)
+    setInterval(() => {
+      if (isIdle) playMotion('A3', () => { isIdle = true; playMotion('A2') })
+    }, 30 * 60 * 1000)
+
+    setInterval(() => {
+      if (isIdle) playMotion('A4', () => { isIdle = true; playMotion('A2') })
+    }, 60 * 60 * 1000)
+
+    // 우클릭 → 네이티브 메뉴 (main.js에서 처리)
     document.addEventListener('contextmenu', (e) => {
-      e.preventDefault()           // 브라우저 기본 메뉴 막기
-      menu.style.display = 'block'
-      menu.style.left = e.clientX + 'px'
-      menu.style.top = e.clientY + 'px'
+      e.preventDefault()
+      ipcRenderer.send('show-context-menu')
     })
 
-    // 다른 곳 클릭하면 메뉴 숨기기
-    document.addEventListener('click', () => {
-      menu.style.display = 'none'
+    // PDF 드래그&드롭
+    document.addEventListener('dragover', (e) => e.preventDefault())
+
+    document.addEventListener('drop', (e) => {
+      e.preventDefault()
+      const files = Array.from(e.dataTransfer.files)
+      const pdfs = files.filter(f => f.name.endsWith('.pdf'))
+      if (pdfs.length === 0) return
+
+      // webUtils.getPathForFile: 최신 Electron에서 파일 경로 얻는 방법
+      const pdfPaths = pdfs.map(f => webUtils.getPathForFile(f))
+      processPDFs(pdfPaths)
     })
 
-    // "종료" 버튼 클릭 → main.js에 메시지 전송
-    document.getElementById('btn-quit').addEventListener('click', () => {
-      ipcRenderer.send('quit-app')
+    function processPDFs(pdfPaths) {
+      isIdle = false
+      showBubble(`아씨, PDF ${pdfPaths.length}개\n받았어욥! 지금 0% 진행했어욥`, 7000)
+      playMotion('B2', () => {
+        playMotion('C3')
+        ipcRenderer.send('process-pdfs', pdfPaths)
+      }, 1.8)
+    }
+
+    ipcRenderer.on('progress', (event, text) => {
+      showBubble(text, 5000)
+    })
+
+    ipcRenderer.on('process-done', (event, outputPath) => {
+      showBubble('아씨, 다 됐어욥!\n페이퍼스튜디오로\n보내는 중이에욥~', 4000)
+      playMotion('C5', () => playMotion('D1', () => { isIdle = true; playMotion('A2') }))
+    })
+
+    ipcRenderer.on('process-error', () => {
+      showBubble('아씨, 뭔가 터졌어욥...\n다시 시도해봐욥', 5000)
+      isIdle = true
+      playMotion('A2')
     })
   </script>
 </body>
