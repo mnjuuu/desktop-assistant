@@ -279,9 +279,13 @@
 
     function showNextNotif() {
       if (currentNotif || notifQueue.length === 0) return
+      // 진행률 말풍선이 보이는 중이면 잠깐 대기
+      if (bubbleEl.classList.contains('show')) {
+        setTimeout(showNextNotif, 1000)
+        return
+      }
       currentNotif = notifQueue.shift()
       updateBadge()
-
       notifText.textContent = currentNotif.text
       notifBubble.classList.add('show')
       ipcRenderer.send('resize-window', 360)
