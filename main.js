@@ -1,13 +1,66 @@
 // Electron에서 필요한 도구 두 개를 가져온다
 // app: 앱 전체의 생명주기 관리 (켜기/끄기)
 // BrowserWindow: 창을 만드는 도구
-const { app, BrowserWindow, ipcMain, Menu, MenuItem } = require('electron')
+const { app, BrowserWindow, ipcMain, Menu, MenuItem, dialog } = require('electron')
 const { execFile, exec } = require('child_process')
 const path = require('path')
 const fs = require('fs')
 const os = require('os')
 const http = require('http')
 const { marked } = require('marked')
+
+// ── 설정 및 메일박스 상태 ──────────────────────────────
+const CONFIG_PATH = path.join(app.getPath('userData'), 'config.json')
+const STATE_PATH  = path.join(app.getPath('userData'), 'mailbox-state.json')
+
+function loadConfig() {
+  try { return JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8')) } catch { return {} }
+}
+function saveConfig(c) { fs.writeFileSync(CONFIG_PATH, JSON.stringify(c, null, 2)) }
+
+function loadState() {
+  try { return JSON.parse(fs.readFileSync(STATE_PATH, 'utf8')) }
+  catch { return { seen: {}, completed: [], snoozed: {} } }
+}
+function saveState(s) { fs.writeFileSync(STATE_PATH, JSON.stringify(s, null, 2)) }
+
+// ── 메일박스 감시 ──────────────────────────────────────
+let mainWin = null
+let mailboxWatcher = null
+let pollTimer = null
+
+function checkInbox(inboxPath) {
+  if (!mainWin) return
+  const state = loadState()
+  const now = new Date()
+  let files
+  try { files = fs.readdirSync(inboxPath) } catch { return }
+
+  const pending = []
+  for (const file of files) {
+    if (!file.startsWith('notification--') || !file.endsWith('.json')) continue
+    try {
+      const data = JSON.parse(fs.readFileSync(path.join(inboxPath, file), 'utf8'))
+      if (data.schemaVersion !== 1 || data.kind !== 'notification') continue
+      if (data.expiresAt && new Date(data.expiresAt) < now) continue
+      if (state.completed.includes(data.taskId)) continue
+      if (state.snoozed[data.taskId] && new Date(state.snoozed[data.taskId]) > now) continue
+      if (state.seen[data.notificationId]) continue
+      pending.push(data)
+    } catch { continue }
+  }
+  if (pending.length > 0) mainWin.webContents.send('mailbox-notifications', pending)
+}
+
+function startMailboxWatcher(mailboxFolder) {
+  if (mailboxWatcher) { mailboxWatcher.close(); mailboxWatcher = null }
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null }
+  const inboxPath = path.join(mailboxFolder, 'inbox')
+  if (!fs.existsSync(inboxPath)) return
+  checkInbox(inboxPath)
+  mailboxWatcher = fs.watch(inboxPath, () => checkInbox(inboxPath))
+  pollTimer = setInterval(() => checkInbox(inboxPath), 5 * 60 * 1000)
+}
 
 // 창을 만드는 함수
 function createWindow() {
@@ -26,21 +79,88 @@ function createWindow() {
     }
   })
 
-  // 이 창에 index.html을 불러온다
   win.loadFile('index.html')
+  mainWin = win
 }
 
 // 앱이 준비되면 창을 만든다
 // 'ready' 이벤트: Electron이 완전히 로드됐을 때 발생
-app.whenReady().then(createWindow)
+app.whenReady().then(() => {
+  createWindow()
+  const config = loadConfig()
+  if (config.mailboxFolder) startMailboxWatcher(config.mailboxFolder)
+})
 
 ipcMain.on('quit-app', () => app.quit())
 
 // 네이티브 우클릭 메뉴
 ipcMain.on('show-context-menu', (event) => {
   const menu = new Menu()
+  menu.append(new MenuItem({ label: '우편함 폴더 설정', click: () => event.sender.send('open-mailbox-settings') }))
+  menu.append(new MenuItem({ type: 'separator' }))
   menu.append(new MenuItem({ label: '종료', click: () => app.quit() }))
   menu.popup({ window: BrowserWindow.fromWebContents(event.sender) })
+})
+
+// 우편함 폴더 선택
+ipcMain.handle('select-mailbox-folder', async () => {
+  const result = await dialog.showOpenDialog(mainWin, {
+    properties: ['openDirectory'],
+    title: '두기 우편함 상위 폴더 선택 (inbox·receipts가 들어있는 폴더)'
+  })
+  if (result.canceled) return null
+  const folder = result.filePaths[0]
+  const config = loadConfig()
+  config.mailboxFolder = folder
+  saveConfig(config)
+  startMailboxWatcher(folder)
+  return folder
+})
+
+ipcMain.handle('get-mailbox-folder', () => loadConfig().mailboxFolder || null)
+
+// 창 높이 조절 (알림 표시 시)
+ipcMain.on('resize-window', (event, height) => {
+  if (mainWin) mainWin.setSize(180, height)
+})
+
+// 영수증 쓰기
+ipcMain.on('write-receipt', (event, { notificationId, taskId, action, snoozeUntil, test }) => {
+  const config = loadConfig()
+  if (!config.mailboxFolder) return
+  const receiptsPath = path.join(config.mailboxFolder, 'receipts')
+  try { fs.mkdirSync(receiptsPath, { recursive: true }) } catch {}
+
+  const receiptId = `${notificationId}-${action}-${Date.now()}`
+  const receipt = { schemaVersion: 1, kind: 'receipt', receiptId, notificationId, taskId, test: !!test, action, actedAt: new Date().toISOString() }
+  if (action === 'snoozed') receipt.snoozeUntil = snoozeUntil || new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString()
+
+  const finalPath = path.join(receiptsPath, `receipt--${receiptId}.json`)
+  const tmpPath = finalPath + '.tmp'
+  try {
+    fs.writeFileSync(tmpPath, JSON.stringify(receipt, null, 2))
+    fs.renameSync(tmpPath, finalPath)
+  } catch (err) {
+    console.error('영수증 쓰기 실패:', err)
+    return
+  }
+
+  const state = loadState()
+  state.seen[notificationId] = true
+  if (action === 'completed') {
+    if (!state.completed.includes(taskId)) state.completed.push(taskId)
+    delete state.snoozed[taskId]
+  } else if (action === 'snoozed') {
+    state.snoozed[taskId] = receipt.snoozeUntil
+  }
+  saveState(state)
+})
+
+// 확인만 누른 경우 (말풍선 닫기, 완료 아님)
+ipcMain.on('mark-seen', (event, { notificationId }) => {
+  const state = loadState()
+  state.seen[notificationId] = true
+  saveState(state)
 })
 
 // PDF 처리 요청

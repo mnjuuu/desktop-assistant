@@ -77,11 +77,99 @@
     #bubble.hide {
       animation: balloon-out 0.25s ease-in forwards;
     }
+
+    /* 메일박스 알림 말풍선 */
+    #notif-bubble {
+      position: absolute;
+      bottom: 168px;
+      left: 50%;
+      width: 158px;
+      margin-left: -79px;
+      background: #fff;
+      border-radius: 12px;
+      padding: 8px 10px 6px;
+      font-size: 11px;
+      font-family: -apple-system, sans-serif;
+      line-height: 1.5;
+      color: #222;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+      pointer-events: auto;
+      -webkit-app-region: no-drag;
+      transform-origin: bottom center;
+      display: none;
+    }
+
+    #notif-bubble::after {
+      content: '';
+      position: absolute;
+      bottom: -7px;
+      left: 50%;
+      margin-left: -7px;
+      border: 7px solid transparent;
+      border-bottom: none;
+      border-top-color: #fff;
+    }
+
+    #notif-bubble.show {
+      display: block;
+      animation: balloon-in 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    #notif-text {
+      margin-bottom: 6px;
+      word-break: keep-all;
+    }
+
+    #notif-buttons {
+      display: flex;
+      gap: 4px;
+      justify-content: center;
+    }
+
+    #notif-buttons button {
+      flex: 1;
+      padding: 3px 0;
+      border: 1px solid #ddd;
+      border-radius: 6px;
+      background: #f5f5f5;
+      font-size: 10px;
+      cursor: pointer;
+      -webkit-app-region: no-drag;
+    }
+
+    #notif-buttons button:hover { background: #e8e8e8; }
+    #notif-buttons .btn-done { background: #222; color: #fff; border-color: #222; }
+    #notif-buttons .btn-done:hover { background: #444; }
+
+    #notif-badge {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      background: #ff3b30;
+      color: #fff;
+      border-radius: 10px;
+      padding: 1px 5px;
+      font-size: 10px;
+      font-family: -apple-system, sans-serif;
+      font-weight: bold;
+      display: none;
+      pointer-events: none;
+      -webkit-app-region: no-drag;
+    }
   </style>
 </head>
 <body>
 
   <div id="bubble"></div>
+  <div id="notif-bubble">
+    <div id="notif-text"></div>
+    <div id="notif-buttons">
+      <button id="btn-seen">확인</button>
+      <button id="btn-snooze">나중에</button>
+      <button id="btn-done" class="btn-done">완료</button>
+    </div>
+  </div>
+  <div id="notif-badge"></div>
   <img id="character" src="" alt="">
 
   <script>
@@ -182,6 +270,79 @@
       }, 1.8)
     }
 
+    // ── 메일박스 알림 ──────────────────────────────────
+    const notifBubble = document.getElementById('notif-bubble')
+    const notifText   = document.getElementById('notif-text')
+    const notifBadge  = document.getElementById('notif-badge')
+    let notifQueue = []
+    let currentNotif = null
+
+    function showNextNotif() {
+      if (currentNotif || notifQueue.length === 0) return
+      currentNotif = notifQueue.shift()
+      updateBadge()
+
+      notifText.textContent = currentNotif.text
+      notifBubble.classList.add('show')
+      ipcRenderer.send('resize-window', 360)
+    }
+
+    function dismissNotif(action) {
+      if (!currentNotif) return
+      const n = currentNotif
+      currentNotif = null
+      notifBubble.classList.remove('show')
+      ipcRenderer.send('resize-window', 220)
+
+      if (action === 'seen') {
+        ipcRenderer.send('mark-seen', { notificationId: n.notificationId })
+      } else {
+        ipcRenderer.send('write-receipt', {
+          notificationId: n.notificationId,
+          taskId: n.taskId,
+          action,
+          test: n.test || false
+        })
+      }
+      setTimeout(showNextNotif, 400)
+    }
+
+    function updateBadge() {
+      const count = notifQueue.length + (currentNotif ? 0 : 0)
+      if (notifQueue.length > 0) {
+        notifBadge.style.display = 'block'
+        notifBadge.textContent = notifQueue.length
+      } else {
+        notifBadge.style.display = 'none'
+      }
+    }
+
+    document.getElementById('btn-seen').addEventListener('click', () => dismissNotif('seen'))
+    document.getElementById('btn-snooze').addEventListener('click', () => dismissNotif('snoozed'))
+    document.getElementById('btn-done').addEventListener('click', () => dismissNotif('completed'))
+
+    ipcRenderer.on('mailbox-notifications', (event, notifications) => {
+      for (const n of notifications) {
+        if (!notifQueue.find(q => q.notificationId === n.notificationId) &&
+            (!currentNotif || currentNotif.notificationId !== n.notificationId)) {
+          notifQueue.push(n)
+        }
+      }
+      updateBadge()
+      showNextNotif()
+    })
+
+    ipcRenderer.on('open-mailbox-settings', async () => {
+      const folder = await ipcRenderer.invoke('select-mailbox-folder')
+      if (folder) showBubble('아씨, 우편함 폴더\n설정 완료욥!', 3000)
+    })
+
+    // 앱 시작 시 폴더 확인
+    ipcRenderer.invoke('get-mailbox-folder').then(folder => {
+      if (!folder) showBubble('아씨, 우클릭해서\n우편함 설정해욥!', 5000)
+    })
+
+    // ───────────────────────────────────────────────────
     ipcRenderer.on('progress', (event, text) => {
       showBubble(text, 5000)
     })
