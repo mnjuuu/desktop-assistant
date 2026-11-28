@@ -51,6 +51,7 @@
       transform-origin: bottom center;
       opacity: 0;
       transform: scale(0);
+      z-index: 20;
     }
 
     #bubble::after {
@@ -88,6 +89,7 @@
     #notif-bubble {
       position: absolute;
       bottom: 168px;
+      z-index: 20;
       left: 50%;
       width: 158px;
       margin-left: -79px;
@@ -167,8 +169,9 @@
 
     #notif-badge {
       position: absolute;
-      bottom: 158px;
-      right: 8px;
+      bottom: 125px;
+      right: 12px;
+      z-index: 21;
       background: #ff3b30;
       color: #fff;
       border-radius: 10px;
@@ -339,6 +342,8 @@
       playMotion('E1', () => {
         playMotion('E2', null, 1.6)
         notifText.textContent = currentNotif.text
+        notifBubble.classList.remove('show')
+        void notifBubble.offsetWidth
         notifBubble.classList.add('show')
         ipcRenderer.send('resize-window', 300)
         notifAutoTimer = setTimeout(() => dismissNotif('seen'), 10000)
