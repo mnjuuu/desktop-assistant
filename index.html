@@ -161,8 +161,8 @@
 
     #notif-badge {
       position: absolute;
-      top: 6px;
-      right: 6px;
+      bottom: 158px;
+      right: 8px;
       background: #ff3b30;
       color: #fff;
       border-radius: 10px;
@@ -317,6 +317,7 @@
     const notifBadge  = document.getElementById('notif-badge')
     let notifQueue = []
     let currentNotif = null
+    let notifAutoTimer = null
 
     function showNextNotif() {
       if (currentNotif || notifQueue.length === 0) return
@@ -327,17 +328,19 @@
       currentNotif = notifQueue.shift()
       updateBadge()
 
-      // E1: 도착 모션 → 완료되면 E2: 말풍선 표시
+      // E1 → E2: 말풍선 표시 → 10초 후 자동닫기
       playMotion('E1', () => {
-        playMotion('E2', null) // holdLast:true — 버튼 누를 때까지 유지
+        playMotion('E2', null)
         notifText.textContent = currentNotif.text
         notifBubble.classList.add('show')
         ipcRenderer.send('resize-window', 360)
+        notifAutoTimer = setTimeout(() => dismissNotif('seen'), 10000)
       })
     }
 
     function dismissNotif(action) {
       if (!currentNotif) return
+      clearTimeout(notifAutoTimer)
       const n = currentNotif
       currentNotif = null
       notifBubble.classList.remove('show')
@@ -371,6 +374,12 @@
     document.getElementById('btn-seen').addEventListener('click', () => dismissNotif('seen'))
     document.getElementById('btn-snooze').addEventListener('click', () => dismissNotif('snoozed'))
     document.getElementById('btn-done').addEventListener('click', () => dismissNotif('completed'))
+
+    // 두기 클릭 = 확인 (알림 중일 때만)
+    characterEl.addEventListener('click', () => {
+      if (currentNotif) dismissNotif('seen')
+    })
+    characterEl.style.cursor = 'default'
 
     ipcRenderer.on('mailbox-notifications', (event, notifications) => {
       for (const n of notifications) {
