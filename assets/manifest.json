@@ -258,6 +258,59 @@
       ]
     },
     {
+      "id": "E1",
+      "name": "mail_arrival",
+      "folder": "motions/E1_mail_arrival",
+      "frames": [
+        "E1_mail_arrival_01.png",
+        "E1_mail_arrival_02.png",
+        "E1_mail_arrival_03.png",
+        "E1_mail_arrival_02.png",
+        "E1_mail_arrival_03.png",
+        "E1_mail_arrival_04.png",
+        "E1_mail_arrival_05.png",
+        "E1_mail_arrival_06.png"
+      ],
+      "fps": 8,
+      "loop": false,
+      "holdLast": true,
+      "durationsMs": [500, 140, 140, 110, 150, 160, 170, 170]
+    },
+    {
+      "id": "E2",
+      "name": "mail_talk",
+      "folder": "motions/E2_mail_talk",
+      "frames": [
+        "E2_mail_talk_01.png",
+        "E2_mail_talk_02.png",
+        "E2_mail_talk_03.png",
+        "E2_mail_talk_02.png",
+        "E2_mail_talk_01.png",
+        "E2_mail_talk_03.png",
+        "E2_mail_talk_02.png",
+        "E2_mail_talk_03.png",
+        "E2_mail_talk_01.png"
+      ],
+      "fps": 8,
+      "loop": false,
+      "holdLast": true,
+      "durationsMs": [120, 130, 120, 140, 110, 120, 140, 120, 190]
+    },
+    {
+      "id": "E3",
+      "name": "mail_put_away",
+      "folder": "motions/E3_mail_put_away",
+      "frames": [
+        "E3_mail_put_away_01.png",
+        "E3_mail_put_away_02.png",
+        "E3_mail_put_away_03.png"
+      ],
+      "fps": 8,
+      "loop": false,
+      "holdLast": false,
+      "durationsMs": [140, 150, 150]
+    },
+    {
       "id": "D5",
       "name": "slow",
       "folder": "motions/D5_slow",

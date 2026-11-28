@@ -141,6 +141,24 @@
     #notif-buttons .btn-done { background: #222; color: #fff; border-color: #222; }
     #notif-buttons .btn-done:hover { background: #444; }
 
+    #timer {
+      position: absolute;
+      bottom: 152px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-family: 'Courier New', monospace;
+      font-size: 13px;
+      font-weight: bold;
+      color: #fff;
+      background: rgba(0,0,0,0.55);
+      padding: 2px 7px;
+      border-radius: 5px;
+      letter-spacing: 2px;
+      pointer-events: none;
+      -webkit-app-region: no-drag;
+      display: none;
+    }
+
     #notif-badge {
       position: absolute;
       top: 6px;
@@ -169,6 +187,7 @@
       <button id="btn-done" class="btn-done">완료</button>
     </div>
   </div>
+  <div id="timer">00:00</div>
   <div id="notif-badge"></div>
   <img id="character" src="" alt="">
 
@@ -181,10 +200,31 @@
     const manifest = JSON.parse(fs.readFileSync(path.join(ASSETS_DIR, 'manifest.json'), 'utf8'))
 
     const characterEl = document.getElementById('character')
-    const bubbleEl = document.getElementById('bubble')
+    const bubbleEl    = document.getElementById('bubble')
+    const timerEl     = document.getElementById('timer')
     let motionTimer = null
     let bubbleTimer = null
     let isIdle = true
+    let timerInterval = null
+    let timerSeconds = 0
+
+    function startTimer() {
+      timerSeconds = 0
+      timerEl.textContent = '00:00'
+      timerEl.style.display = 'block'
+      timerInterval = setInterval(() => {
+        timerSeconds++
+        const m = String(Math.floor(timerSeconds / 60)).padStart(2, '0')
+        const s = String(timerSeconds % 60).padStart(2, '0')
+        timerEl.textContent = `${m}:${s}`
+      }, 1000)
+    }
+
+    function stopTimer() {
+      clearInterval(timerInterval)
+      timerInterval = null
+      timerEl.style.display = 'none'
+    }
 
     function showBubble(text, durationMs = 4000) {
       if (bubbleTimer) clearTimeout(bubbleTimer)
@@ -263,6 +303,7 @@
 
     function processPDFs(pdfPaths) {
       isIdle = false
+      startTimer()
       showBubble(`아씨, PDF ${pdfPaths.length}개\n받았어욥! 지금 0% 진행했어욥`, 7000)
       playMotion('B2', () => {
         playMotion('C3')
@@ -279,16 +320,20 @@
 
     function showNextNotif() {
       if (currentNotif || notifQueue.length === 0) return
-      // 진행률 말풍선이 보이는 중이면 잠깐 대기
       if (bubbleEl.classList.contains('show')) {
         setTimeout(showNextNotif, 1000)
         return
       }
       currentNotif = notifQueue.shift()
       updateBadge()
-      notifText.textContent = currentNotif.text
-      notifBubble.classList.add('show')
-      ipcRenderer.send('resize-window', 360)
+
+      // E1: 도착 모션 → 완료되면 E2: 말풍선 표시
+      playMotion('E1', () => {
+        playMotion('E2', null) // holdLast:true — 버튼 누를 때까지 유지
+        notifText.textContent = currentNotif.text
+        notifBubble.classList.add('show')
+        ipcRenderer.send('resize-window', 360)
+      })
     }
 
     function dismissNotif(action) {
@@ -308,7 +353,9 @@
           test: n.test || false
         })
       }
-      setTimeout(showNextNotif, 400)
+      // E3: 수화기 내리고 A2 복귀
+      playMotion('E3', () => { isIdle = true; playMotion('A2') })
+      setTimeout(showNextNotif, 800)
     }
 
     function updateBadge() {
@@ -352,11 +399,13 @@
     })
 
     ipcRenderer.on('process-done', (event, outputPath) => {
+      stopTimer()
       showBubble('아씨, 다 됐어욥!\n페이퍼스튜디오로\n보내는 중이에욥~', 4000)
       playMotion('C5', () => playMotion('D1', () => { isIdle = true; playMotion('A2') }))
     })
 
     ipcRenderer.on('process-error', () => {
+      stopTimer()
       showBubble('아씨, 뭔가 터졌어욥...\n다시 시도해봐욥', 5000)
       isIdle = true
       playMotion('A2')
