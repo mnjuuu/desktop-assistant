@@ -2,7 +2,8 @@
 # 두기.app 만들기 — 프로젝트에 이미 있는 Electron.app에 두기 코드를 넣어 포장 (추가 설치 없음)
 #   ./scripts/build-app.sh            → build/두기.app 생성
 #   ./scripts/build-app.sh --install  → 생성 후 /Applications/두기.app 교체하고 실행
-# 서명: 기본은 임시 서명(-). 키체인에 자체 서명 인증서를 만들었다면 DUGI_SIGN_ID="인증서 이름"으로 지정
+# 서명: 로그인 키체인의 자체 서명 인증서 "Dugi Local Code Signing"이 있으면 그걸로, 없으면 임시 서명(-).
+#   같은 인증서로 서명해야 다시 빌드해도 macOS가 같은 앱으로 보고 손쉬운 사용 권한이 유지됨
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
@@ -10,7 +11,11 @@ OUT="$ROOT/build"
 APP="$OUT/두기.app"
 RES="$APP/Contents/Resources"
 PLIST="$APP/Contents/Info.plist"
-SIGN_ID="${DUGI_SIGN_ID:--}"
+DEFAULT_SIGN_ID="-"
+if security find-identity -p codesigning 2>/dev/null | grep -q "Dugi Local Code Signing"; then
+  DEFAULT_SIGN_ID="Dugi Local Code Signing"
+fi
+SIGN_ID="${DUGI_SIGN_ID:-$DEFAULT_SIGN_ID}"
 VERSION="$(node -p "require('./package.json').version")"
 
 echo "1/6 도우미 프로그램 컴파일 (열품타, 밝기)"

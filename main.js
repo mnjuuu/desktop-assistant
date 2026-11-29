@@ -77,6 +77,7 @@ if (!app.requestSingleInstanceLock()) app.exit(0)
 const WIN_WIDTH = 320
 const WIN_HEIGHT = 560
 const CHAR_HEIGHT = 160
+const CHAR_TOP_MARGIN = 25   // 두기 그림 위쪽 투명 여백
 
 function savedWindowPosition() {
   const pos = loadConfig().winPos
@@ -119,6 +120,7 @@ function createWindow() {
     transparent: true,      // 창 배경 투명하게
     alwaysOnTop: true,      // 다른 창 위에 항상 고정
     resizable: false,       // 크기 고정
+    enableLargerThanScreen: true,   // 창 위쪽이 메뉴 막대 위·화면 밖으로 나가도 macOS가 끌어내리지 않게
     hasShadow: false,
     webPreferences: {
       nodeIntegration: true,
@@ -155,12 +157,11 @@ ipcMain.on('drag-window', (event, { dx, dy }) => {
   if (!mainWin) return
   const [x, y] = mainWin.getPosition()
   const [w, h] = mainWin.getSize()
-  const display = screen.getDisplayNearestPoint({ x, y })
+  // 창 위쪽은 화면 밖일 수 있어서 두기 몸 위치로 화면을 고름
+  const display = screen.getDisplayNearestPoint({ x: x + Math.round(w / 2), y: y + h - CHAR_HEIGHT / 2 })
   const sb = display.bounds
-  const wb = display.workArea
-  const menuBarH = wb.y - sb.y || 25
-  // 캐릭터 머리가 메뉴바 하단에 닿는 위치까지 올라갈 수 있고, 아래로는 머리 40px은 보이게
-  const minY = sb.y + menuBarH - (h - CHAR_HEIGHT)
+  // 머리 끝(그림 위 투명 여백 25px 아래)이 화면 맨 위 메뉴 막대까지 올라갈 수 있고, 아래로는 머리 40px은 보이게
+  const minY = sb.y - CHAR_TOP_MARGIN - (h - CHAR_HEIGHT)
   const maxY = sb.y + sb.height - 40 - (h - CHAR_HEIGHT)
   const newX = Math.round(x + dx)
   const newY = Math.min(Math.max(Math.round(y + dy), minY), maxY)

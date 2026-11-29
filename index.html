@@ -1318,7 +1318,7 @@
       if (currentNotif) { dismissNotif('seen'); return }
       if (menuAnimating) return
       if (yptStudy) {
-        showBubble(`아씨, 지금 ${yptStudy.subject} 공부 중이에욥!\n우클릭하면 중지·과목 변경이 있어욥`, 3500)
+        showBubble(`아씨, 지금 ${yptStudy.subject} 공부 중이에욥!\n더블클릭하면 그만할 수 있고, 우클릭엔 과목 변경도 있어욥`, 4000)
         return
       }
       if (studySummaryEl.style.display === 'block') { hideStudySummary(); return }
@@ -1375,10 +1375,14 @@
     // 외부 클릭/ESC로 메뉴 닫기
     document.addEventListener('click', (e) => {
       if (menuOpen && e.target !== characterEl && (!menuIconBtn || !menuIconBtn.contains(e.target)) && (!blogIconBtn || !blogIconBtn.contains(e.target))) closeMenu()
-      if (actionBubble.style.display !== 'none' && !actionBubble.contains(e.target)) closeActionBubble()
+      if (actionBubble.style.display !== 'none' && !actionBubble.contains(e.target) && e.target !== characterEl) closeActionBubble()
     })
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && menuOpen) closeMenu()
+      if (actionBubble.style.display !== 'none' && document.getElementById('action-btns').style.display !== 'none') {
+        if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); document.getElementById('btn-action-yes').click() }
+        else if (e.key === 'Escape') document.getElementById('btn-action-no').click()
+      }
     })
     // ────────────────────────────────────────────────────────
 
@@ -1872,10 +1876,7 @@
     async function handleCharacterDoubleClick() {
       if (currentNotif || menuAnimating || yptBusy) return
       hideStudySummary()
-      if (yptStudy) {
-        showBubble(`아씨, 지금 ${yptStudy.subject} 공부 중이에욥!\n우클릭하면 중지·과목 변경이 있어욥`, 3500)
-        return
-      }
+      if (yptStudy) { confirmStopStudy(); return }
       if (menuOpen) closeMenu()
       if (!isIdle) { showBubble('아씨, 지금 다른 일 하는 중이에욥!', 2500); return }
       isIdle = false
@@ -2034,6 +2035,20 @@
           : '아씨, 열품타 기록이 안 늘었어욥... 열품타에서 한번 확인해줘욥'
       }
       showStudySummary(message, list || yptSubjects, subject)
+    }
+
+    // 공부 중 더블클릭 → "공부 그만하시려구요?" 웅(기본, Enter) / 아니
+    function confirmStopStudy() {
+      if (!yptStudy || yptBusy) return
+      const yes = document.getElementById('btn-action-yes')
+      const no = document.getElementById('btn-action-no')
+      actionMsg.textContent = `아씨, ${yptStudy.subject} 공부 그만하시려구요?`
+      yes.onclick = () => { closeActionBubble(); stopStudy() }
+      no.onclick = () => closeActionBubble()
+      document.getElementById('action-btns').style.display = 'flex'
+      hideBubble()
+      showActionBubble()
+      setTimeout(() => yes.focus(), 30)
     }
 
     async function stopStudy() {
