@@ -2407,7 +2407,16 @@
     }
     // 좌우 벽: 두기가 화면 위쪽 절반에 있으면 창을 위로 올려 말풍선이 아래로 펼쳐질 자리를, 아래쪽이면 위로 펼칠 자리를 만듦
     async function reframeDock() {
-      if (!edge || (edge.side !== 'left' && edge.side !== 'right')) return
+      if (!edge) return
+      if (edge.side === 'top' || edge.side === 'bottom') {
+        // 천장·바닥: 모서리 근처라 창이 화면 밖으로 나가 있으면, 두기 자리는 그대로 두고 창만 화면 안으로 (말풍선이 안 잘리게)
+        const wa = edge.wa, sx = screenX + edge.anchor
+        const nx = clampNum(screenX, wa.x, wa.x + wa.width - innerWidth)
+        if (Math.abs(nx - screenX) < 1) return
+        edge.anchor = sx - nx
+        await ipcRenderer.invoke('set-window-pos', { x: Math.round(nx), y: screenY })
+        return
+      }
       const sy = screenY + edge.anchor, wa = edge.wa
       const target = sy < wa.y + wa.height / 2 ? 130 : idlePoint().y - 37 * EDGE_S
       if (Math.abs(target - edge.anchor) < 2) return
@@ -2424,7 +2433,9 @@
       const h = dockHead(), W = innerWidth, H = innerHeight
       for (const el of els) {
         const w = el.offsetWidth || (el === mailCard ? 300 : 158)
-        const left = clampNum(h.x - w / 2, 6, W - w - 6)
+        const visL = Math.max(6, (edge.wa ? edge.wa.x - screenX : 0) + 6)
+        const visR = Math.min(W - 6, (edge.wa ? edge.wa.x + edge.wa.width - screenX : W) - 6)
+        const left = clampNum(h.x - w / 2, visL, Math.max(visL, visR - w))
         el.style.marginLeft = '0'
         el.style.left = left + 'px'
         el.style.setProperty('--tail-x', clampNum(h.x - left, 16, w - 16) + 'px')
