@@ -78,6 +78,11 @@
     label.switch { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; }
     input[type=checkbox] { width: 16px; height: 16px; }
     select { font: inherit; font-size: 12px; padding: 5px 6px; border-radius: 7px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+    .link-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 6px; align-items: center; margin-top: 6px; font-size: 12px; }
+    .link-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 6px; }
+    .link-row .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+    .link-row select { max-width: 120px; }
+    .link-head { color: var(--sub); font-size: 11px; margin-top: 4px; }
     .tag-item { display: flex; align-items: center; gap: 7px; min-width: 0; }
     .tag-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .tag-item.off span { color: var(--sub); }
@@ -143,6 +148,9 @@
       <div class="grow status" id="tag-status" style="margin:0"></div>
       <button id="btn-tags-load">맥 캘린더에서 불러오기</button>
     </div>
+    <div class="sub-title">분류별 저장 위치</div>
+    <p class="desc" style="margin-top:2px">할 일 줄의 + 를 누르면 그 분류에 연결한 곳이 미리 골라져요. 저장은 고른 한 곳에만 해요.</p>
+    <div id="link-list"></div>
   </section>
 
   <section>
@@ -290,7 +298,39 @@
         item.append(chk, col, label)
         box.appendChild(item)
       }
+      renderLinks(t)
       setStatus($('tag-status'), TAG_STATUS[t.status] || (names.length ? `캘린더 ${names.length}개` : ''), t.status === 'denied' ? 'err' : '')
+    }
+    // 분류별 저장 위치: 캘린더 하나·미리알림 목록 하나를 연결하고, + 를 누를 때 어느 쪽을 미리 고를지
+    let remLists = null
+    async function renderLinks(t) {
+      const box = $('link-list')
+      const names = Object.entries(t.map || {}).filter(([, v]) => v.enabled).map(([k]) => k)
+      if (!names.length) { box.innerHTML = '<span class="muted">태그로 쓸 캘린더를 먼저 체크해 주세요.</span>'; return }
+      if (!remLists) { const r = await ipcRenderer.invoke('reminder-lists', { prompt: false }); remLists = r.ok ? r.lists : [] }
+      const cals = Object.entries(t.map).filter(([, v]) => v.writable !== false).map(([k]) => k)
+      box.innerHTML = '<div class="link-row link-head"><span>분류</span><span>캘린더</span><span>미리알림</span><span>+ 기본</span></div>'
+      const sel = (opts, value, onChange) => {
+        const x = document.createElement('select')
+        for (const [v, label] of opts) { const o = document.createElement('option'); o.value = v; o.textContent = label; x.appendChild(o) }
+        x.value = opts.some(([v]) => v === value) ? value : ''
+        x.addEventListener('change', () => onChange(x.value))
+        return x
+      }
+      const save = async (patch) => { const m = await ipcRenderer.invoke('tags-set', patch); Object.assign(t, m); renderLinks(t) }
+      for (const name of names) {
+        const v = t.map[name]
+        const row = document.createElement('div')
+        row.className = 'link-row'
+        const label = document.createElement('span')
+        const dot = document.createElement('i'); dot.className = 'dot'; dot.style.background = v.color
+        label.append(dot, name)
+        const calSel = sel([['', '없음'], ...cals.map(c => [c, c])], v.calendar, (x) => save({ name, calendar: x, saveTo: x ? (v.saveTo || 'calendar') : v.saveTo === 'calendar' ? (v.reminderList ? 'reminder' : '') : v.saveTo }))
+        const remSel = sel([['', remLists.length ? '없음' : '(미리알림 권한 필요)'], ...remLists.map(l => [l.id, l.name])], v.reminderList, (x) => save({ name, reminderList: x, saveTo: x ? (v.saveTo || 'reminder') : v.saveTo === 'reminder' ? (v.calendar ? 'calendar' : '') : v.saveTo }))
+        const kindSel = sel([['', '안 정함'], ...(v.calendar ? [['calendar', '캘린더']] : []), ...(v.reminderList ? [['reminder', '미리알림']] : [])], v.saveTo, (x) => save({ name, saveTo: x }))
+        row.append(label, calSel, remSel, kindSel)
+        box.appendChild(row)
+      }
     }
     ipcRenderer.invoke('tags-get').then(renderTags)
     $('btn-tags-load').addEventListener('click', async () => {

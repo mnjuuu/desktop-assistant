@@ -340,6 +340,8 @@
     .addp label { display: flex; align-items: center; gap: 5px; font-size: 11px; color: #555; }
     .addp .row2 { display: flex; gap: 5px; }
     .addp .msg { font-size: 10.5px; color: #c0392b; }
+    .addp .qtime button { flex: 1; font-size: 10.5px; padding: 3px 4px; }
+    .madded { color: #2e8b57; }
     .mhtext { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     #mail-head.expanded .mhtext { display: block; }
     .mhmore { flex: none; align-self: flex-end; padding: 0; border: none; background: none; color: #888; font-size: 10.5px; text-decoration: underline; cursor: pointer; font-family: var(--font); }
@@ -1269,6 +1271,8 @@
       else {
         if (it.snoozedUntil) { const u = new Date(it.snoozedUntil); add(`⏰ ${u.getMonth() + 1}/${u.getDate()} ${hm(u)}까지`) }
         if (it.dueAt) { const d = dueShort(it.dueAt); const sp = document.createElement('span'); if (d.urgent) sp.className = 'due'; sp.textContent = d.text; add(sp) }
+        if (it.estimatedMinutes) add(`⏱ ${minLabel(it.estimatedMinutes)}`)
+        if (it.added) { const sp = document.createElement('span'); sp.className = 'madded'; sp.textContent = addedLabel(it.added); add(sp) }
         if (it.url) {
           const a = document.createElement('span')
           a.className = 'lnk'
@@ -1280,13 +1284,15 @@
       }
       body.append(title, meta)
 
-      const plus = document.createElement('button')
-      plus.className = 'mplus' + (it.added ? ' ok' : '')
-      plus.textContent = it.added ? '✓' : '+'
-      plus.title = it.added ? '미리알림에 있어요' : '미리알림에 추가'
-      plus.addEventListener('click', (e) => { e.stopPropagation(); addOpenFor = addOpenFor === id ? null : id; mailOpenId = null; snoozeOpenFor = null; renderMail() })
-
-      r.append(ck, body, plus)
+      r.append(ck, body)
+      if (!it.added && !it.done) {   // 한 번 추가한 줄은 + 를 다시 안 보여 줌 (중복 추가 방지)
+        const plus = document.createElement('button')
+        plus.className = 'mplus'
+        plus.textContent = '+'
+        plus.title = '미리알림·캘린더에 추가'
+        plus.addEventListener('click', (e) => { e.stopPropagation(); addOpenFor = addOpenFor === id ? null : id; mailOpenId = null; snoozeOpenFor = null; renderMail() })
+        r.appendChild(plus)
+      }
       row.appendChild(r)
 
       if (mailOpenId === id) {
@@ -1298,7 +1304,7 @@
         if (!it.done && (kind === 'notify' || it.notificationId)) open.appendChild(buildActions(it, kind))
         row.appendChild(open)
       }
-      if (addOpenFor === id) row.appendChild(buildAddPanel(it))
+      if (addOpenFor === id && !it.added) row.appendChild(buildAddPanel(it))
       row.addEventListener('click', () => { mailOpenId = mailOpenId === id ? null : id; snoozeOpenFor = null; addOpenFor = null; renderMail() })
       return row
     }
@@ -1317,39 +1323,55 @@
       renderMail()
     }
 
-    // + 미리보기: 제목·시각·목록·닷·두기 알림 → 저장 (저장은 완료가 아님)
+    const minLabel = (m) => (m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}` : `${m}분`)
+    function addedLabel(a) {
+      const d = a.dueAt ? new Date(a.dueAt) : null
+      return `✓ ${a.type === 'event' ? '캘린더' : '미리알림'}${a.list ? ` '${a.list}'` : ''}${d ? ` ${d.getMonth() + 1}/${d.getDate()} ${hm(d)}` : ''}에 추가함`
+    }
+    const toLocalInput = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+
+    // + 미리보기: 제목·시각(dot이 정한 시작 시각, 없으면 직접 고름)·저장 위치(분류별로 연결한 곳)·dot·두기 알림 → 저장 (저장은 완료가 아님, 한 곳에만)
     function buildAddPanel(it) {
       const p = document.createElement('div')
       p.className = 'addp'
       p.addEventListener('click', (e) => e.stopPropagation())
-      if (it.added) {
-        const a = it.added
-        const when = a.dueAt ? ` · ${new Date(a.dueAt).getMonth() + 1}/${new Date(a.dueAt).getDate()} ${hm(new Date(a.dueAt))}` : ''
-        p.innerHTML = `<div class="ttl">${a.type === 'event' ? '캘린더에 있어욥' : '미리알림에 있어욥'}</div>`
-        const info = document.createElement('div')
-        info.className = 'mline'
-        info.textContent = `${a.list || '미리알림'}${when}${a.alsoNotify ? ' · 닷·두기도 알림' : ''}`
-        p.appendChild(info)
-        return p
-      }
       const ttl = document.createElement('div')
       ttl.className = 'ttl'
       ttl.textContent = '미리알림·캘린더에 추가'
       const title = document.createElement('input')
       title.type = 'text'
       title.value = (it.suggest && it.suggest.title) || it.title
+      const sg = it.suggest || {}
+      const startAt = it.suggestedStartAt || sg.remindAt || null
       const when = document.createElement('input')
       when.type = 'datetime-local'
-      const sg = it.suggest || {}
-      const fallback = () => { const t = at9pm(); if (t - Date.now() > 12 * 3600000) { const n = new Date(Date.now() + 3600000); n.setMinutes(0, 0, 0); return n } return t }
-      const d = new Date(sg.remindAt || it.dueAt || fallback())
-      when.value = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+      if (startAt) when.value = toLocalInput(new Date(startAt))
+      // 시각이 없으면 비워 두고 고르게 — 빠른 선택 + 마감은 참고로만
+      const quick = document.createElement('div')
+      quick.className = 'row2 qtime'
+      const pick = (label, d) => { const x = document.createElement('button'); x.textContent = label; x.addEventListener('click', () => { when.value = toLocalInput(d()); msg.textContent = '' }); return x }
+      quick.append(
+        pick('1시간 뒤', () => { const n = new Date(Date.now() + 3600000); n.setMinutes(Math.ceil(n.getMinutes() / 10) * 10, 0, 0); return n }),
+        pick(nineLabel(), () => at9pm()),
+        pick('내일 아침 9시', () => { const n = new Date(); n.setDate(n.getDate() + 1); n.setHours(9, 0, 0, 0); return n }))
+      const info = document.createElement('div')
+      info.className = 'mline'
+      info.textContent = [startAt ? 'dot이 정한 시작 시각' : '시작 시각을 골라 주세요',
+        it.estimatedMinutes ? `예상 ${minLabel(it.estimatedMinutes)}` : '',
+        it.dueAt ? dueText(it.dueAt).text : ''].filter(Boolean).join(' · ')
       const list = document.createElement('select')
       list.innerHTML = '<option>미리알림 목록 불러오는 중…</option>'
       const also = document.createElement('label')
       const alsoBox = document.createElement('input')
       alsoBox.type = 'checkbox'
-      also.append(alsoBox, '닷·두기에서도 알리기')
+      also.append(alsoBox, 'dot·두기에서도 알리기')
+      // 분류(태그)별 저장 위치 기억
+      const link = (it.tag && tagCfg.map && tagCfg.map[it.tag]) || null
+      const remember = document.createElement('label')
+      const rememberBox = document.createElement('input')
+      rememberBox.type = 'checkbox'
+      remember.append(rememberBox, '')
+      remember.style.display = 'none'
       const msg = document.createElement('div')
       msg.className = 'msg'
       const btns = document.createElement('div')
@@ -1361,28 +1383,46 @@
       save.textContent = '저장'
       save.className = 'primary'
       btns.append(cancel, save)
-      p.append(ttl, title, when, list, also, msg, btns)
+      p.append(ttl, title, info, when, quick, list, remember, also, msg, btns)
 
       const preview = it.preview || (currentBriefing && currentBriefing.preview && mailMode === 'briefing')
+      const linkedValue = () => {
+        if (sg.type === 'calendar' && sg.calendar) return 'c:' + sg.calendar
+        if (link && link.saveTo === 'calendar' && link.calendar) return 'c:' + link.calendar
+        if (link && link.saveTo === 'reminder' && link.reminderList) return 'r:' + link.reminderList
+        if (sg.type === 'calendar' && link && link.calendar) return 'c:' + link.calendar
+        if (sg.type === 'calendar' && it.tag) return 'c:' + it.tag
+        if (link && link.reminderList) return 'r:' + link.reminderList
+        return ''
+      }
+      const linked = linkedValue()
+      const updateRemember = () => {
+        if (!it.tag || !link) return
+        const v = list.value || ''
+        const cur = link.saveTo === 'calendar' && link.calendar ? 'c:' + link.calendar : link.saveTo === 'reminder' && link.reminderList ? 'r:' + link.reminderList : ''
+        if (!v || v === cur) { remember.style.display = 'none'; rememberBox.checked = false; return }
+        remember.style.display = ''
+        remember.lastChild.textContent = cur ? `'${it.tag}' 분류는 앞으로 여기에 저장` : `'${it.tag}' 분류는 다음에도 여기에 저장`
+        rememberBox.checked = !cur   // 처음 정할 땐 기본으로 기억, 바꿀 땐 직접 체크
+      }
+      list.addEventListener('change', updateRemember)
       const fill = (lists) => {
         list.innerHTML = ''
         const g1 = document.createElement('optgroup')
         g1.label = '미리알림 (체크리스트)'
-        for (const l of lists) { const o = document.createElement('option'); o.value = 'r:' + l.id; o.textContent = l.name; if (l.default && sg.type !== 'calendar') o.selected = true; g1.appendChild(o) }
+        for (const l of lists) { const o = document.createElement('option'); o.value = 'r:' + l.id; o.textContent = l.name; g1.appendChild(o) }
         list.appendChild(g1)
         const cals = Object.entries(tagCfg.map || {}).filter(([, v]) => v.enabled && v.writable !== false).map(([k]) => k)   // 읽기 전용(공휴일 등) 제외
         if (cals.length) {
           const g2 = document.createElement('optgroup')
           g2.label = '캘린더 일정'
-          for (const name of cals) {
-            const o = document.createElement('option')
-            o.value = 'c:' + name
-            o.textContent = name
-            if (sg.type === 'calendar' && (sg.calendar === name || (!sg.calendar && it.tag === name))) o.selected = true
-            g2.appendChild(o)
-          }
+          for (const name of cals) { const o = document.createElement('option'); o.value = 'c:' + name; o.textContent = name; g2.appendChild(o) }
           list.appendChild(g2)
         }
+        const opts = [...list.options].map(o => o.value)
+        const def = lists.find(l => l.default)
+        list.value = opts.includes(linked) ? linked : def ? 'r:' + def.id : (opts[0] || '')
+        updateRemember()
       }
       if (reminderLists) fill(reminderLists)
       else if (preview) fill([{ id: '', name: '미리 알림 (미리보기)', default: '1' }])
@@ -1394,14 +1434,16 @@
       save.addEventListener('click', async () => {
         if (!title.value.trim()) { msg.textContent = '제목을 적어 주세요.'; return }
         const due = when.value ? new Date(when.value) : null
+        if (!due || Number.isNaN(due.getTime())) { msg.textContent = '시작 시각을 골라 주세요.'; return }
         const choice = list.value || ''
         if (!choice) { msg.textContent = '넣을 곳을 골라 주세요.'; return }
         const target = choice.startsWith('c:') ? 'event' : 'reminder'
+        const endAt = target === 'event' ? (it.estimatedMinutes ? new Date(due.getTime() + it.estimatedMinutes * 60000).toISOString() : sg.end || null) : null
         const where = target === 'event' ? '캘린더' : '미리알림'
         save.disabled = true
         const res = await ipcRenderer.invoke('reminder-add', {
           target, taskId: it.taskId || '', notificationId: it.notificationId || '', test: it.test || false, preview,
-          title: title.value.trim(), dueAt: due ? due.toISOString() : null, endAt: sg.end || null,
+          title: title.value.trim(), dueAt: due.toISOString(), endAt, addKey: it.title, briefingDate: currentBriefing && mailMode === 'briefing' ? currentBriefing.date : '',
           notes: [it.detail, it.source].filter(Boolean).join('\n'), url: it.url || '',
           listId: target === 'reminder' ? (choice.slice(2) || null) : null, calendar: target === 'event' ? choice.slice(2) : null,
           alsoNotify: alsoBox.checked
@@ -1413,7 +1455,11 @@
             : res.error === 'no_calendar' ? '그 캘린더엔 일정을 넣을 수 없어욥 (읽기 전용).' : '저장하지 못했어욥.'
           return
         }
-        it.added = res.added || { type: target, list: res.list || where, dueAt: due ? due.toISOString() : null, alsoNotify: alsoBox.checked }
+        if (rememberBox.checked && it.tag && !preview) {
+          ipcRenderer.invoke('tags-set', target === 'event' ? { name: it.tag, saveTo: 'calendar', calendar: choice.slice(2) } : { name: it.tag, saveTo: 'reminder', reminderList: choice.slice(2) })
+            .then(m => { tagCfg = { ...tagCfg, ...m } })
+        }
+        it.added = res.added || { type: target, list: res.list || where, dueAt: due.toISOString(), alsoNotify: alsoBox.checked }
         addOpenFor = null
         renderMail()
         showBubble(res.preview ? '아씨, 미리보기라 저장은 안 했어욥' : res.duplicate ? `아씨, 이미 ${where}에 있어욥!` : `아씨, ${where}에 넣었어욥!`, 2500)

@@ -47,8 +47,17 @@ function normalizeNotification(d) {
     notificationId, taskId, test: d.test === true,
     priority: PRIORITIES.has(d.priority) ? d.priority : null,
     title, detail: str(d.detail, 500), tag: str(d.tag, 40), source: str(d.source, 40),
-    dueAt: validDate(d.dueAt), url: safeUrl(d.url), suggest: normalizeSuggest(d.suggest),
+    dueAt: validDate(d.dueAt), url: safeUrl(d.url), suggest: normalizeSuggest(d.suggest), ...planFields(d),
     createdAt: validDate(d.createdAt) || new Date(0).toISOString()
+  }
+}
+// 닷이 정한 시작 시각(suggestedStartAt)·예상 소요 시간(estimatedMinutes) — 줄에 직접 또는 suggest 안에
+function planFields(d) {
+  const sg = d.suggest && typeof d.suggest === 'object' ? d.suggest : {}
+  const m = Math.round(Number(d.estimatedMinutes ?? sg.estimatedMinutes))
+  return {
+    suggestedStartAt: validDate(d.suggestedStartAt) || validDate(sg.suggestedStartAt),
+    estimatedMinutes: Number.isFinite(m) && m > 0 && m <= 24 * 60 ? m : null
   }
 }
 // 닷의 제안: 넣을 곳(미리알림/캘린더)·제목·시각 (두기는 미리보기에 채워 넣기만 함). 시각 이름이 조금 달라도 받음
@@ -57,7 +66,7 @@ function normalizeSuggest(sg) {
   return {
     type: sg.type === 'calendar' ? 'calendar' : 'reminder',
     title: str(sg.title, 200),
-    remindAt: validDate(sg.remindAt) || validDate(sg.at) || validDate(sg.time) || validDate(sg.start),
+    remindAt: validDate(sg.suggestedStartAt) || validDate(sg.remindAt) || validDate(sg.at) || validDate(sg.time) || validDate(sg.start),
     end: validDate(sg.end),
     calendar: str(sg.calendar, 60)
   }
@@ -130,10 +139,10 @@ function readBriefing(inboxPath, date) {
       return {
         taskId, notificationId: n ? n.notificationId : '', test: n ? n.test : d.test === true,
         done: (!!taskId && state.completed.includes(taskId)) || ((state.briefingChecked || {})[date] || []).includes(str(it.title)), snoozedUntil,
-        added: (taskId && (state.added || {})[taskId]) || null, suggest: normalizeSuggest(it.suggest),
+        added: (state.added || {})[taskId || 'brief:' + str(it.title)] || null, suggest: normalizeSuggest(it.suggest),
         priority: PRIORITIES.has(it.priority) ? it.priority : null,
         title: str(it.title), detail: str(it.detail, 500), tag: str(it.tag, 40), source: str(it.source, 40),
-        dueAt: validDate(it.dueAt), url: safeUrl(it.url)
+        dueAt: validDate(it.dueAt), url: safeUrl(it.url), ...planFields(it)
       }
     }).filter(it => it.title)
     const events = (Array.isArray(d.events) ? d.events : []).map(ev => ({
@@ -543,18 +552,23 @@ function tagMap() {
   const map = {}
   for (const cal of c.tagCalendars || []) {
     const p = prefs[cal.name] || {}
-    map[cal.name] = { enabled: p.enabled !== false, color: p.color || cal.color, account: cal.account, writable: cal.writable !== '' }
+    map[cal.name] = { enabled: p.enabled !== false, color: p.color || cal.color, account: cal.account, writable: cal.writable !== '',
+      // 분류별 저장 위치 (+ 누를 때 미리 고름): saveTo 'reminder'|'calendar', calendar 이름, reminderList 목록 id
+      saveTo: p.saveTo === 'calendar' ? 'calendar' : p.saveTo === 'reminder' ? 'reminder' : '', calendar: p.calendar || '', reminderList: p.reminderList || '' }
   }
   return { loaded: Array.isArray(c.tagCalendars) && c.tagCalendars.length > 0, map }
 }
 ipcMain.handle('tags-get', async () => ({ ...tagMap(), status: (await runCalendars('status')).status || 'unknown' }))
 ipcMain.handle('tags-load', async () => { const r = await refreshCalendars(true); return { ...r, ...tagMap() } })
-ipcMain.handle('tags-set', (event, { name, enabled, color }) => {
+ipcMain.handle('tags-set', (event, { name, enabled, color, saveTo, calendar, reminderList }) => {
   const c = loadConfig()
   c.tagPrefs = c.tagPrefs || {}
   const p = c.tagPrefs[name] || {}
   if (typeof enabled === 'boolean') p.enabled = enabled
   if (typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color)) p.color = color
+  if (['reminder', 'calendar', ''].includes(saveTo)) p.saveTo = saveTo
+  if (typeof calendar === 'string') p.calendar = calendar.slice(0, 120)
+  if (typeof reminderList === 'string') p.reminderList = reminderList.slice(0, 200)
   c.tagPrefs[name] = p
   saveConfig(c)
   const m = tagMap()
@@ -563,7 +577,13 @@ ipcMain.handle('tags-set', (event, { name, enabled, color }) => {
 })
 
 // ── 미리알림 — 할 일 줄의 + 로 저장(저장 ≠ 완료). 두기에서 체크하면 미리알림도 완료, 반대로 미리알림에서 체크하면 두기도 완료 ──
-ipcMain.handle('reminder-lists', () => runCalendars('reminder-lists'))
+ipcMain.handle('reminder-lists', async (event, opts) => {
+  if (opts && opts.prompt === false) {
+    const st = await runCalendars('reminder-status', '[]')
+    if (!st.ok) return st
+  }
+  return runCalendars('reminder-lists')
+})
 // 할 일 번호(taskId)가 없는 브리핑 줄의 체크 — 두기 안에만 날짜별로 기록 (일주일 지나면 정리)
 ipcMain.on('briefing-check', (event, { date, title }) => {
   if (typeof date !== 'string' || typeof title !== 'string') return
@@ -577,7 +597,7 @@ ipcMain.on('briefing-check', (event, { date, title }) => {
   saveState(state)
 })
 // target: 'reminder'(미리알림 목록 listId) | 'event'(설정에서 체크한 캘린더 이름 calendar, 끝 시각 endAt)
-ipcMain.handle('reminder-add', async (event, { target = 'reminder', taskId, notificationId, test, title, dueAt, endAt, notes, url, listId, calendar, alsoNotify, preview }) => {
+ipcMain.handle('reminder-add', async (event, { target = 'reminder', taskId, notificationId, test, title, dueAt, endAt, notes, url, listId, calendar, alsoNotify, preview, addKey }) => {
   if (preview) return { ok: true, preview: true, list: target === 'event' ? calendar : '미리알림' }
   const res = target === 'event'
     ? await runCalendars('event-add', JSON.stringify({ calendar, title, start: dueAt || null, end: endAt || null, notes: notes || '', url: url || '' }))
@@ -585,12 +605,16 @@ ipcMain.handle('reminder-add', async (event, { target = 'reminder', taskId, noti
   if (!res.ok) return res
   const state = loadState()
   state.added = state.added || {}
-  if (taskId) {
-    state.added[taskId] = { type: target, id: res.id, list: res.list, dueAt: dueAt || null, alsoNotify: !!alsoNotify, at: new Date().toISOString() }
+  // taskId가 없는 브리핑 줄은 제목으로 기억 → 다음에 브리핑을 열어도 + 대신 "추가함"으로 보임
+  const key = taskId || (typeof addKey === 'string' && addKey ? 'brief:' + addKey.slice(0, 500) : '')
+  if (key) {
+    state.added[key] = { type: target, id: res.id, list: res.list, dueAt: dueAt || null, alsoNotify: !!alsoNotify, at: new Date().toISOString() }
     saveState(state)
+  }
+  if (taskId) {
     if (notificationId) writeReceipt({ notificationId, taskId, action: 'added', test, extra: { addedTo: target === 'event' ? 'calendar' : 'reminder', remindAt: dueAt || null, alsoNotify: !!alsoNotify } })
   }
-  return { ...res, added: taskId ? state.added[taskId] : null }
+  return { ...res, added: key ? state.added[key] : null }
 })
 // 카드를 열 때 미리알림 쪽에서 완료된 게 있는지 확인 → 두기에도 완료로
 ipcMain.handle('reminder-sync', async (event, ids) => {
@@ -615,7 +639,7 @@ ipcMain.on('mail-preview', (event, kind) => {
         { start: at(19, 30), end: at(20, 30), title: '헬스', tag: t[3] || t[0] }
       ],
       items: [
-        { taskId: 'preview-1', notificationId: 'preview-1', priority: 'P1', tag: t[1], title: '인공지능개론 과제 3 제출', suggest: { title: '인공지능개론 과제 3 제출하기', remindAt: at(21, 0) }, source: 'I-Class', dueAt: at(23, 59), url: 'https://example.com' },
+        { taskId: 'preview-1', notificationId: 'preview-1', priority: 'P1', tag: t[1], title: '인공지능개론 과제 3 제출', suggest: { title: '인공지능개론 과제 3 제출하기' }, suggestedStartAt: at(21, 0), estimatedMinutes: 90, source: 'I-Class', dueAt: at(23, 59), url: 'https://example.com' },
         { taskId: 'preview-lecture', notificationId: 'preview-lecture', done: true, priority: 'P1', tag: t[1], title: '논리회로 7주차 강의 시청', source: 'I-Class', dueAt: at(23, 59, 1) },
         { priority: 'P1', tag: t[3] || t[0], title: '병원 예약 — 13:20 출발', source: 'calendar', dueAt: at(14, 0) },
         { priority: 'P2', tag: t[2] || t[0], title: '근로 시간표 제출', source: 'mail', dueAt: at(18, 0, 2) },
@@ -626,7 +650,7 @@ ipcMain.on('mail-preview', (event, kind) => {
       ] } })
   } else {
     sendToRenderer('mailbox-notifications', [
-      { notificationId: 'preview-1', taskId: 'preview-1', preview: true, priority: 'P1', tag: t[1], title: '인공지능개론 과제 3 제출', suggest: { title: '인공지능개론 과제 3 제출하기', remindAt: at(21, 0) }, detail: 'I-Class 과제 — 아직 제출 안 함, 오늘 마감이에요', source: 'I-Class', dueAt: at(23, 59), url: 'https://example.com', createdAt: new Date().toISOString() },
+      { notificationId: 'preview-1', taskId: 'preview-1', preview: true, priority: 'P1', tag: t[1], title: '인공지능개론 과제 3 제출', suggest: { title: '인공지능개론 과제 3 제출하기' }, suggestedStartAt: at(21, 0), estimatedMinutes: 90, detail: 'I-Class 과제 — 아직 제출 안 함, 오늘 마감이에요', source: 'I-Class', dueAt: at(23, 59), url: 'https://example.com', createdAt: new Date().toISOString() },
       { notificationId: 'preview-2', taskId: 'preview-2', preview: true, priority: 'P2', tag: t[2] || t[0], title: '근로 시간표 제출', detail: '학생지원팀 메일 — 다음 학기 근로 가능 시간 회신', source: 'mail', dueAt: at(18, 0, 2), createdAt: new Date().toISOString() },
       { notificationId: 'preview-3', taskId: 'preview-3', preview: true, priority: 'P2', tag: t[0], title: 'I-Class 새 공지: 기말고사 범위 안내', source: 'I-Class', url: 'https://example.com', createdAt: new Date().toISOString() }
     ])
