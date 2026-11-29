@@ -1090,7 +1090,7 @@
       const gripX = characterEl.offsetLeft + gripCX * scale
       const gripY = characterEl.offsetTop + gripCY * scale
       return {
-        left: gripX - fracX * ICON_SIZE + MENU_SPACE,
+        left: gripX - fracX * ICON_SIZE + MENU_SPACE + SIDE_SPACE,
         top:  gripY - fracY * ICON_SIZE
       }
     }
@@ -1099,6 +1099,7 @@
     const BLOG_ICON_H = 84
     const BLOG_ICON_W = Math.round(BLOG_ICON_H * 301 / 444)
     const MENU_SPACE = 8   // 세 아이콘 모두 두기에서 이만큼 더 띄움 (같은 간격 유지)
+    const SIDE_SPACE = 10  // 수첩·노트북(양옆)만 추가로 더 띄움
 
     // BLOG0는 오른쪽 집기 기준 → 왼쪽으로 반전: x = 512 - x, 비율 x = 1 - x
     function blogIconAtGrip(gripCanvas, anchorFrac) {
@@ -1116,7 +1117,7 @@
       const laptopTop = computeMenuIconPosition().top
       pos.top = laptopTop + 60 - BLOG_ICON_H / 2
       // 두기 몸 ↔ 수첩 옆면 중앙 간격을 두기 ↔ 노트북 최단 간격(18px)과 같게 — 그림 픽셀로 잰 값
-      pos.left -= 12 + MENU_SPACE   // 그림 가장자리 기준으로 노트북·달력과 같은 간격(약 20px)
+      pos.left -= 12 + MENU_SPACE + SIDE_SPACE   // 그림 가장자리 기준으로 노트북·달력과 같은 간격(약 20px)
       return pos
     }
 
