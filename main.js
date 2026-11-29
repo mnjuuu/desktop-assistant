@@ -47,9 +47,16 @@ function normalizeNotification(d) {
     notificationId, taskId, test: d.test === true,
     priority: PRIORITIES.has(d.priority) ? d.priority : null,
     title, detail: str(d.detail, 500), tag: str(d.tag, 40), source: str(d.source, 40),
-    dueAt: validDate(d.dueAt), url: safeUrl(d.url), suggest: normalizeSuggest(d.suggest), ...planFields(d),
+    dueAt: validDate(d.dueAt), url: safeUrl(d.url) || urlInText(d.text, d.detail, d.title), suggest: normalizeSuggest(d.suggest), ...planFields(d),
     createdAt: validDate(d.createdAt) || new Date(0).toISOString()
   }
+}
+function urlInText(...xs) {
+  for (const x of xs) {
+    const m = typeof x === 'string' && x.match(/https?:\/\/[^\s"'<>)\]]+/)
+    if (m) { const u = safeUrl(m[0].replace(/[.,!?~]+$/, '')); if (u) return u }
+  }
+  return ''
 }
 // 닷이 정한 시작 시각(suggestedStartAt)·예상 소요 시간(estimatedMinutes) — 줄에 직접 또는 suggest 안에
 function planFields(d) {
@@ -142,7 +149,7 @@ function readBriefing(inboxPath, date) {
         added: (state.added || {})[taskId || 'brief:' + str(it.title)] || null, suggest: normalizeSuggest(it.suggest),
         priority: PRIORITIES.has(it.priority) ? it.priority : null,
         title: str(it.title), detail: str(it.detail, 500), tag: str(it.tag, 40), source: str(it.source, 40),
-        dueAt: validDate(it.dueAt), url: safeUrl(it.url), ...planFields(it)
+        dueAt: validDate(it.dueAt), url: safeUrl(it.url) || urlInText(it.detail, it.title), ...planFields(it)
       }
     }).filter(it => it.title)
     const events = (Array.isArray(d.events) ? d.events : []).map(ev => ({

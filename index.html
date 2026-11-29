@@ -352,6 +352,8 @@
     .amenu .asep { margin: 3px 4px; border-top: 0.5px solid rgba(0, 0, 0, 0.08); }
     .acustom { padding: 3px 10px; border-radius: 99px; border: 0.5px solid rgba(0, 0, 0, 0.28); background: #fff; font-family: var(--font); font-size: 11.5px; color: #222; outline: none; }
     .asub { font-size: 11px; color: #888; }
+    .mlink { margin-top: 5px; font-size: 11px; color: #555; cursor: pointer; text-decoration: underline; text-decoration-color: rgba(0,0,0,.2); text-underline-offset: 2px; }
+    .mlink:hover { color: #222; }
     .aopts { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
     .aopt { cursor: pointer; }
     .aopt.off { color: #aaa; }
@@ -1327,7 +1329,10 @@
         open.className = 'mopen'
         const line = [it.source, it.dueAt ? dueText(it.dueAt).text : ''].filter(Boolean).join(' · ')
         if (line) { const l = document.createElement('div'); l.className = 'mline'; l.textContent = line; open.appendChild(l) }
+        if (title.scrollWidth > title.clientWidth + 1 || (!title.isConnected && it.title.length > 22)) { const f = document.createElement('div'); f.className = 'mdetail'; f.textContent = it.title; open.appendChild(f) }   // 한 줄에서 잘린 문장 전체
         if (it.detail) { const d = document.createElement('div'); d.className = 'mdetail'; d.textContent = it.detail; open.appendChild(d) }
+        if (it.url) { const a = document.createElement('div'); a.className = 'mlink'; a.textContent = '↗ 원문 열기 · ' + hostOf(it.url); a.addEventListener('click', (e) => { e.stopPropagation(); ipcRenderer.invoke('open-url', it.url) }); open.appendChild(a) }
+        else if (it.title.length > 22 && !it.detail) { const n = document.createElement('div'); n.className = 'mline'; n.textContent = '링크 없이 온 알림이에요'; open.appendChild(n) }
         if (!it.done && (kind === 'notify' || it.notificationId)) open.appendChild(buildActions(it, kind))
         row.appendChild(open)
       }
@@ -1469,6 +1474,7 @@
       // 요약 한 줄: 날짜·시각 · 예상 · 마감
       const sum = [D.when ? fullWhen(D.when) : '', it.estimatedMinutes ? `예상 ${minLabel(it.estimatedMinutes)}` : '', it.dueAt ? dueText(it.dueAt).text : ''].filter(Boolean).join(' · ')
       if (sum) p.appendChild(el('div', 'asub', sum))
+      if (it.url) p.appendChild(el('div', 'asub', `↗ 링크도 같이 저장 · ${hostOf(it.url)}`))
 
       // dot 알림 스위치 · 분류 기억
       const opts = el('div', 'asub aopts')
@@ -1544,6 +1550,7 @@
       const t = h === 21 && !m ? '밤 9시' : h === 9 && !m ? '아침 9시' : hm(d)
       return (days === 0 ? '오늘 ' : days === 1 ? '내일 ' : `${d.getMonth() + 1}/${d.getDate()} `) + t
     }
+    function hostOf(u) { try { return new URL(u).hostname.replace(/^www\./, '') } catch { return '' } }
     function shortWhen(d) {
       const day0 = new Date(); day0.setHours(0, 0, 0, 0)
       const days = Math.floor((d - day0) / 86400000)
