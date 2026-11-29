@@ -308,6 +308,41 @@
     .enow { flex: none; padding: 0 6px; border-radius: 8px; background: #222; color: #fff; font-size: 10px; line-height: 16px; }
     .mrow.done .mtitle { color: #999; text-decoration: line-through; }
     .mdone { flex: none; color: #3b8a3e; font-size: 12px; font-weight: 700; }
+    /* 할 일 줄 (정리안 A): ○체크칸(테두리=P색) · 제목 / P · ●태그 · 마감 · ↗ · [+] */
+    .mr { display: flex; align-items: center; gap: 9px; }
+    .mck {
+      flex: none; width: 16px; height: 16px; padding: 0; box-sizing: border-box; border-radius: 50%;
+      border: 1.5px solid var(--pc, #b4b2a9); background: transparent; color: #fff; font-size: 9px; line-height: 13px; cursor: pointer;
+    }
+    .mck:hover { background: color-mix(in srgb, var(--pc, #b4b2a9) 18%, transparent); }
+    .mrow.done .mck, .mrow.checking .mck { background: #639922; border-color: #639922; }
+    .mbody { flex: 1; min-width: 0; }
+    .mrow .mtitle { display: block; }
+    .mrow.done .mtitle, .mrow.checking .mtitle { color: #999; text-decoration: line-through; }
+    .mpri { font-weight: 600; }
+    .mpri.P1 { color: #a32d2d; } .mpri.P2 { color: #854f0b; } .mpri.P3 { color: #6f6e69; }
+    .tdot { display: inline-block; width: 6px; height: 6px; margin-right: 3px; border-radius: 50%; vertical-align: 1px; background: var(--tag, #b4b2a9); }
+    .mmeta .undo { color: #2f6db3; cursor: pointer; }
+    .mplus {
+      flex: none; width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 0.5px solid rgba(0, 0, 0, 0.18);
+      background: rgba(255, 255, 255, 0.6); color: #777; font-size: 14px; line-height: 20px; cursor: pointer; font-family: var(--font);
+    }
+    .mplus:hover { background: #fff; color: #333; }
+    .mplus.ok { border-color: #97c459; color: #3b6d11; font-size: 11px; }
+    .mopen { margin: 6px 0 0 25px; }
+    .mline { font-size: 10.5px; color: #888; }
+    .addp { display: grid; gap: 5px; margin-top: 7px; padding: 7px; border-radius: 8px; background: rgba(255, 255, 255, 0.55); }
+    .addp .ttl { font-size: 10.5px; font-weight: 600; color: #777; }
+    .addp input[type=text], .addp input[type=datetime-local], .addp select {
+      width: 100%; box-sizing: border-box; padding: 4px 6px; border: 0.5px solid rgba(0, 0, 0, 0.18); border-radius: 6px;
+      background: rgba(255, 255, 255, 0.85); font-family: var(--font); font-size: 11px;
+    }
+    .addp label { display: flex; align-items: center; gap: 5px; font-size: 11px; color: #555; }
+    .addp .row2 { display: flex; gap: 5px; }
+    .addp .msg { font-size: 10.5px; color: #c0392b; }
+    .mhtext { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    #mail-head.expanded .mhtext { display: block; }
+    .mhmore { flex: none; align-self: flex-end; padding: 0; border: none; background: none; color: #888; font-size: 10.5px; text-decoration: underline; cursor: pointer; font-family: var(--font); }
     #mail-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 2px; padding-top: 6px; border-top: 0.5px solid var(--glass-line); font-size: 10.5px; color: #888; }
     #mail-more { padding: 0; border: none; background: none; color: #666; font-family: var(--font); font-size: 10.5px; text-decoration: underline; cursor: pointer; }
 
@@ -1162,72 +1197,204 @@
       const when = days === 0 ? '오늘' : days === 1 ? '내일' : days < 7 ? WEEK[d.getDay()] + '요일' : `${d.getMonth() + 1}/${d.getDate()}`
       return { text: `${when} ${hm} 마감`, urgent: d - now < 24 * 3600000 }
     }
-    // 태그: 캘린더를 불러오기 전엔 이름 그대로 회색, 불러온 뒤엔 체크한 캘린더만 색 태그·나머지는 "기타"
-    function tagChip(tag) {
+    // 태그: 캘린더를 불러오기 전엔 이름 그대로 회색 점, 불러온 뒤엔 체크한 캘린더만 그 색·나머지는 "기타"
+    function tagInfo(tag) {
       if (!tag) return null
-      const el = document.createElement('span')
-      el.className = 'mtag'
       const t = tagCfg.map && tagCfg.map[tag]
-      if (!tagCfg.loaded) el.textContent = tag
-      else if (t && t.enabled) { el.textContent = tag; el.style.setProperty('--tag', t.color) }
-      else el.textContent = '기타'
-      el.title = tag
-      return el
+      if (!tagCfg.loaded) return { label: tag, color: null }
+      if (t && t.enabled) return { label: tag, color: t.color }
+      return { label: '기타', color: null }
+    }
+    function tagNode(tag) {
+      const info = tagInfo(tag)
+      if (!info) return null
+      const wrap = document.createElement('span')
+      const dot = document.createElement('span')
+      dot.className = 'tdot'
+      if (info.color) dot.style.setProperty('--tag', info.color)
+      wrap.append(dot, info.label)
+      wrap.title = tag
+      return wrap
+    }
+    const PCOLOR = { P1: '#e24b4a', P2: '#ef9f27', P3: '#b4b2a9' }
+    const hm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+    function dueShort(iso) {
+      const d = new Date(iso), now = new Date()
+      if (d < now) return { text: '마감 지남', urgent: true }
+      const day0 = new Date(now); day0.setHours(0, 0, 0, 0)
+      const days = Math.floor((d - day0) / 86400000)
+      const when = days === 0 ? '오늘' : days === 1 ? '내일' : days < 7 ? WEEK[d.getDay()] : `${d.getMonth() + 1}/${d.getDate()}`
+      return { text: `${when} ${hm(d)}`, urgent: d - now < 24 * 3600000 }
     }
 
-    // interactive: 'notify'(읽음·미루기·완료) | 'briefing'(미루기·완료, taskId 연결된 줄만) | false
-    function buildRow(it, id, interactive) {
+    let checkTimers = new Map()   // 체크 후 3초 되돌리기 대기
+    let addOpenFor = null         // + 미리보기를 연 줄
+    let reminderLists = null
+    let headExpanded = false
+
+    // 할 일 한 줄. kind: 'notify'(알림 카드) | 'briefing'
+    function buildRow(it, id, kind) {
+      const checking = checkTimers.has(id)
       const row = document.createElement('div')
-      row.className = 'mrow' + (mailOpenId === id ? ' open' : '') + (it.done ? ' done' : '')
+      row.className = 'mrow' + (mailOpenId === id ? ' open' : '') + (it.done ? ' done' : '') + (checking ? ' checking' : '')
       row.dataset.id = id
-      const l1 = document.createElement('div')
-      l1.className = 'ml1'
-      if (it.priority) { const p = document.createElement('span'); p.className = 'mp ' + it.priority; p.textContent = it.priority; l1.appendChild(p) }
-      const chip = tagChip(it.tag)
-      if (chip) l1.appendChild(chip)
+      const r = document.createElement('div')
+      r.className = 'mr'
+
+      const ck = document.createElement('button')
+      ck.className = 'mck'
+      ck.style.setProperty('--pc', PCOLOR[it.priority] || '#b4b2a9')
+      ck.setAttribute('aria-label', '완료 체크')
+      if (it.done || checking) ck.textContent = '✓'
+      ck.addEventListener('click', (e) => { e.stopPropagation(); if (!it.done && !checking) startCheck(it, id, kind) })
+
+      const body = document.createElement('div')
+      body.className = 'mbody'
       const title = document.createElement('span')
       title.className = 'mtitle'
       title.textContent = it.title
-      const chev = document.createElement('span')
-      chev.className = 'mchev'
-      chev.textContent = '›'
-      if (it.done) { const ok = document.createElement('span'); ok.className = 'mdone'; ok.textContent = '✓'; l1.append(title, ok) }
-      else l1.append(title, chev)
-      row.appendChild(l1)
       const meta = document.createElement('div')
       meta.className = 'mmeta'
       const add = (node) => { if (meta.childNodes.length) meta.append(' · '); meta.append(node) }
-      if (it.source) add(it.source)
-      if (it.snoozedUntil && !it.done) {
-        const u = new Date(it.snoozedUntil)
-        add(`⏰ ${u.getMonth() + 1}/${u.getDate()} ${String(u.getHours()).padStart(2, '0')}:${String(u.getMinutes()).padStart(2, '0')}까지 미룸`)
+      if (it.priority) { const p = document.createElement('span'); p.className = 'mpri ' + it.priority; p.textContent = it.priority; add(p) }
+      const tg = tagNode(it.tag)
+      if (tg) add(tg)
+      if (checking) {
+        const u = document.createElement('span')
+        u.className = 'undo'
+        u.textContent = '되돌리기'
+        u.addEventListener('click', (e) => { e.stopPropagation(); clearTimeout(checkTimers.get(id)); checkTimers.delete(id); renderMail() })
+        add(u)
+      } else if (it.done) add('완료')
+      else {
+        if (it.snoozedUntil) { const u = new Date(it.snoozedUntil); add(`⏰ ${u.getMonth() + 1}/${u.getDate()} ${hm(u)}까지`) }
+        if (it.dueAt) { const d = dueShort(it.dueAt); const sp = document.createElement('span'); if (d.urgent) sp.className = 'due'; sp.textContent = d.text; add(sp) }
+        if (it.url) {
+          const a = document.createElement('span')
+          a.className = 'lnk'
+          a.textContent = '↗'
+          a.title = '원문 열기'
+          a.addEventListener('click', (e) => { e.stopPropagation(); if (/^https?:\/\//i.test(it.url)) ipcRenderer.invoke('open-url', it.url) })
+          add(a)
+        }
       }
-      if (it.dueAt) {
-        const d = dueText(it.dueAt)
-        const sp = document.createElement('span')
-        if (d.urgent) sp.className = 'due'
-        sp.textContent = d.text
-        add(sp)
-      }
-      if (it.url) {
-        const a = document.createElement('span')
-        a.className = 'lnk'
-        a.textContent = '원문 ↗'
-        a.addEventListener('click', (e) => { e.stopPropagation(); if (/^https?:\/\//i.test(it.url)) ipcRenderer.invoke('open-url', it.url) })
-        add(a)
-      }
-      if (meta.childNodes.length) row.appendChild(meta)
+      body.append(title, meta)
+
+      const plus = document.createElement('button')
+      plus.className = 'mplus' + (it.added ? ' ok' : '')
+      plus.textContent = it.added ? '✓' : '+'
+      plus.title = it.added ? '미리알림에 있어요' : '미리알림에 추가'
+      plus.addEventListener('click', (e) => { e.stopPropagation(); addOpenFor = addOpenFor === id ? null : id; mailOpenId = null; snoozeOpenFor = null; renderMail() })
+
+      r.append(ck, body, plus)
+      row.appendChild(r)
+
       if (mailOpenId === id) {
-        if (it.detail) { const d = document.createElement('div'); d.className = 'mdetail'; d.textContent = it.detail; row.appendChild(d) }
-        if (interactive === 'notify' || (interactive === 'briefing' && it.notificationId && !it.done)) row.appendChild(buildActions(it, interactive))
+        const open = document.createElement('div')
+        open.className = 'mopen'
+        const line = [it.source, it.dueAt ? dueText(it.dueAt).text : ''].filter(Boolean).join(' · ')
+        if (line) { const l = document.createElement('div'); l.className = 'mline'; l.textContent = line; open.appendChild(l) }
+        if (it.detail) { const d = document.createElement('div'); d.className = 'mdetail'; d.textContent = it.detail; open.appendChild(d) }
+        if (!it.done && (kind === 'notify' || it.notificationId)) open.appendChild(buildActions(it, kind))
+        row.appendChild(open)
       }
-      row.addEventListener('click', () => { mailOpenId = mailOpenId === id ? null : id; snoozeOpenFor = null; renderMail() })
+      if (addOpenFor === id) row.appendChild(buildAddPanel(it))
+      row.addEventListener('click', () => { mailOpenId = mailOpenId === id ? null : id; snoozeOpenFor = null; addOpenFor = null; renderMail() })
       return row
     }
 
-    // 오늘 일정 한 줄: 09:00–10:15 · 태그 · 제목 / 장소. 지난 일정은 흐리게, 지금 하는 건 "지금"
+    // 체크 → 3초 되돌리기 → 완료 기록 (알림 카드에선 줄이 사라지고, 브리핑에선 ✓로 남음)
+    function startCheck(it, id, kind) {
+      checkTimers.set(id, setTimeout(() => {
+        checkTimers.delete(id)
+        if (it.notificationId) resolveMail(it, 'completed')
+        else {   // 할 일 번호가 없는 브리핑 줄 — 두기 안에만 체크 기록
+          if (currentBriefing && !currentBriefing.preview) ipcRenderer.send('briefing-check', { date: currentBriefing.date, title: it.title })
+          it.done = true
+          renderMail()
+        }
+      }, 3000))
+      renderMail()
+    }
+
+    // + 미리보기: 제목·시각·목록·닷·두기 알림 → 저장 (저장은 완료가 아님)
+    function buildAddPanel(it) {
+      const p = document.createElement('div')
+      p.className = 'addp'
+      p.addEventListener('click', (e) => e.stopPropagation())
+      if (it.added) {
+        const a = it.added
+        const when = a.dueAt ? ` · ${new Date(a.dueAt).getMonth() + 1}/${new Date(a.dueAt).getDate()} ${hm(new Date(a.dueAt))}` : ''
+        p.innerHTML = '<div class="ttl">미리알림에 있어욥</div>'
+        const info = document.createElement('div')
+        info.className = 'mline'
+        info.textContent = `${a.list || '미리알림'}${when}${a.alsoNotify ? ' · 닷·두기도 알림' : ''}`
+        p.appendChild(info)
+        return p
+      }
+      const ttl = document.createElement('div')
+      ttl.className = 'ttl'
+      ttl.textContent = '미리알림에 추가'
+      const title = document.createElement('input')
+      title.type = 'text'
+      title.value = (it.suggest && it.suggest.title) || it.title
+      const when = document.createElement('input')
+      when.type = 'datetime-local'
+      const at = (it.suggest && it.suggest.remindAt) || it.dueAt
+      if (at) { const d = new Date(at); when.value = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16) }
+      const list = document.createElement('select')
+      list.innerHTML = '<option>미리알림 목록 불러오는 중…</option>'
+      const also = document.createElement('label')
+      const alsoBox = document.createElement('input')
+      alsoBox.type = 'checkbox'
+      also.append(alsoBox, '닷·두기에서도 알리기')
+      const msg = document.createElement('div')
+      msg.className = 'msg'
+      const btns = document.createElement('div')
+      btns.className = 'row2 macts'
+      const cancel = document.createElement('button')
+      cancel.textContent = '취소'
+      cancel.addEventListener('click', () => { addOpenFor = null; renderMail() })
+      const save = document.createElement('button')
+      save.textContent = '저장'
+      save.className = 'primary'
+      btns.append(cancel, save)
+      p.append(ttl, title, when, list, also, msg, btns)
+
+      const preview = it.preview || (currentBriefing && currentBriefing.preview && mailMode === 'briefing')
+      const fill = (lists) => {
+        list.innerHTML = ''
+        for (const l of lists) { const o = document.createElement('option'); o.value = l.id; o.textContent = l.name; if (l.default) o.selected = true; list.appendChild(o) }
+      }
+      if (reminderLists) fill(reminderLists)
+      else if (preview) fill([{ id: '', name: '미리알림 (미리보기)', default: '1' }])
+      else ipcRenderer.invoke('reminder-lists').then(res => {
+        if (res.ok) { reminderLists = res.lists; fill(res.lists) }
+        else { list.innerHTML = '<option>미리알림 권한이 필요해욥</option>'; msg.textContent = '시스템 설정 → 개인정보 보호 및 보안 → 미리 알림에서 두기를 켜 주세요.' }
+      })
+
+      save.addEventListener('click', async () => {
+        if (!title.value.trim()) { msg.textContent = '제목을 적어 주세요.'; return }
+        const due = when.value ? new Date(when.value) : null
+        save.disabled = true
+        const res = await ipcRenderer.invoke('reminder-add', {
+          taskId: it.taskId || '', notificationId: it.notificationId || '', test: it.test || false, preview,
+          title: title.value.trim(), dueAt: due ? due.toISOString() : null,
+          notes: [it.detail, it.source].filter(Boolean).join('\n'), url: it.url || '',
+          listId: list.value || null, alsoNotify: alsoBox.checked
+        })
+        save.disabled = false
+        if (!res.ok) { msg.textContent = res.error && res.error.startsWith('reminders_') ? '미리알림 권한이 필요해욥.' : '저장하지 못했어욥.'; return }
+        it.added = res.added || { list: res.list || '미리알림', dueAt: due ? due.toISOString() : null, alsoNotify: alsoBox.checked }
+        addOpenFor = null
+        renderMail()
+        showBubble(res.preview ? '아씨, 미리보기라 저장은 안 했어욥' : res.duplicate ? '아씨, 이미 미리알림에 있어욥!' : '아씨, 미리알림에 넣었어욥!', 2500)
+      })
+      return p
+    }
+
+    // 오늘 일정 한 줄: 09:00–10:15 · 제목 / ●태그 · 장소. 지난 일정은 흐리게, 지금 하는 건 "지금"
     function buildEventRow(ev) {
-      const hm = (iso) => { const d = new Date(iso); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
       const now = Date.now()
       const start = ev.start ? new Date(ev.start).getTime() : null
       const end = ev.end ? new Date(ev.end).getTime() : start
@@ -1235,20 +1402,23 @@
       row.className = 'erow' + (!ev.allDay && end && end < now ? ' past' : '')
       const time = document.createElement('div')
       time.className = 'etime'
-      time.textContent = ev.allDay ? '종일' : ev.end ? `${hm(ev.start)}–${hm(ev.end)}` : hm(ev.start)
+      time.textContent = ev.allDay ? '종일' : ev.end ? `${hm(new Date(ev.start))}–${hm(new Date(ev.end))}` : hm(new Date(ev.start))
       const main = document.createElement('div')
       main.className = 'emain'
       const l1 = document.createElement('div')
       l1.className = 'ml1'
-      const chip = tagChip(ev.tag)
-      if (chip) l1.appendChild(chip)
       const title = document.createElement('span')
       title.className = 'mtitle'
       title.textContent = ev.title
       l1.appendChild(title)
       if (!ev.allDay && start && start <= now && now < end) { const n = document.createElement('span'); n.className = 'enow'; n.textContent = '지금'; l1.appendChild(n) }
       main.appendChild(l1)
-      if (ev.location) { const loc = document.createElement('div'); loc.className = 'eloc'; loc.textContent = ev.location; main.appendChild(loc) }
+      const meta = document.createElement('div')
+      meta.className = 'eloc'
+      const tg = tagNode(ev.tag)
+      if (tg) meta.appendChild(tg)
+      if (ev.location) { if (tg) meta.append(' · '); meta.append(ev.location) }
+      if (meta.childNodes.length) main.appendChild(meta)
       row.append(time, main)
       return row
     }
@@ -1260,9 +1430,7 @@
       const acts = document.createElement('div')
       acts.className = 'macts'
       if (kind === 'notify') acts.append(btn('읽음', () => resolveMail(it, 'seen')))
-      acts.append(
-        btn('미루기', () => { snoozeOpenFor = snoozeOpenFor === it.notificationId ? null : it.notificationId; renderMail() }),
-        btn('완료', () => resolveMail(it, 'completed'), 'primary'))
+      acts.append(btn('미루기', () => { snoozeOpenFor = snoozeOpenFor === it.notificationId ? null : it.notificationId; renderMail() }))
       wrap.appendChild(acts)
       if (snoozeOpenFor === it.notificationId) {
         const g = document.createElement('div')
@@ -1317,15 +1485,34 @@
       if (row) { row.classList.add('leaving'); setTimeout(done, 220) } else done()
     }
 
+    // 두기 한마디는 2줄까지, 넘치면 "더보기"
+    function setMailHead(text) {
+      mailHead.innerHTML = ''
+      mailHead.classList.toggle('expanded', headExpanded)
+      const t = document.createElement('span')
+      t.className = 'mhtext'
+      t.textContent = text
+      mailHead.appendChild(t)
+      requestAnimationFrame(() => {
+        if (headExpanded || t.scrollHeight > t.clientHeight + 1) {
+          const more = document.createElement('button')
+          more.className = 'mhmore'
+          more.textContent = headExpanded ? '접기' : '더보기'
+          more.addEventListener('click', (e) => { e.stopPropagation(); headExpanded = !headExpanded; renderMail() })
+          mailHead.appendChild(more)
+        }
+      })
+    }
+
     function renderMail() {
       mailList.innerHTML = ''
       mailMore.style.display = 'none'
+      mailFootText.textContent = ''
       if (mailMode === 'notify') {
-        mailHead.textContent = `아씨, 새 할 일이 ${mailItems.length}개 있어욥~`
+        setMailHead(`아씨, 새 할 일이 ${mailItems.length}개 있어욥~`)
         mailItems.sort(byPriority).forEach(it => mailList.appendChild(buildRow(it, it.notificationId, 'notify')))
-        mailFootText.textContent = `닫아도 ${remindLabel()}에 다시 알려줘욥`
       } else if (mailMode === 'briefing' && currentBriefing) {
-        mailHead.textContent = currentBriefing.text || '아씨, 오늘 브리핑이에욥'
+        setMailHead(currentBriefing.text || '아씨, 오늘 브리핑이에욥')
         const events = currentBriefing.events || []
         if (events.length) {
           const h = document.createElement('div'); h.className = 'msec'; h.textContent = '오늘 일정'; mailList.appendChild(h)
@@ -1334,11 +1521,23 @@
         // 챙길 일: 아직 할 것 먼저(우선순위·마감 순), 완료한 건 아래로
         const items = [...currentBriefing.items].sort((a, b) => (Number(!!a.done) - Number(!!b.done)) || byPriority(a, b))
         if (events.length && items.length) { const h = document.createElement('div'); h.className = 'msec'; h.textContent = '챙길 일'; mailList.appendChild(h) }
-        ;(briefingAll ? items : items.slice(0, 6)).forEach((it, i) => mailList.appendChild(buildRow(it, 'b' + (it.taskId || i), 'briefing')))
+        ;(briefingAll ? items : items.slice(0, 6)).forEach((it, i) => mailList.appendChild(buildRow(it, 'b' + (it.taskId || it.title || i), 'briefing')))
         const rest = items.length - 6
-        mailFootText.textContent = rest > 0 && !briefingAll ? `...외 ${rest}개` : (currentBriefing.preview ? '미리보기예요' : '')
+        if (rest > 0 && !briefingAll) mailFootText.textContent = `...외 ${rest}개`
+        else if (currentBriefing.preview) mailFootText.textContent = '미리보기예요'
         if (rest > 0) { mailMore.style.display = ''; mailMore.textContent = briefingAll ? '접기' : '전체 보기' }
       }
+      document.getElementById('mail-foot').style.display = mailFootText.textContent || mailMore.style.display !== 'none' ? '' : 'none'
+    }
+
+    // 카드를 열 때: 미리알림 쪽에서 이미 체크한 일은 두기에도 완료로
+    async function syncReminders() {
+      const list = mailMode === 'briefing' && currentBriefing ? currentBriefing.items : mailItems
+      const linked = list.filter(it => it.added && it.added.id && !it.done && !it.preview)
+      if (!linked.length) return
+      const res = await ipcRenderer.invoke('reminder-sync', linked.map(it => it.added.id))
+      if (!res || !res.ok) return
+      for (const it of linked) if (res.status[it.added.id] === 'completed' && it.notificationId) resolveMail(it, 'completed')
     }
 
     function updateBadge() {
@@ -1382,11 +1581,14 @@
       mailMode = mode
       mailOpenId = null
       snoozeOpenFor = null
+      addOpenFor = null
+      headExpanded = false
       if (items) mailItems = items
       currentNotif = { mode }
       hideBubble()
       const reveal = () => {
         renderMail()
+        syncReminders()
         mailCard.classList.remove('show')
         void mailCard.offsetWidth
         mailCard.classList.add('show')
@@ -1410,6 +1612,22 @@
     }
 
     function closeMailCard(deferRest) {
+      for (const [, t] of checkTimers) clearTimeout(t)
+      const pending = [...checkTimers.keys()]
+      checkTimers = new Map()
+      if (pending.length) {
+        const all = mailMode === 'briefing' && currentBriefing ? currentBriefing.items : mailItems
+        for (const it of all) {
+          const id = mailMode === 'notify' ? it.notificationId : 'b' + (it.taskId || it.title)
+          if (!pending.includes(id)) continue
+          if (it.notificationId && !it.preview && !(currentBriefing && currentBriefing.preview && mailMode === 'briefing')) {
+            ipcRenderer.send('write-receipt', { notificationId: it.notificationId, taskId: it.taskId, action: 'completed', test: it.test || false })
+          } else if (mailMode === 'briefing' && currentBriefing && !currentBriefing.preview) {
+            ipcRenderer.send('briefing-check', { date: currentBriefing.date, title: it.title })
+          }
+          if (mailMode === 'notify') mailItems = mailItems.filter(x => x !== it)
+        }
+      }
       if (deferRest && mailMode === 'notify') {
         const ids = mailItems.filter(x => !x.preview).map(x => x.notificationId)
         if (ids.length) ipcRenderer.send('mailbox-defer', { notificationIds: ids })

@@ -47,9 +47,14 @@ function normalizeNotification(d) {
     notificationId, taskId, test: d.test === true,
     priority: PRIORITIES.has(d.priority) ? d.priority : null,
     title, detail: str(d.detail, 500), tag: str(d.tag, 40), source: str(d.source, 40),
-    dueAt: validDate(d.dueAt), url: safeUrl(d.url),
+    dueAt: validDate(d.dueAt), url: safeUrl(d.url), suggest: normalizeSuggest(d.suggest),
     createdAt: validDate(d.createdAt) || new Date(0).toISOString()
   }
+}
+// 닷의 제안: 미리알림 제목·알릴 시각 (두기는 미리보기에 채워 넣기만 함)
+function normalizeSuggest(sg) {
+  if (!sg || typeof sg !== 'object') return null
+  return { title: str(sg.title, 200), remindAt: validDate(sg.remindAt) }
 }
 
 function checkInbox(inboxPath) {
@@ -68,6 +73,12 @@ function checkInbox(inboxPath) {
       if (raw.expiresAt && new Date(raw.expiresAt) < now) continue
       const n = normalizeNotification(raw)
       if (!n) continue
+      const added = (state.added || {})[n.taskId]
+      if (added) {
+        n.added = added
+        // 미리알림에만 알리기로 했으면, 그 시각 ±15분에 온 같은 일 알림은 띄우지 않음 (겹침 방지)
+        if (added.alsoNotify === false && added.dueAt && Math.abs(new Date(n.createdAt) - new Date(added.dueAt)) <= 15 * 60 * 1000) continue
+      }
       if (state.completed.includes(n.taskId)) continue
       if (state.snoozed[n.taskId] && new Date(state.snoozed[n.taskId]) > now) continue
       if (state.seen[n.notificationId]) continue
@@ -112,7 +123,8 @@ function readBriefing(inboxPath, date) {
       const snoozedUntil = taskId && state.snoozed[taskId] && new Date(state.snoozed[taskId]) > now ? state.snoozed[taskId] : null
       return {
         taskId, notificationId: n ? n.notificationId : '', test: n ? n.test : d.test === true,
-        done: !!taskId && state.completed.includes(taskId), snoozedUntil,
+        done: (!!taskId && state.completed.includes(taskId)) || ((state.briefingChecked || {})[date] || []).includes(str(it.title)), snoozedUntil,
+        added: (taskId && (state.added || {})[taskId]) || null, suggest: normalizeSuggest(it.suggest),
         priority: PRIORITIES.has(it.priority) ? it.priority : null,
         title: str(it.title), detail: str(it.detail, 500), tag: str(it.tag, 40), source: str(it.source, 40),
         dueAt: validDate(it.dueAt), url: safeUrl(it.url)
@@ -309,7 +321,6 @@ ipcMain.on('show-context-menu', (event, opts = {}) => {
     menu.append(new MenuItem({ label: '🔁 과목 변경', click: () => event.sender.send('ypt-menu', 'change') }))
     menu.append(new MenuItem({ label: '📋 오늘 브리핑', click: showTodayBriefing }))
     if (focusPile && mainWin && event.sender === mainWin.webContents) {
-      menu.append(new MenuItem({ label: '🐰 두기 쌓임 테스트', click: () => { void focusPile.testDrop() } }))
       menu.append(new MenuItem({ label: '📖 공부로 돌아가기', click: () => focusPile.backToStudy() }))
     }
     menu.append(new MenuItem({ type: 'separator' }))
@@ -417,7 +428,10 @@ ipcMain.handle('select-mailbox-folder', async () => {
 ipcMain.handle('get-mailbox-folder', () => loadConfig().mailboxFolder || null)
 
 // 영수증 쓰기
-ipcMain.on('write-receipt', (event, { notificationId, taskId, action, snoozeUntil, test }) => {
+ipcMain.on('write-receipt', (event, { notificationId, taskId, action, snoozeUntil, test, extra }) => {
+  writeReceipt({ notificationId, taskId, action, snoozeUntil, test, extra })
+})
+function writeReceipt({ notificationId, taskId, action, snoozeUntil, test, extra }) {
   const config = loadConfig()
   if (!config.mailboxFolder) return
   const receiptsPath = path.join(config.mailboxFolder, 'receipts')
@@ -426,6 +440,7 @@ ipcMain.on('write-receipt', (event, { notificationId, taskId, action, snoozeUnti
   const receiptId = `${notificationId}-${action}-${Date.now()}`
   const receipt = { schemaVersion: 1, kind: 'receipt', receiptId, notificationId, taskId, test: !!test, action, actedAt: new Date().toISOString() }
   if (action === 'snoozed') receipt.snoozeUntil = snoozeUntil || new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString()
+  if (action === 'added' && extra) Object.assign(receipt, { addedTo: extra.addedTo, remindAt: extra.remindAt || null, alsoNotify: !!extra.alsoNotify })
 
   const finalPath = path.join(receiptsPath, `receipt--${receiptId}.json`)
   const tmpPath = finalPath + '.tmp'
@@ -438,15 +453,17 @@ ipcMain.on('write-receipt', (event, { notificationId, taskId, action, snoozeUnti
   }
 
   const state = loadState()
-  if (action !== 'snoozed') state.seen[notificationId] = true
+  if (action !== 'snoozed' && action !== 'added') state.seen[notificationId] = true
   if (action === 'completed') {
     if (!state.completed.includes(taskId)) state.completed.push(taskId)
     delete state.snoozed[taskId]
+    const linked = (state.added || {})[taskId]
+    if (linked && linked.id) runCalendars('reminder-complete', linked.id)   // 미리알림도 완료
   } else if (action === 'snoozed') {
     state.snoozed[taskId] = receipt.snoozeUntil
   }
   saveState(state)
-})
+}
 
 // 고르지 않고 카드를 닫은 알림 → 설정한 간격 뒤에 다시 알려 줌
 const MAIL_DEFAULTS = { remind: '1h', remindHours: 3 }
@@ -489,11 +506,11 @@ function calendarTool() {
     })
   })
 }
-async function runCalendars(cmd) {
+async function runCalendars(cmd, ...extra) {
   const bin = await calendarTool()
   if (!bin) return { ok: false, error: 'helper_missing' }
   return new Promise(resolve => {
-    execFile(bin, [cmd], { timeout: 130000 }, (err, stdout) => {
+    execFile(bin, [cmd, ...extra], { timeout: 130000 }, (err, stdout) => {
       try { resolve(JSON.parse(String(stdout || '').trim().split('\n').pop())) } catch { resolve({ ok: false, error: 'helper_failed' }) }
     })
   })
@@ -539,6 +556,39 @@ ipcMain.handle('tags-set', (event, { name, enabled, color }) => {
   return m
 })
 
+// ── 미리알림 — 할 일 줄의 + 로 저장(저장 ≠ 완료). 두기에서 체크하면 미리알림도 완료, 반대로 미리알림에서 체크하면 두기도 완료 ──
+ipcMain.handle('reminder-lists', () => runCalendars('reminder-lists'))
+// 할 일 번호(taskId)가 없는 브리핑 줄의 체크 — 두기 안에만 날짜별로 기록 (일주일 지나면 정리)
+ipcMain.on('briefing-check', (event, { date, title }) => {
+  if (typeof date !== 'string' || typeof title !== 'string') return
+  const state = loadState()
+  state.briefingChecked = state.briefingChecked || {}
+  const list = state.briefingChecked[date] || []
+  if (!list.includes(title)) list.push(title)
+  state.briefingChecked[date] = list
+  const cutoff = localDate(new Date(Date.now() - 7 * 24 * 3600 * 1000))
+  for (const d of Object.keys(state.briefingChecked)) if (d < cutoff) delete state.briefingChecked[d]
+  saveState(state)
+})
+ipcMain.handle('reminder-add', async (event, { taskId, notificationId, test, title, dueAt, notes, url, listId, alsoNotify, preview }) => {
+  if (preview) return { ok: true, preview: true }
+  const res = await runCalendars('reminder-add', JSON.stringify({ title, dueAt: dueAt || null, notes: notes || '', url: url || '', listId: listId || null }))
+  if (!res.ok) return res
+  const state = loadState()
+  state.added = state.added || {}
+  if (taskId) {
+    state.added[taskId] = { type: 'reminder', id: res.id, list: res.list, dueAt: dueAt || null, alsoNotify: !!alsoNotify, at: new Date().toISOString() }
+    saveState(state)
+    if (notificationId) writeReceipt({ notificationId, taskId, action: 'added', test, extra: { addedTo: 'reminder', remindAt: dueAt || null, alsoNotify: !!alsoNotify } })
+  }
+  return { ...res, added: taskId ? state.added[taskId] : null }
+})
+// 카드를 열 때 미리알림 쪽에서 완료된 게 있는지 확인 → 두기에도 완료로
+ipcMain.handle('reminder-sync', async (event, ids) => {
+  if (!Array.isArray(ids) || !ids.length) return { ok: true, status: {} }
+  return runCalendars('reminder-status', JSON.stringify(ids.filter(x => typeof x === 'string')))
+})
+
 // ── 미리보기 — 예시 데이터로 카드만 띄움 (Drive 우편함에는 쓰지 않음, 버튼을 눌러도 기록 안 함) ──
 function previewTags() {
   const names = Object.entries(tagMap().map).filter(([, v]) => v.enabled).map(([k]) => k)
@@ -556,7 +606,7 @@ ipcMain.on('mail-preview', (event, kind) => {
         { start: at(19, 30), end: at(20, 30), title: '헬스', tag: t[3] || t[0] }
       ],
       items: [
-        { taskId: 'preview-1', notificationId: 'preview-1', priority: 'P1', tag: t[1], title: '인공지능개론 과제 3 제출', source: 'I-Class', dueAt: at(23, 59), url: 'https://example.com' },
+        { taskId: 'preview-1', notificationId: 'preview-1', priority: 'P1', tag: t[1], title: '인공지능개론 과제 3 제출', suggest: { title: '인공지능개론 과제 3 제출하기', remindAt: at(21, 0) }, source: 'I-Class', dueAt: at(23, 59), url: 'https://example.com' },
         { taskId: 'preview-lecture', notificationId: 'preview-lecture', done: true, priority: 'P1', tag: t[1], title: '논리회로 7주차 강의 시청', source: 'I-Class', dueAt: at(23, 59, 1) },
         { priority: 'P1', tag: t[3] || t[0], title: '병원 예약 — 13:20 출발', source: 'calendar', dueAt: at(14, 0) },
         { priority: 'P2', tag: t[2] || t[0], title: '근로 시간표 제출', source: 'mail', dueAt: at(18, 0, 2) },
@@ -567,7 +617,7 @@ ipcMain.on('mail-preview', (event, kind) => {
       ] } })
   } else {
     sendToRenderer('mailbox-notifications', [
-      { notificationId: 'preview-1', taskId: 'preview-1', preview: true, priority: 'P1', tag: t[1], title: '인공지능개론 과제 3 제출', detail: 'I-Class 과제 — 아직 제출 안 함, 오늘 마감이에요', source: 'I-Class', dueAt: at(23, 59), url: 'https://example.com', createdAt: new Date().toISOString() },
+      { notificationId: 'preview-1', taskId: 'preview-1', preview: true, priority: 'P1', tag: t[1], title: '인공지능개론 과제 3 제출', suggest: { title: '인공지능개론 과제 3 제출하기', remindAt: at(21, 0) }, detail: 'I-Class 과제 — 아직 제출 안 함, 오늘 마감이에요', source: 'I-Class', dueAt: at(23, 59), url: 'https://example.com', createdAt: new Date().toISOString() },
       { notificationId: 'preview-2', taskId: 'preview-2', preview: true, priority: 'P2', tag: t[2] || t[0], title: '근로 시간표 제출', detail: '학생지원팀 메일 — 다음 학기 근로 가능 시간 회신', source: 'mail', dueAt: at(18, 0, 2), createdAt: new Date().toISOString() },
       { notificationId: 'preview-3', taskId: 'preview-3', preview: true, priority: 'P2', tag: t[0], title: 'I-Class 새 공지: 기말고사 범위 안내', source: 'I-Class', url: 'https://example.com', createdAt: new Date().toISOString() }
     ])

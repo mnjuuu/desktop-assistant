@@ -66,6 +66,11 @@ for key in NSCalendarsUsageDescription NSCalendarsFullAccessUsageDescription; do
   /usr/libexec/PlistBuddy -c "Delete :$key" "$PLIST" 2>/dev/null || true
   /usr/libexec/PlistBuddy -c "Add :$key string $CAL_MSG" "$PLIST"
 done
+REM_MSG="할 일 줄의 + 버튼으로 고른 일만 미리알림에 넣고, 두기에서 체크하면 같이 완료해요."
+for key in NSRemindersUsageDescription NSRemindersFullAccessUsageDescription; do
+  /usr/libexec/PlistBuddy -c "Delete :$key" "$PLIST" 2>/dev/null || true
+  /usr/libexec/PlistBuddy -c "Add :$key string $REM_MSG" "$PLIST"
+done
 iconutil -c icns "$ICONSET" -o "$RES/dugi.icns"
 rm -rf "$ICONSET" "$RES/electron.icns"
 
