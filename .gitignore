@@ -2,3 +2,11 @@ node_modules/
 dist/
 out/
 .DS_Store
+
+# 소스에서 다시 만드는 실행 파일
+scripts/ypt
+scripts/brightness
+build/
+
+# 이 컴퓨터 전용 설정
+.claude/settings.local.json

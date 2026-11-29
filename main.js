@@ -1,13 +1,13 @@
 // Electron에서 필요한 도구 두 개를 가져온다
 // app: 앱 전체의 생명주기 관리 (켜기/끄기)
 // BrowserWindow: 창을 만드는 도구
-const { app, BrowserWindow, ipcMain, Menu, MenuItem, dialog } = require('electron')
-const { execFile, exec } = require('child_process')
+const { app, BrowserWindow, ipcMain, Menu, MenuItem, dialog, shell, screen } = require('electron')
+const { execFile, exec, spawn } = require('child_process')
 const path = require('path')
 const fs = require('fs')
 const os = require('os')
-const http = require('http')
-const { marked } = require('marked')
+const https = require('https')
+
 
 // ── 설정 및 메일박스 상태 ──────────────────────────────
 const CONFIG_PATH = path.join(app.getPath('userData'), 'config.json')
@@ -63,11 +63,58 @@ function startMailboxWatcher(mailboxFolder) {
 }
 
 // 창을 만드는 함수
+// 창이 이미 닫혔거나 새로고침된 뒤에 도착한 결과는 버림 (보내다 앱 전체가 죽는 것 방지)
+function sendToRenderer(channel, data) {
+  if (!mainWin || mainWin.isDestroyed() || mainWin.webContents.isDestroyed()) return
+  try { mainWin.webContents.send(channel, data) } catch (err) { console.error('[ipc] 전송 실패:', channel, err.message) }
+}
+
+// 두기는 하나만 — 이미 켜져 있으면 새로 켜진 쪽은 바로 종료
+if (!app.requestSingleInstanceLock()) app.exit(0)
+
+// 창 크기는 고정 — 두기는 가운데 아래, 좌우엔 수첩/노트북, 위쪽엔 말풍선·입력창이 들어갈 자리.
+// 크기를 바꾸면 다시 그려지기 전 한 프레임 동안 두기가 튀어서 아예 바꾸지 않음
+const WIN_WIDTH = 320
+const WIN_HEIGHT = 560
+const CHAR_HEIGHT = 160
+
+function savedWindowPosition() {
+  const pos = loadConfig().winPos
+  if (!pos) return {}
+  const bottom = pos.bottom ?? pos.y + 260  // 예전(높이 260) 저장값 호환
+  const visible = screen.getAllDisplays().some(d => {
+    const b = d.bounds
+    return pos.x + WIN_WIDTH / 2 >= b.x && pos.x + WIN_WIDTH / 2 <= b.x + b.width && bottom > b.y && bottom - CHAR_HEIGHT < b.y + b.height
+  })
+  return visible ? { x: pos.x, y: bottom - WIN_HEIGHT } : {}
+}
+
+// 투명한 곳에서는 클릭·드롭을 뒤 앱으로 넘기고, 두기·말풍선·입력창 위에서만 받음.
+// 커서 위치를 직접 확인하므로 Finder에서 사진을 끌고 들어올 때도 두기 위에 오면 받게 됨
+let ignoringMouse = false
+function setIgnoreMouse(ignore) {
+  if (!mainWin || mainWin.isDestroyed() || ignore === ignoringMouse) return
+  ignoringMouse = ignore
+  mainWin.setIgnoreMouseEvents(ignore, { forward: true })
+}
+function startHitTestLoop() {
+  setInterval(() => {
+    if (!mainWin || mainWin.isDestroyed()) return
+    const p = screen.getCursorScreenPoint()
+    const b = mainWin.getBounds()
+    const inside = p.x >= b.x && p.y >= b.y && p.x < b.x + b.width && p.y < b.y + b.height
+    if (!inside) { setIgnoreMouse(true); return }
+    sendToRenderer('hit-test', { x: p.x - b.x, y: p.y - b.y })
+  }, 50)
+}
+ipcMain.on('hit-result', (event, solid) => setIgnoreMouse(!solid))
+
 function createWindow() {
   // 새 창 생성 — 옵션으로 크기와 설정을 지정
   const win = new BrowserWindow({
-    width: 180,
-    height: 220,
+    width: WIN_WIDTH,
+    height: WIN_HEIGHT,
+    ...savedWindowPosition(),
     frame: false,           // 창 테두리(제목표시줄, 닫기버튼) 제거
     transparent: true,      // 창 배경 투명하게
     alwaysOnTop: true,      // 다른 창 위에 항상 고정
@@ -79,7 +126,15 @@ function createWindow() {
     }
   })
 
+  win.webContents.on('console-message', (e) => {
+    const msg = String(e.message)
+    if (msg.startsWith('[drop]') || msg.startsWith('[drag]')) console.log(msg)
+  })
   win.loadFile('index.html')
+  // 'screen-saver'(1000)는 macOS 드래그 창(500)보다 높아서 파일 드롭이 뒤 창으로 통과함 → 101 사용
+  win.setAlwaysOnTop(true, 'pop-up-menu')
+  // 모든 가상 데스크탑(Spaces)에 항상 표시
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
   mainWin = win
 }
 
@@ -87,24 +142,100 @@ function createWindow() {
 // 'ready' 이벤트: Electron이 완전히 로드됐을 때 발생
 app.whenReady().then(() => {
   createWindow()
+  startHitTestLoop()
   const config = loadConfig()
+  // 로그인 시 자동 시작 (설정 창에서 끌 수 있음)
+  app.setLoginItemSettings({ openAtLogin: config.openAtLogin !== false })
   if (config.mailboxFolder) startMailboxWatcher(config.mailboxFolder)
 })
 
 ipcMain.on('quit-app', () => app.quit())
 
+ipcMain.on('drag-window', (event, { dx, dy }) => {
+  if (!mainWin) return
+  const [x, y] = mainWin.getPosition()
+  const [w, h] = mainWin.getSize()
+  const display = screen.getDisplayNearestPoint({ x, y })
+  const sb = display.bounds
+  const wb = display.workArea
+  const menuBarH = wb.y - sb.y || 25
+  // 캐릭터 머리가 메뉴바 하단에 닿는 위치까지 올라갈 수 있고, 아래로는 머리 40px은 보이게
+  const minY = sb.y + menuBarH - (h - CHAR_HEIGHT)
+  const maxY = sb.y + sb.height - 40 - (h - CHAR_HEIGHT)
+  const newX = Math.round(x + dx)
+  const newY = Math.min(Math.max(Math.round(y + dy), minY), maxY)
+  mainWin.setBounds({ x: newX, y: newY, width: w, height: h })
+  clearTimeout(savePosTimer)
+  savePosTimer = setTimeout(() => {
+    if (!mainWin) return
+    const [sx, sy] = mainWin.getPosition()
+    const [, sh] = mainWin.getSize()
+    const c = loadConfig()
+    c.winPos = { x: sx, bottom: sy + sh }
+    saveConfig(c)
+  }, 500)
+})
+let savePosTimer = null
+
 // 네이티브 우클릭 메뉴
-ipcMain.on('show-context-menu', (event) => {
+ipcMain.on('show-context-menu', (event, opts = {}) => {
   const menu = new Menu()
-  menu.append(new MenuItem({ label: '우편함 폴더 설정', click: () => event.sender.send('open-mailbox-settings') }))
+  if (opts.studying) {
+    menu.append(new MenuItem({ label: '⏹ 중지', click: () => event.sender.send('ypt-menu', 'stop') }))
+    menu.append(new MenuItem({ label: '🔁 과목 변경', click: () => event.sender.send('ypt-menu', 'change') }))
+    menu.append(new MenuItem({ type: 'separator' }))
+  }
+  menu.append(new MenuItem({ label: '🧧 액막이 두기', click: () => event.sender.send('play-dugi-motion', 'A5') }))
+  menu.append(new MenuItem({ label: '🍠 고구마 두기', click: () => event.sender.send('play-dugi-motion', 'A4') }))
+  menu.append(new MenuItem({ type: 'separator' }))
+  menu.append(new MenuItem({ label: '⚙️ 설정…', click: openSettings }))
   menu.append(new MenuItem({ type: 'separator' }))
   menu.append(new MenuItem({ label: '종료', click: () => app.quit() }))
   menu.popup({ window: BrowserWindow.fromWebContents(event.sender) })
 })
 
+// 설정 창 — 우편함·노션·열품타 색상·자동 실행을 한 곳에서
+let settingsWin = null
+function openSettings() {
+  if (settingsWin && !settingsWin.isDestroyed()) {
+    settingsWin.show()
+    settingsWin.focus()
+    return
+  }
+  settingsWin = new BrowserWindow({
+    width: 460,
+    height: 640,
+    title: '두기 설정',
+    titleBarStyle: 'hiddenInset',
+    vibrancy: 'under-window',
+    visualEffectState: 'active',
+    backgroundColor: '#00000000',
+    webPreferences: { nodeIntegration: true, contextIsolation: false }
+  })
+  settingsWin.loadFile('settings.html')
+  settingsWin.on('closed', () => { settingsWin = null })
+  app.focus({ steal: true })
+}
+
+ipcMain.on('open-settings', openSettings)
+
+function broadcast(channel, data) {
+  for (const w of BrowserWindow.getAllWindows()) {
+    if (!w.isDestroyed() && !w.webContents.isDestroyed()) w.webContents.send(channel, data)
+  }
+}
+
+ipcMain.handle('get-login-item', () => loadConfig().openAtLogin !== false)
+ipcMain.handle('set-login-item', (event, on) => {
+  const c = loadConfig(); c.openAtLogin = !!on; saveConfig(c)
+  app.setLoginItemSettings({ openAtLogin: !!on })
+  return !!on
+})
+
 // 우편함 폴더 선택
 ipcMain.handle('select-mailbox-folder', async () => {
-  const result = await dialog.showOpenDialog(mainWin, {
+  const parent = BrowserWindow.getFocusedWindow() || mainWin
+  const result = await dialog.showOpenDialog(parent, {
     properties: ['openDirectory'],
     title: '두기 우편함 상위 폴더 선택 (inbox·receipts가 들어있는 폴더)'
   })
@@ -118,11 +249,6 @@ ipcMain.handle('select-mailbox-folder', async () => {
 })
 
 ipcMain.handle('get-mailbox-folder', () => loadConfig().mailboxFolder || null)
-
-// 창 높이 조절 (알림 표시 시)
-ipcMain.on('resize-window', (event, height) => {
-  if (mainWin) mainWin.setSize(180, height)
-})
 
 // 영수증 쓰기
 ipcMain.on('write-receipt', (event, { notificationId, taskId, action, snoozeUntil, test }) => {
@@ -164,70 +290,592 @@ ipcMain.on('mark-seen', (event, { notificationId }) => {
 })
 
 // PDF 처리 요청
+// 잠자기 방지 — 뚜껑을 닫아도 안 자려면 pmset disablesleep(관리자 권한)만 가능.
+// /etc/sudoers.d/dugi-sleep 규칙이 있으면 암호 없이(sudo -n), 없으면 관리자 암호 창으로 대체
+function readSleepDisabled() {
+  return new Promise(resolve => {
+    exec("pmset -g | grep 'SleepDisabled' | awk '{print $2}'", (err, stdout) => resolve(stdout.trim() === '1'))
+  })
+}
+
+function setSleepDisabled(on) {
+  const v = on ? '1' : '0'
+  return new Promise(resolve => {
+    execFile('/usr/bin/sudo', ['-n', '/usr/bin/pmset', '-a', 'disablesleep', v], (err) => {
+      if (!err) return resolve(true)
+      exec(`osascript -e 'do shell script "/usr/bin/pmset -a disablesleep ${v}" with administrator privileges'`, (err2) => resolve(!err2))
+    })
+  })
+}
+
+ipcMain.handle('get-sleep-state', () => readSleepDisabled())
+
+ipcMain.handle('toggle-sleep', async () => {
+  const wasOn = await readSleepDisabled()
+  const ok = await setSleepDisabled(!wasOn)
+  if (!ok) return { success: false }
+  const nowOn = await readSleepDisabled()
+  return { success: nowOn !== wasOn, nowEnabled: nowOn }
+})
+
+// ── 열품타 연동 — scripts/ypt(접근성으로 열품타 화면을 읽고 누름) 호출 ──
+function yptTool() {
+  const bin = path.join(__dirname, 'scripts', 'ypt')
+  if (fs.existsSync(bin)) return Promise.resolve(bin)
+  return new Promise(resolve => {
+    execFile('swiftc', ['-O', path.join(__dirname, 'scripts', 'ypt.swift'), '-o', bin], { timeout: 180000 }, (err, so, se) => {
+      if (err) { console.error('[ypt] 컴파일 실패:', se); resolve(null) } else resolve(bin)
+    })
+  })
+}
+
+// 열품타 조작은 한 번에 하나씩 (시간 읽기가 중지 버튼 누르는 중에 끼어들지 않게)
+let yptQueue = Promise.resolve()
+function runYpt(args) {
+  const job = yptQueue.then(async () => {
+    const bin = await yptTool()
+    if (!bin) return { ok: false, error: 'helper_missing' }
+    return new Promise(resolve => {
+      execFile(bin, args, { timeout: 30000 }, (err, stdout) => {
+        const line = String(stdout || '').trim().split('\n').pop()
+        try { resolve(JSON.parse(line)) } catch { resolve({ ok: false, error: err ? 'helper_failed' : 'bad_output' }) }
+      })
+    })
+  })
+  yptQueue = job.catch(() => {})
+  return job
+}
+
+// 목록을 읽을 때마다 과목 이름을 기억 — 설정 창의 색상 목록에 씀
+function rememberSubjects(res) {
+  if (res && res.ok && Array.isArray(res.subjects) && res.subjects.length) {
+    const c = loadConfig(); c.yptSubjectNames = res.subjects.map(s => s.name); saveConfig(c)
+  }
+  return res
+}
+ipcMain.handle('ypt-list', async () => rememberSubjects(await runYpt(['status', '--launch'])))
+ipcMain.handle('ypt-start', (event, name) => runYpt(['start', name]))
+ipcMain.handle('ypt-stop', async () => rememberSubjects(await runYpt(['stop'])))
+ipcMain.handle('ypt-focus', () => runYpt(['focus']))
+ipcMain.handle('ypt-known-subjects', () => loadConfig().yptSubjectNames || [])
+
+// 과목 색상 — 열품타 접근성 정보엔 색이 없어서 두기에서 직접 고른 색을 설정 파일에 저장
+ipcMain.handle('ypt-colors', () => loadConfig().yptColors || {})
+ipcMain.handle('ypt-color-set', (event, { name, color }) => {
+  const c = loadConfig()
+  c.yptColors = { ...(c.yptColors || {}), [name]: color }
+  saveConfig(c)
+  broadcast('ypt-colors-changed', c.yptColors)
+  return c.yptColors
+})
+
+// 블로그 사진 파일 피커 (Finder 레이어 문제 대신 네이티브 다이얼로그)
+ipcMain.handle('open-image-picker', async () => {
+  // 부모 창 없이 띄움 — 작은 투명 창에 시트로 붙으면 창 위치가 틀어짐
+  const result = await dialog.showOpenDialog({
+    title: '블로그에 쓸 사진을 선택해욥!',
+    buttonLabel: '전송',
+    properties: ['openFile', 'multiSelections'],
+    filters: [{ name: '이미지', extensions: ['jpg', 'jpeg', 'png', 'heic', 'heif', 'webp', 'gif'] }]
+  })
+  return result.canceled ? [] : result.filePaths
+})
+
+// 밝기 최소화 — DisplayServices로 내장 디스플레이 밝기를 직접 0으로 (키 입력 흉내 X)
+function brightnessTool() {
+  const bin = path.join(__dirname, 'scripts', 'brightness')
+  if (fs.existsSync(bin)) return Promise.resolve(bin)
+  return new Promise(resolve => {
+    execFile('swiftc', ['-O', path.join(__dirname, 'scripts', 'brightness.swift'), '-o', bin], { timeout: 120000 }, (err, so, se) => {
+      if (err) { console.error('[brightness] 컴파일 실패:', se); resolve(null) } else resolve(bin)
+    })
+  })
+}
+
+ipcMain.handle('minimize-brightness', async () => {
+  const bin = await brightnessTool()
+  if (!bin) return false
+  return new Promise(resolve => {
+    execFile(bin, ['set', '0'], { timeout: 5000 }, (err, stdout, stderr) => {
+      if (err) { console.error('[brightness] 실패:', stderr); resolve(false) } else resolve(true)
+    })
+  })
+})
+
+let currentPdfChild = null
+let currentBlogChild = null
+
+// ── Notion API ────────────────────────────────────────
+const NOTION_PILGI_DB  = '1b29a53e2cb7815da8a6eb17f7c80803'
+const NOTION_GANGI_DB  = '1b29a53e2cb7816b8d92d3883ff1140f'
+const NOTION_SEMESTER  = '1b29a53e2cb7816c8430f7f42ce3f3e3'
+const DEFAULT_SUBJECTS = [
+  { name: '자연어처리',         pageId: '3ce9a53e-2cb7-80b4-b509-fd831f0afe44' },
+  { name: '인공지능공학개론',   pageId: '3ce9a53e-2cb7-8006-8ce7-f0480a548edc' },
+  { name: '오픈소스응용프로그래밍', pageId: '3ce9a53e-2cb7-8094-a009-e5c7c929e1b4' },
+  { name: '논리회로',           pageId: '3ce9a53e-2cb7-8074-8568-d0b7d7964d9d' },
+  { name: '실전산학프로젝트',   pageId: '3ce9a53e-2cb7-806f-9ab6-c6cde4779b32' }
+]
+
+function notionRequest(method, endpoint, body, token) {
+  return new Promise((resolve, reject) => {
+    const data = body ? JSON.stringify(body) : undefined
+    const options = {
+      hostname: 'api.notion.com',
+      path: `/v1/${endpoint}`,
+      method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Notion-Version': '2022-06-28',
+        'Content-Type': 'application/json',
+        ...(data ? { 'Content-Length': Buffer.byteLength(data) } : {})
+      }
+    }
+    const req = https.request(options, (res) => {
+      let buf = ''
+      res.on('data', c => { buf += c })
+      res.on('end', () => {
+        try { resolve(JSON.parse(buf)) }
+        catch { resolve({ object: 'error', message: 'parse error' }) }
+      })
+    })
+    req.on('error', reject)
+    if (data) req.write(data)
+    req.end()
+  })
+}
+
+function parseInlineRt(text) {
+  const result = []
+  let rem = text
+  while (rem.length > 0) {
+    let m
+    if ((m = rem.match(/^\$([^$\n]+)\$/))) {
+      result.push({ type: 'equation', equation: { expression: m[1] } })
+      rem = rem.slice(m[0].length); continue
+    }
+    if ((m = rem.match(/^\*\*(.+?)\*\*/))) {
+      result.push({ type: 'text', text: { content: m[1] }, annotations: { bold: true } })
+      rem = rem.slice(m[0].length); continue
+    }
+    if ((m = rem.match(/^\*(.+?)\*/))) {
+      result.push({ type: 'text', text: { content: m[1] }, annotations: { italic: true } })
+      rem = rem.slice(m[0].length); continue
+    }
+    if ((m = rem.match(/^`([^`]+)`/))) {
+      result.push({ type: 'text', text: { content: m[1] }, annotations: { code: true } })
+      rem = rem.slice(m[0].length); continue
+    }
+    const next = rem.search(/\*\*|\*|`|\$/)
+    if (next <= 0) {
+      result.push({ type: 'text', text: { content: next < 0 ? rem : rem[0] } })
+      rem = next < 0 ? '' : rem.slice(1)
+    } else {
+      result.push({ type: 'text', text: { content: rem.slice(0, next) } })
+      rem = rem.slice(next)
+    }
+  }
+  return result.length ? result : [{ type: 'text', text: { content: '' } }]
+}
+
+function mdToNotionBlocks(md) {
+  const blocks = []
+  const lines = md.split('\n')
+  let i = 0
+  while (i < lines.length) {
+    const line = lines[i]
+    if (line.trim() === '$$') {
+      const expr = []; i++
+      while (i < lines.length && lines[i].trim() !== '$$') { expr.push(lines[i]); i++ }
+      blocks.push({ type: 'equation', equation: { expression: expr.join('\n') } })
+      i++; continue
+    }
+    if (/^\$\$.+\$\$$/.test(line.trim())) {
+      blocks.push({ type: 'equation', equation: { expression: line.trim().slice(2, -2).trim() } })
+      i++; continue
+    }
+    if (line.startsWith('```')) {
+      const lang = line.slice(3).trim() || 'plain text'
+      const codeLines = []; i++
+      while (i < lines.length && !lines[i].startsWith('```')) { codeLines.push(lines[i]); i++ }
+      blocks.push({ type: 'code', code: { rich_text: [{ type: 'text', text: { content: codeLines.join('\n').slice(0, 2000) } }], language: lang.toLowerCase() } })
+      i++; continue
+    }
+    if (line.startsWith('#### ') || line.startsWith('### ')) {
+      const lvl = line.startsWith('#### ') ? 5 : 4
+      blocks.push({ type: 'heading_3', heading_3: { rich_text: parseInlineRt(line.slice(lvl)) } })
+      i++; continue
+    }
+    if (line.startsWith('## ')) { blocks.push({ type: 'heading_2', heading_2: { rich_text: parseInlineRt(line.slice(3)) } }); i++; continue }
+    if (line.startsWith('# '))  { blocks.push({ type: 'heading_1', heading_1: { rich_text: parseInlineRt(line.slice(2)) } }); i++; continue }
+    if (/^[-*] /.test(line)) { blocks.push({ type: 'bulleted_list_item', bulleted_list_item: { rich_text: parseInlineRt(line.slice(2)) } }); i++; continue }
+    const numM = line.match(/^(\d+)\. (.+)/)
+    if (numM) { blocks.push({ type: 'numbered_list_item', numbered_list_item: { rich_text: parseInlineRt(numM[2]) } }); i++; continue }
+    if (line.trim().startsWith('|') && line.includes('|')) {
+      const tLines = []
+      while (i < lines.length && lines[i].trim().startsWith('|')) { tLines.push(lines[i]); i++ }
+      const rows = tLines.map(r => r.split('|').slice(1, -1).map(c => c.trim()))
+      const dataRows = rows.filter(r => !r.every(c => /^[-: ]+$/.test(c)))
+      const hasSep = rows.some(r => r.every(c => /^[-: ]+$/.test(c)))
+      if (dataRows.length > 0) {
+        blocks.push({ type: 'table', table: { table_width: dataRows[0].length, has_column_header: hasSep, has_row_header: false,
+          children: dataRows.map(row => ({ type: 'table_row', table_row: { cells: row.map(c => parseInlineRt(c)) } })) } })
+      }
+      continue
+    }
+    if (/^---+$/.test(line.trim())) { blocks.push({ type: 'divider', divider: {} }); i++; continue }
+    if (!line.trim()) { i++; continue }
+    blocks.push({ type: 'paragraph', paragraph: { rich_text: parseInlineRt(line) } })
+    i++
+  }
+  return blocks
+}
+
+ipcMain.handle('get-notion-token', () => loadConfig().notionToken || null)
+ipcMain.handle('save-notion-token', (event, token) => {
+  const c = loadConfig(); c.notionToken = token.trim(); saveConfig(c)
+  return true
+})
+ipcMain.handle('get-notion-subjects', () => {
+  return loadConfig().notionSubjects || DEFAULT_SUBJECTS
+})
+
+ipcMain.handle('fetch-notion-subjects', async () => {
+  const config = loadConfig()
+  const token = config.notionToken
+  if (!token) return { success: false, error: 'no_token' }
+  const result = await notionRequest('POST', `databases/${NOTION_GANGI_DB}/query`, {
+    filter: { property: '메인 페이지', relation: { contains: NOTION_SEMESTER } },
+    sorts: [{ property: '강의명', direction: 'ascending' }]
+  }, token)
+  if (result.object === 'error') return { success: false, error: result.message }
+  const subjects = (result.results || []).map(p => ({
+    name: p.properties?.강의명?.title?.[0]?.plain_text || '(이름 없음)',
+    pageId: p.id
+  })).filter(s => s.name !== '(이름 없음)')
+  if (subjects.length > 0) {
+    const c = loadConfig(); c.notionSubjects = subjects; saveConfig(c)
+  }
+  return { success: true, subjects: subjects.length > 0 ? subjects : DEFAULT_SUBJECTS }
+})
+
+ipcMain.handle('create-notion-note', async (event, { subjectPageId, title, markdownContent }) => {
+  const config = loadConfig()
+  const token = config.notionToken
+  if (!token) return { success: false, error: 'no_token' }
+  const today = new Date().toISOString().split('T')[0]
+  const blocks = mdToNotionBlocks(markdownContent)
+  const result = await notionRequest('POST', 'pages', {
+    parent: { database_id: NOTION_PILGI_DB },
+    properties: {
+      '제목': { title: [{ type: 'text', text: { content: title } }] },
+      '강의명': { relation: [{ id: subjectPageId }] },
+      '날짜': { date: { start: today } }
+    },
+    children: blocks.slice(0, 100)
+  }, token)
+  if (result.object === 'error') return { success: false, error: result.message }
+  const pageId = result.id
+  for (let i = 100; i < blocks.length; i += 100) {
+    await notionRequest('PATCH', `blocks/${pageId}/children`, { children: blocks.slice(i, i + 100) }, token)
+  }
+  return { success: true, url: result.url, id: pageId }
+})
+
+ipcMain.handle('open-url', (event, url) => { shell.openExternal(url) })
+
+ipcMain.handle('cancel-pdf', () => {
+  if (currentPdfChild) {
+    currentPdfChild.kill()
+    currentPdfChild = null
+  }
+})
+
+ipcMain.handle('cancel-blog', () => {
+  const child = currentBlogChild
+  currentBlogChild = null
+  blogSession = null
+  if (child) child.kill()
+})
+
 ipcMain.on('process-pdfs', (event, pdfPaths) => {
+  const t = (label) => console.log(`[PDF] ${label} @ ${new Date().toISOString()}`)
+  t(`시작 — 파일 ${pdfPaths.length}개: ${pdfPaths.map(p => path.basename(p)).join(', ')}`)
+
   const promptFile = path.join(__dirname, 'docs', '전과목_강의노트_양식.md')
   const prompt = fs.readFileSync(promptFile, 'utf8')
-
-  // PDF 경로 목록을 claude -p에 넘길 프롬프트로 조합
   const pdfList = pdfPaths.map(p => `- ${p}`).join('\n')
   const fullPrompt = `아래 경로의 PDF 파일을 Read 도구로 읽고, 다음 양식에 따라 강의노트를 작성해줘.\n\n# 작성 양식\n${prompt}\n\n# PDF 파일 경로\n${pdfList}`
 
-  // 출력 파일 경로 (PDF와 같은 폴더에 저장)
   const outputDir = path.dirname(pdfPaths[0])
   const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
   const outputPath = path.join(outputDir, `lecture-note-${timestamp}.md`)
 
-  // ANTHROPIC_API_KEY를 비워서 API 과금 방지 (구독 계정으로 실행)
   const env = { ...process.env, ANTHROPIC_API_KEY: '' }
   delete env.CLAUDECODE
 
-  // 시간 기반 가짜 진행률 (claude -p는 실시간 진행률 미제공)
-  const steps = [
-    { pct: 10, msg: '아씨, PDF 받았어욥!\n지금 10% 진행했어욥' },
-    { pct: 25, msg: '아씨, 열심히 읽는 중이에욥\n지금 25% 진행했어욥' },
-    { pct: 45, msg: '아씨, 반쯤 왔어욥!\n지금 45% 진행했어욥' },
-    { pct: 65, msg: '아씨, 거의 다 읽었어욥\n지금 65% 진행했어욥' },
-    { pct: 80, msg: '아씨, 정리하는 중이에욥\n지금 80% 진행했어욥' },
-  ]
-  const delays = [0, 8000, 20000, 35000, 50000]
-  const progressTimers = steps.map((s, i) =>
-    setTimeout(() => event.reply('progress', s.msg), delays[i])
+  const child = spawn(require('path').join(require('os').homedir(), '.local', 'bin', 'claude'),
+    ['-p', fullPrompt, '--allowedTools', 'Read',
+     '--output-format', 'stream-json', '--verbose',
+     '--model', 'claude-haiku-5-5'],
+    { env }
   )
+  currentPdfChild = child
+  child.stdin.end()
 
-  execFile(require('path').join(require('os').homedir(), '.local', 'bin', 'claude'), ['-p', fullPrompt, '--allowedTools', 'Read'], { env, maxBuffer: 10 * 1024 * 1024 }, (err, stdout) => {
-    progressTimers.forEach(t => clearTimeout(t))
+  // 10분 타임아웃
+  const timeout = setTimeout(() => {
+    console.error('[PDF] 타임아웃 (10분) — 프로세스 종료')
+    child.kill()
+    sendToRenderer('process-error')
+  }, 10 * 60 * 1000)
 
-    if (err) {
-      console.error('claude 실행 오류:', err)
-      event.reply('process-error')
+  const totalParts = pdfPaths.length
+  let jsonBuf = ''
+  let finalResult = ''
+  let readCount = 0
+  let textLineCount = 0
+  let firstResponseLogged = false
+
+  child.stdout.on('data', chunk => {
+    jsonBuf += chunk.toString()
+    const lines = jsonBuf.split('\n')
+    jsonBuf = lines.pop()
+    for (const line of lines) {
+      const trimmed = line.trim()
+      if (!trimmed) continue
+      let ev
+      try { ev = JSON.parse(trimmed) } catch { continue }
+      if (!firstResponseLogged) {
+        t('모델 첫 응답 수신')
+        firstResponseLogged = true
+      }
+      if (ev.type === 'assistant' && Array.isArray(ev.message?.content)) {
+        for (const block of ev.message.content) {
+          if (block.type === 'tool_use') {
+            readCount++
+            t(`PDF 읽기 ${readCount}번째`)
+            sendToRenderer('progress', `아씨, PDF 읽는 중이에욥!\n파트 ${readCount}/${totalParts} 읽는 중이에욥`)
+          }
+          if (block.type === 'text' && block.text) {
+            const newLines = (block.text.match(/\n/g) || []).length
+            textLineCount += newLines
+            if (textLineCount > 0 && textLineCount % 20 === 0) {
+              sendToRenderer('progress', `아씨, 노트 쓰는 중이에욥!\n${textLineCount}줄 완성됐어욥`)
+            }
+          }
+        }
+      }
+      if (ev.type === 'result') {
+        if (ev.subtype === 'success' || (!ev.is_error && ev.result)) {
+          finalResult = ev.result || ''
+        } else {
+          console.error('[PDF] result 오류:', ev.subtype, ev.result)
+        }
+      }
+    }
+  })
+
+  child.stderr.on('data', d => console.error('[claude stderr]', d.toString()))
+  child.on('error', err => {
+    clearTimeout(timeout)
+    currentPdfChild = null
+    console.error('[PDF] spawn 실패:', err.message)
+    sendToRenderer('process-error')
+  })
+
+  child.on('close', code => {
+    clearTimeout(timeout)
+    currentPdfChild = null
+
+    if (code !== 0 || !finalResult.trim()) {
+      console.error(`[PDF] claude 종료 코드: ${code}, 결과 길이: ${finalResult.length}`)
+      sendToRenderer('process-error')
       return
     }
 
-    event.reply('progress', '아씨, 100% 됐어욥!\n페이퍼스튜디오로 보낼게욥~')
+    t('MD 저장 시작')
+    fs.writeFileSync(outputPath, finalResult)
+    t(`MD 저장 완료 — ${outputPath}`)
 
-    // markdown 파일 저장 (PDF와 같은 폴더)
-    fs.writeFileSync(outputPath, stdout)
-
-    // markdown → HTML 변환 후 Paper Studio로 전송
-    const bodyHtml = marked.parse(stdout)
-    const title = path.basename(pdfPaths[0], '.pdf')
-    const fullHtml = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${title}</title></head><body><div class="page-body">${bodyHtml}</div></body></html>`
-
-    // 임시 HTTP 서버: Paper Studio가 HTML을 한 번 가져가면 자동 종료
-    const server = http.createServer((req, res) => {
-      res.setHeader('Access-Control-Allow-Origin', '*')
-      res.setHeader('Content-Type', 'text/html; charset=utf-8')
-      res.end(fullHtml)
-      server.close()
-    })
-    server.listen(0, '127.0.0.1', () => {
-      const port = server.address().port
-      const paperStudioUrl = `https://paper-studio-kappa.vercel.app/?import-from=http://127.0.0.1:${port}`
-      exec(`open "${paperStudioUrl}"`)
-    })
-
-    event.reply('process-done', outputPath)
+    const noteTitle = path.basename(pdfPaths[0], '.pdf')
+    sendToRenderer('process-done', { outputPath, title: noteTitle, markdownContent: finalResult })
   })
+})
+
+let blogSession = null  // { sessionId, outputDir, timestamp, totalImages }
+
+const BLOG_QUESTION_PREFIX = 'QUESTION:'
+
+function buildBlogPrompt(imagePaths, memo) {
+  const refs = ['ref1.htm', 'ref2.html', 'ref3.html'].map(f => path.join(__dirname, 'docs', 'blog-references', f))
+  return `너는 사용자의 네이버 블로그 맛집 후기를 대신 작성하는 도구야.
+
+먼저 아래 레퍼런스 HTML 3개를 Read 도구로 모두 읽어서 형식·문체·구조·이모지 사용 패턴을 완전히 파악해.
+그 다음 사진 파일들을 Read 도구로 읽어서 메뉴·분위기·디테일을 파악하고,
+사용자가 자유롭게 적은 메모를 바탕으로 발행 가능한 HTML을 만들어줘.
+
+# 레퍼런스 HTML 경로 (Read 도구로 읽을 것)
+${refs.map(r => `- ${r}`).join('\n')}
+
+# 사진 파일 경로 (Read 도구로 읽을 것)
+${imagePaths.map(p => `- ${p}`).join('\n')}
+
+# 사용자 메모 (줄글 — 가게 이름, 메뉴, 가격, 동행, 분위기, 별점 등이 섞여 있을 수 있음)
+${memo || '(메모 없음 — 사진만 보고 작성)'}
+
+# 레퍼런스 사용 범위 (가장 중요)
+- 레퍼런스 HTML은 형식·문체·구조·이모지 패턴만 참고하는 견본이야. 레퍼런스에 나온 가게 이름·메뉴·가격·맛 평가·분위기·위치·동행 같은 내용은 절대 가져오지 마.
+- 이번 글의 사실 정보는 오직 이번 사진 + 이번 메모 + 사용자 답변에서만 가져와.
+
+# 정보 확인 — 빠진 게 있으면 쓰기 전에 물어봐
+아래 항목을 이번 사진·메모·답변에서 찾아봐.
+- 가게 이름 / 지역(위치) / 먹은 메뉴 / 메뉴별 맛 평가 / 가게 분위기 / 누구랑 갔는지 / 총평(재방문 의향·별점 등)
+사진으로 확실히 알 수 있는 건(예: 메뉴 생김새, 인테리어) 사진으로 채워도 돼.
+사진과 메모 어디에서도 알 수 없는 항목이 하나라도 있으면, HTML을 쓰지 말고
+"${BLOG_QUESTION_PREFIX} 질문" 형식으로 빠진 항목을 한 번에 모아서 물어보고 멈춰.
+- 질문에는 빠진 정보만 물어봐 — 파일을 읽은 과정, 레퍼런스 얘기 같은 작업 설명은 쓰지 마
+- 질문은 두기 말투로 짧고 친근하게, 끝은 "~욥" (예: "${BLOG_QUESTION_PREFIX} 아씨, 메뉴 이름이랑 맛이 어땠는지, 분위기는 어땠는지 알려줘욥!")
+- 가격 합계·1인당 금액처럼 계산으로 나오는 건 묻지 말고 직접 계산해
+- 사용자가 이미 답했거나 "모르겠어/빼고 써"라고 한 항목은 다시 묻지 말고 그 내용을 빼고 써
+
+# 작성 규칙
+1. 메모와 답변에서 가게 이름·위치·메뉴·가격·동행·분위기·평가·재방문 의향 등을 알아서 골라내서 레퍼런스 구조의 알맞은 자리에 넣어
+2. 레퍼런스 HTML의 <style> 태그 내용 그대로 복사 사용
+3. 섹션 순서, 마크업 구조, 문체, 이모지 사용, 말투 패턴을 레퍼런스에서 그대로 추출 — 임의로 새 클래스/태그/이모지/표현 추가 금지
+4. 사진 자리는 [사진: 구체적 가이드] 한 줄만 — <img> 태그·base64·URL 절대 금지
+5. 확인 안 된 정보 추측·창작 금지 — 모르는 정보는 해당 문장을 빼고 써
+6. 과장 표현 금지 (강력 추천, 무조건 가보세요 등 금지)
+7. <title>에는 가게 이름을 넣어
+8. 물어볼 게 없으면 완성된 단일 HTML 문서만 출력 (<!DOCTYPE html>부터 </html>까지) — 다른 설명, 주석, 코드블록 없이 HTML만`
+}
+
+function runBlogClaude(event, prompt, resumeId) {
+  const t = (label) => console.log(`[Blog] ${label} @ ${new Date().toISOString()}`)
+  const env = { ...process.env, ANTHROPIC_API_KEY: '' }
+  delete env.CLAUDECODE
+
+  const args = ['-p', prompt, '--allowedTools', 'Read',
+    '--output-format', 'stream-json', '--verbose',
+    '--model', 'claude-haiku-5-5']
+  if (resumeId) args.push('--resume', resumeId)
+
+  const child = spawn(require('path').join(require('os').homedir(), '.local', 'bin', 'claude'), args, { env })
+  currentBlogChild = child
+  child.stdin.end()
+
+  const timeout = setTimeout(() => {
+    console.error('[Blog] 타임아웃 (15분)')
+    child.kill()
+  }, 15 * 60 * 1000)
+
+  const totalImages = blogSession.totalImages
+  let jsonBuf = ''
+  let finalResult = ''
+  let readCount = 0
+  let textLineCount = 0
+
+  child.stdout.on('data', chunk => {
+    jsonBuf += chunk.toString()
+    const lines = jsonBuf.split('\n')
+    jsonBuf = lines.pop()
+    for (const line of lines) {
+      const trimmed = line.trim()
+      if (!trimmed) continue
+      let ev
+      try { ev = JSON.parse(trimmed) } catch { continue }
+
+      if (ev.session_id && blogSession) blogSession.sessionId = ev.session_id
+
+      if (ev.type === 'assistant' && Array.isArray(ev.message?.content)) {
+        for (const block of ev.message.content) {
+          if (block.type === 'tool_use') {
+            readCount++
+            if (!resumeId && readCount <= 3) {
+              t(`레퍼런스 ${readCount}/3 읽기`)
+              sendToRenderer('blog-progress', `아씨, 레퍼런스 분석 중이에욥!\n참고자료 ${readCount}/3 읽는 중이에욥`)
+            } else {
+              const imgIdx = Math.min(readCount - (resumeId ? 0 : 3), totalImages)
+              t(`사진 ${imgIdx}번째 읽기`)
+              sendToRenderer('blog-progress', `아씨, 사진 보는 중이에욥!\n사진 ${imgIdx}/${totalImages} 분석 중이에욥`)
+            }
+          }
+          if (block.type === 'text' && block.text) {
+            textLineCount += (block.text.match(/\n/g) || []).length
+            if (textLineCount > 0 && textLineCount % 15 === 0) {
+              sendToRenderer('blog-progress', `아씨, 블로그 쓰는 중이에욥!\n${textLineCount}줄 완성됐어욥`)
+            }
+          }
+        }
+      }
+      if (ev.type === 'result') {
+        if (ev.subtype === 'success' || (!ev.is_error && ev.result)) finalResult = ev.result || ''
+        else console.error('[Blog] result 오류:', ev.subtype, ev.result)
+      }
+    }
+  })
+
+  child.stderr.on('data', d => console.error('[blog stderr]', d.toString()))
+  child.on('error', err => {
+    clearTimeout(timeout)
+    currentBlogChild = null
+    console.error('[Blog] spawn 실패:', err.message)
+    blogSession = null
+    sendToRenderer('blog-error')
+  })
+
+  child.on('close', code => {
+    clearTimeout(timeout)
+    if (currentBlogChild !== child) return  // 취소됨
+    currentBlogChild = null
+
+    const result = finalResult.trim()
+    if (code !== 0 || !result) {
+      console.error(`[Blog] claude 종료 코드: ${code}, 결과 길이: ${finalResult.length}`)
+      blogSession = null
+      sendToRenderer('blog-error')
+      return
+    }
+
+    const qIdx = result.indexOf(BLOG_QUESTION_PREFIX)
+    if (qIdx !== -1 && !/<html/i.test(result)) {
+      const question = result.slice(qIdx + BLOG_QUESTION_PREFIX.length).trim()
+      t(`추가 질문: ${question}`)
+      sendToRenderer('blog-question', { question })
+      return
+    }
+
+    let html = result
+    const htmlMatch = html.match(/```html\n?([\s\S]*?)```/i) || html.match(/```\n?([\s\S]*?)```/)
+    if (htmlMatch) html = htmlMatch[1].trim()
+
+    const titleMatch = html.match(/<title>([\s\S]*?)<\/title>/i)
+    const name = (titleMatch ? titleMatch[1].trim() : '') || '맛집'
+    const safeName = name.replace(/[/\\:*?"<>|\n]/g, '_').slice(0, 40)
+    const outputPath = path.join(blogSession.outputDir, `blog-${safeName}-${blogSession.timestamp}.html`)
+
+    fs.writeFileSync(outputPath, html)
+    t(`완료 — ${outputPath}`)
+    blogSession = null
+    sendToRenderer('blog-done', { outputPath })
+  })
+}
+
+ipcMain.on('process-blog', (event, { imagePaths, memo }) => {
+  console.log(`[Blog] 시작 — 이미지 ${imagePaths.length}개`)
+  blogSession = {
+    sessionId: null,
+    outputDir: path.dirname(imagePaths[0]),
+    timestamp: new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19),
+    totalImages: imagePaths.length
+  }
+  runBlogClaude(event, buildBlogPrompt(imagePaths, memo), null)
+})
+
+ipcMain.on('blog-answer', (event, { answer }) => {
+  if (!blogSession || !blogSession.sessionId) { sendToRenderer('blog-error'); return }
+  const prompt = `사용자 답변: ${answer || '모르겠어. 모르는 정보는 빼고 작성해줘.'}\n\n답변을 반영해. 답변에도 없고 아직 한 번도 묻지 않은 항목이 남았으면 다시 ${BLOG_QUESTION_PREFIX} 형식으로 물어보고, 아니면 규칙대로 완성된 HTML만 출력해. 레퍼런스의 내용은 여전히 가져오지 마.`
+  runBlogClaude(event, prompt, blogSession.sessionId)
 })
 
 // 모든 창이 닫히면 앱을 종료한다 (macOS 제외)

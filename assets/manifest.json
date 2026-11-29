@@ -64,27 +64,41 @@
       "frames": [
         "A4_sweet_potato_01.png",
         "A4_sweet_potato_02.png",
+        "A4_sweet_potato_02a.png",
+        "A4_sweet_potato_02b.png",
         "A4_sweet_potato_03.png",
         "A4_sweet_potato_04.png",
         "A4_sweet_potato_05.png",
         "A4_sweet_potato_06.png",
         "A4_sweet_potato_07.png",
+        "A4_sweet_potato_07a.png",
+        "A4_sweet_potato_07b.png",
         "A4_sweet_potato_08.png",
-        "A4_sweet_potato_09.png"
+        "A4_sweet_potato_09.png",
+        "A4_sweet_potato_09a.png",
+        "A4_sweet_potato_09b.png",
+        "A4_sweet_potato_09c.png"
       ],
       "fps": 8,
       "loop": false,
       "holdLast": false,
       "durationsMs": [
         450,
-        400,
         350,
-        510,
+        110,
+        120,
+        350,
+        320,
         370,
         620,
-        510,
+        370,
+        150,
+        140,
         250,
-        1320
+        1180,
+        170,
+        125,
+        160
       ]
     },
     {
@@ -138,7 +152,7 @@
       ],
       "caption": {
         "frame": 19,
-        "text": "액운을 잡았다",
+        "text": "아씨 제가 액운을 물리쳤습닷!!",
         "render": "appBubble"
       }
     },
@@ -156,10 +170,10 @@
       "loop": false,
       "holdLast": false,
       "durationsMs": [
-        300,
-        210,
-        210,
-        420
+        480,
+        360,
+        360,
+        700
       ],
       "dynamicPaper": {
         "prop": "props/prop_pdf_sheet.png",
@@ -274,7 +288,16 @@
       "fps": 8,
       "loop": false,
       "holdLast": true,
-      "durationsMs": [500, 140, 140, 110, 150, 160, 170, 170]
+      "durationsMs": [
+        500,
+        140,
+        140,
+        110,
+        150,
+        160,
+        170,
+        170
+      ]
     },
     {
       "id": "E2",
@@ -294,7 +317,17 @@
       "fps": 8,
       "loop": false,
       "holdLast": true,
-      "durationsMs": [120, 130, 120, 140, 110, 120, 140, 120, 190]
+      "durationsMs": [
+        120,
+        130,
+        120,
+        140,
+        110,
+        120,
+        140,
+        120,
+        190
+      ]
     },
     {
       "id": "E3",
@@ -308,7 +341,350 @@
       "fps": 8,
       "loop": false,
       "holdLast": false,
-      "durationsMs": [140, 150, 150]
+      "durationsMs": [
+        140,
+        150,
+        150
+      ]
+    },
+    {
+      "id": "F1",
+      "name": "menu_open",
+      "folder": "motions/F1_menu_open",
+      "frames": [
+        "F1_menu_open_01.png",
+        "F1_menu_open_02.png",
+        "F1_menu_open_03.png",
+        "F1_menu_open_04.png",
+        "F1_menu_open_05.png",
+        "F1_menu_open_06.png"
+      ],
+      "fps": 8,
+      "loop": false,
+      "holdLast": true,
+      "durationsMs": [
+        130,
+        130,
+        140,
+        140,
+        140,
+        180
+      ]
+    },
+    {
+      "id": "F2",
+      "name": "menu_think",
+      "folder": "motions/F2_menu_think",
+      "frames": [
+        "F2_menu_think_01.png"
+      ],
+      "fps": 8,
+      "loop": false,
+      "holdLast": true,
+      "durationsMs": [
+        500
+      ]
+    },
+    {
+      "id": "F3",
+      "name": "menu_close",
+      "folder": "motions/F3_menu_close",
+      "frames": [
+        "F3_menu_close_01.png",
+        "F3_menu_close_02.png",
+        "F3_menu_close_03.png",
+        "F3_menu_close_04.png",
+        "F3_menu_close_05.png"
+      ],
+      "fps": 8,
+      "loop": false,
+      "holdLast": false,
+      "durationsMs": [
+        115,
+        120,
+        130,
+        130,
+        130
+      ]
+    },
+    {
+      "id": "G1",
+      "name": "starlight_activate",
+      "folder": "motions/G1_starlight_activate",
+      "frames": [
+        "G1_starlight_activate_01.png",
+        "G1_starlight_activate_02.png",
+        "G1_starlight_activate_03.png",
+        "G1_starlight_activate_04.png",
+        "G1_starlight_activate_05.png",
+        "G1_starlight_activate_06.png"
+      ],
+      "fps": 8,
+      "loop": false,
+      "holdLast": true,
+      "durationsMs": [
+        250,
+        200,
+        170,
+        160,
+        160,
+        250
+      ]
+    },
+    {
+      "id": "G2",
+      "name": "starlight_idle",
+      "folder": "motions/G2_starlight_idle",
+      "frames": [
+        "G2_starlight_idle_02.png",
+        "G2_starlight_idle_01.png",
+        "G2_starlight_idle_02.png",
+        "G2_starlight_idle_01.png"
+      ],
+      "fps": 8,
+      "loop": true,
+      "holdLast": false,
+      "durationsMs": [
+        155,
+        175,
+        155,
+        1750
+      ]
+    },
+    {
+      "id": "G0",
+      "name": "starlight_grab",
+      "folder": "motions/G0_starlight_grab",
+      "frames": [
+        "G0_starlight_grab_01.png",
+        "G0_starlight_grab_02.png",
+        "G0_starlight_grab_03.png",
+        "G0_starlight_grab_04.png",
+        "G0_starlight_grab_05.png",
+        "G0_starlight_grab_06.png"
+      ],
+      "fps": 8,
+      "loop": false,
+      "holdLast": false,
+      "durationsMs": [
+        120,
+        130,
+        200,
+        140,
+        160,
+        170
+      ],
+      "pickup": {
+        "menuIconAnchorCanvas": [
+          405,
+          299
+        ],
+        "menuIconAnchorVisibleImageFraction": [
+          0.14,
+          0.72
+        ],
+        "detachAtFrame": 4,
+        "heldGripAnchorsCanvas": {
+          "4": [
+            405,
+            299
+          ],
+          "5": [
+            332,
+            326
+          ],
+          "6": [
+            334,
+            345
+          ]
+        },
+        "heldIconAnchorVisibleImageFraction": {
+          "4": [
+            0.14,
+            0.72
+          ],
+          "5": [
+            0.25,
+            0.72
+          ],
+          "6": [
+            0.53,
+            0.71
+          ]
+        },
+        "continueMotion": "G1",
+        "continueAtSourceFrame": 2
+      }
+    },
+    {
+      "id": "BLOG0",
+      "name": "notebook_pickup",
+      "folder": "motions/BLOG0_notebook_pickup",
+      "frames": [
+        "BLOG0_notebook_pickup_01.png",
+        "BLOG0_notebook_pickup_02.png",
+        "BLOG0_notebook_pickup_03.png",
+        "BLOG0_notebook_pickup_04.png",
+        "BLOG0_notebook_pickup_05.png",
+        "BLOG0_notebook_pickup_06.png"
+      ],
+      "fps": 8,
+      "loop": false,
+      "holdLast": false,
+      "durationsMs": [
+        110,
+        180,
+        150,
+        140,
+        155,
+        170
+      ],
+      "blogPickup": {
+        "contactCanvasPx": [
+          404,
+          282
+        ],
+        "detachAtFrame": 4,
+        "gripCanvasPx": {
+          "4": [
+            404,
+            282
+          ],
+          "5": [
+            314,
+            329
+          ],
+          "6": [
+            287,
+            354
+          ]
+        },
+        "iconAnchorFraction": {
+          "1": [
+            0.14,
+            0.65
+          ],
+          "2": [
+            0.14,
+            0.65
+          ],
+          "3": [
+            0.14,
+            0.65
+          ],
+          "4": [
+            0.14,
+            0.65
+          ],
+          "5": [
+            0.48,
+            0.59
+          ],
+          "6": [
+            0.88,
+            0.49
+          ]
+        }
+      }
+    },
+    {
+      "id": "BLOG1",
+      "name": "open_and_pencil",
+      "folder": "motions/BLOG1_open_and_pencil",
+      "frames": [
+        "BLOG1_open_and_pencil_01.png",
+        "BLOG1_open_and_pencil_02.png",
+        "BLOG1_open_and_pencil_03.png",
+        "BLOG1_open_and_pencil_04.png",
+        "BLOG1_open_and_pencil_05.png",
+        "BLOG1_open_and_pencil_06.png"
+      ],
+      "fps": 8,
+      "loop": false,
+      "holdLast": false,
+      "durationsMs": [
+        165,
+        160,
+        200,
+        185,
+        150,
+        460
+      ]
+    },
+    {
+      "id": "BLOG2",
+      "name": "work",
+      "folder": "motions/BLOG2_work",
+      "frames": [
+        "BLOG2_work_01.png",
+        "BLOG2_work_02.png",
+        "BLOG2_work_03.png",
+        "BLOG2_work_04.png",
+        "BLOG2_work_05.png",
+        "BLOG2_work_06.png"
+      ],
+      "fps": 8,
+      "loop": true,
+      "holdLast": false,
+      "durationsMs": [
+        600,
+        140,
+        1050,
+        165,
+        155,
+        155
+      ],
+      "blogBubble": {
+        "overlayTopLeftPx": [
+          306,
+          227
+        ],
+        "nozzlePx": [
+          318,
+          313
+        ],
+        "localNozzlePx": [
+          12,
+          86
+        ],
+        "frames": [
+          "effects/bubble/bubble-01.png",
+          "effects/bubble/bubble-02.png",
+          "effects/bubble/bubble-03.png",
+          "effects/bubble/bubble-04.png",
+          "effects/bubble/bubble-05.png",
+          "effects/bubble/bubble-06.png",
+          "effects/bubble/bubble-07.png",
+          "effects/bubble/bubble-08.png"
+        ],
+        "durationsMs": [
+          80,
+          90,
+          105,
+          110,
+          95,
+          150,
+          190,
+          230
+        ],
+        "triggerAtFrame": 3
+      }
+    },
+    {
+      "id": "BLOG3",
+      "name": "handover",
+      "folder": "motions/BLOG3_handover",
+      "frames": [
+        "BLOG3_handover_01.png",
+        "BLOG3_handover_02.png"
+      ],
+      "fps": 8,
+      "loop": false,
+      "holdLast": true,
+      "durationsMs": [
+        210,
+        900
+      ]
     },
     {
       "id": "D5",
@@ -347,6 +723,72 @@
         120,
         110,
         140,
+        460
+      ]
+    },
+    {
+      "id": "S1",
+      "name": "study_enter",
+      "folder": "study/study-enter",
+      "frames": [
+        "enter-01.png",
+        "enter-02.png",
+        "enter-03.png"
+      ],
+      "fps": 12,
+      "loop": false,
+      "holdLast": true,
+      "durationsMs": [
+        230,
+        240,
+        220
+      ]
+    },
+    {
+      "id": "S2",
+      "name": "study_loop",
+      "folder": "study/study-loop",
+      "frames": [
+        "loop-01.png",
+        "loop-02.png",
+        "loop-03.png",
+        "loop-04.png",
+        "loop-05.png",
+        "loop-06.png",
+        "loop-07.png"
+      ],
+      "fps": 12,
+      "loop": true,
+      "holdLast": false,
+      "durationsMs": [
+        270,
+        190,
+        760,
+        240,
+        160,
+        160,
+        790
+      ]
+    },
+    {
+      "id": "S3",
+      "name": "study_exit",
+      "folder": "study/study-exit",
+      "frames": [
+        "exit-01.png",
+        "exit-02.png",
+        "exit-03.png",
+        "exit-04.png",
+        "exit-05.png"
+      ],
+      "fps": 12,
+      "loop": false,
+      "holdLast": true,
+      "durationsMs": [
+        230,
+        220,
+        320,
+        220,
         460
       ]
     }

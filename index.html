@@ -3,32 +3,111 @@
 <head>
   <meta charset="UTF-8">
   <style>
+    @font-face { font-family: 'Pretendard'; font-weight: 400; src: local('Pretendard Regular'), local('Pretendard-Regular'), url('assets/fonts/Pretendard-Regular.otf'); }
+    @font-face { font-family: 'Pretendard'; font-weight: 500; src: local('Pretendard Medium'), local('Pretendard-Medium'), url('assets/fonts/Pretendard-Medium.otf'); }
+    @font-face { font-family: 'Pretendard'; font-weight: 600; src: local('Pretendard SemiBold'), local('Pretendard-SemiBold'), url('assets/fonts/Pretendard-SemiBold.otf'); }
+    @font-face { font-family: 'Pretendard'; font-weight: 700; src: local('Pretendard Bold'), local('Pretendard-Bold'), url('assets/fonts/Pretendard-Bold.otf'); }
+    @font-face { font-family: 'Pretendard'; font-weight: 800 900; src: local('Pretendard ExtraBold'), local('Pretendard-ExtraBold'), url('assets/fonts/Pretendard-ExtraBold.otf'); }
+    :root { --font: 'Pretendard', -apple-system, sans-serif; --glass: rgba(255, 255, 255, 0.8); }
+    body, button, input, textarea, select { font-family: var(--font); }
     * { margin: 0; padding: 0; box-sizing: border-box; }
 
     body {
       background: transparent;
-      width: 180px;
+      width: 100%;
       height: 100vh;
-      min-height: 220px;
+      min-height: 260px;
       overflow: hidden;
-      -webkit-app-region: drag;
     }
 
     #character {
       position: absolute;
       bottom: 0;
-      left: 50%;
-      transform: translateX(-50%);
+      left: 80px;
       width: 160px;
       height: 160px;
       image-rendering: pixelated;
-      -webkit-app-region: drag;
-    }
-
-    #character.notif-active {
       -webkit-app-region: no-drag;
       cursor: pointer;
     }
+
+    @keyframes icon-pop {
+      0%   { transform: scale(0) rotate(8deg); opacity: 0; }
+      70%  { transform: scale(1.1) rotate(-3deg); opacity: 1; }
+      100% { transform: scale(1) rotate(0deg); opacity: 1; }
+    }
+    #menu-icon-btn {
+      position: fixed;
+      width: 120px;
+      height: 120px;
+      background: transparent;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+      -webkit-app-region: no-drag;
+      animation: icon-pop 0.28s cubic-bezier(0.34,1.56,0.64,1) forwards;
+    }
+    #menu-icon-btn img {
+      width: 120px;
+      height: 120px;
+      object-fit: contain;
+    }
+
+    #character.notif-active {
+      cursor: pointer;
+    }
+
+    /* 액션 버블 (잠자기 방지 등 확인용) */
+    #action-bubble {
+      position: absolute;
+      bottom: 168px;
+      left: 50%;
+      width: 158px;
+      margin-left: -79px;
+      background: var(--glass);
+      -webkit-backdrop-filter: blur(22px) saturate(170%);
+      backdrop-filter: blur(22px) saturate(170%);
+      border-radius: 12px;
+      padding: 8px 10px 6px;
+      font-size: 11px;
+      font-family: var(--font);
+      line-height: 1.5;
+      color: #222;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+      pointer-events: auto;
+      -webkit-app-region: no-drag;
+      display: none;
+      z-index: 22;
+      word-break: keep-all;
+    }
+    #action-bubble::after {
+      content: '';
+      position: absolute;
+      bottom: -7px;
+      left: 50%;
+      margin-left: -7px;
+      border: 7px solid transparent;
+      border-bottom: none;
+      border-top-color: var(--glass);
+    }
+    #action-btns {
+      display: flex;
+      gap: 4px;
+      margin-top: 6px;
+    }
+    #action-btns button {
+      flex: 1;
+      padding: 3px 0;
+      border: 1px solid #ddd;
+      border-radius: 6px;
+      background: #f5f5f5;
+      font-size: 10px;
+      cursor: pointer;
+      -webkit-app-region: no-drag;
+    }
+    #action-btns button:hover { background: #e8e8e8; }
+    #btn-action-yes { background: #222 !important; color: #fff; border-color: #222 !important; }
+    #btn-action-yes:hover { background: #444 !important; }
 
     #bubble {
       position: absolute;
@@ -36,11 +115,13 @@
       left: 50%;
       width: 158px;
       margin-left: -79px;
-      background: #fff;
+      background: var(--glass);
+      -webkit-backdrop-filter: blur(22px) saturate(170%);
+      backdrop-filter: blur(22px) saturate(170%);
       border-radius: 12px;
       padding: 7px 10px;
       font-size: 11px;
-      font-family: -apple-system, sans-serif;
+      font-family: var(--font);
       line-height: 1.5;
       text-align: center;
       color: #222;
@@ -53,6 +134,55 @@
       transform: scale(0);
       z-index: 20;
     }
+    #bubble.has-cancel {
+      pointer-events: auto;
+      white-space: pre-line;
+      width: 180px;
+      margin-left: -90px;
+      padding: 9px 22px;
+    }
+    /* X는 말풍선 안쪽 우측 상단 — 창 가장자리에 잘리지 않음. 모서리 근처에 오면 JS로 x-visible 부여 */
+    .bubble-x-btn {
+      position: absolute;
+      top: 5px;
+      right: 5px;
+      width: 17px;
+      height: 17px;
+      background: #ff3b30;
+      border: none;
+      border-radius: 50%;
+      color: white;
+      font-size: 9px;
+      font-weight: bold;
+      line-height: 17px;
+      text-align: center;
+      cursor: pointer;
+      padding: 0;
+      -webkit-app-region: no-drag;
+      z-index: 21;
+      opacity: 0;
+      transform: scale(0.6);
+      transition: opacity 0.15s, transform 0.15s;
+    }
+    .bubble-x-btn.x-visible {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    /* 블로그 사진 대기 중 두기 주변 드롭 영역 — 투명 픽셀은 macOS가 드롭을 통과시켜서 거의 안 보이는 알파를 깔아 둠 */
+    #blog-drop-zone {
+      display: none;
+      position: absolute;
+      left: 50px;
+      bottom: 0;
+      width: 220px;
+      height: 175px;
+      border-radius: 50%;
+      background: radial-gradient(ellipse at center, rgba(255,255,255,0.03) 0%, rgba(255,255,255,0.02) 65%, rgba(255,255,255,0) 71%);
+      -webkit-app-region: no-drag;
+      z-index: 0;
+    }
+    #blog-drop-zone.active { display: block; }
 
     #bubble::after {
       content: '';
@@ -62,7 +192,7 @@
       margin-left: -7px;
       border: 7px solid transparent;
       border-bottom: none;
-      border-top-color: #fff;
+      border-top-color: var(--glass);
     }
 
     @keyframes balloon-in {
@@ -93,11 +223,13 @@
       left: 50%;
       width: 158px;
       margin-left: -79px;
-      background: #fff;
+      background: var(--glass);
+      -webkit-backdrop-filter: blur(22px) saturate(170%);
+      backdrop-filter: blur(22px) saturate(170%);
       border-radius: 12px;
       padding: 8px 10px 6px;
       font-size: 11px;
-      font-family: -apple-system, sans-serif;
+      font-family: var(--font);
       line-height: 1.5;
       color: #222;
       box-shadow: 0 4px 16px rgba(0,0,0,0.12);
@@ -115,7 +247,7 @@
       margin-left: -7px;
       border: 7px solid transparent;
       border-bottom: none;
-      border-top-color: #fff;
+      border-top-color: var(--glass);
     }
 
     #notif-bubble.show {
@@ -150,11 +282,12 @@
     #notif-buttons .btn-done:hover { background: #444; }
 
     #timer {
+      font-variant-numeric: tabular-nums;
       position: absolute;
-      bottom: 152px;
+      bottom: 138px;
       left: 50%;
       transform: translateX(-50%);
-      font-family: 'Courier New', monospace;
+      font-family: var(--font);
       font-size: 13px;
       font-weight: bold;
       color: #fff;
@@ -170,23 +303,367 @@
     #notif-badge {
       position: absolute;
       bottom: 125px;
-      right: 12px;
+      right: 82px;
       z-index: 21;
       background: #ff3b30;
       color: #fff;
       border-radius: 10px;
       padding: 1px 5px;
       font-size: 10px;
-      font-family: -apple-system, sans-serif;
+      font-family: var(--font);
       font-weight: bold;
       display: none;
       pointer-events: none;
       -webkit-app-region: no-drag;
     }
+
+    /* 과목 선택 피커 */
+    #subject-picker {
+      position: absolute;
+      bottom: 168px;
+      left: 50%;
+      width: 165px;
+      margin-left: -82px;
+      background: var(--glass);
+      -webkit-backdrop-filter: blur(22px) saturate(170%);
+      backdrop-filter: blur(22px) saturate(170%);
+      border-radius: 12px;
+      padding: 8px 8px 7px;
+      font-family: var(--font);
+      box-shadow: 0 4px 16px rgba(0,0,0,0.13);
+      pointer-events: auto;
+      -webkit-app-region: no-drag;
+      display: none;
+      z-index: 25;
+    }
+    #subject-picker::after {
+      content: '';
+      position: absolute;
+      bottom: -7px;
+      left: 50%;
+      margin-left: -7px;
+      border: 7px solid transparent;
+      border-bottom: none;
+      border-top-color: var(--glass);
+    }
+    #subject-picker-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: #333;
+      margin-bottom: 6px;
+      text-align: center;
+    }
+    #subject-list-buttons {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      max-height: 160px;
+      overflow-y: auto;
+    }
+    .subject-btn {
+      width: 100%;
+      padding: 4px 8px;
+      background: #f5f5f5;
+      border: 1px solid #e0e0e0;
+      border-radius: 6px;
+      font-size: 10.5px;
+      cursor: pointer;
+      text-align: left;
+      -webkit-app-region: no-drag;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .subject-btn:hover { background: #e8e8e8; }
+    #btn-skip-notion {
+      margin-top: 5px;
+      width: 100%;
+      padding: 3px 0;
+      background: transparent;
+      border: 1px solid #e0e0e0;
+      border-radius: 6px;
+      font-size: 10px;
+      color: #999;
+      cursor: pointer;
+      -webkit-app-region: no-drag;
+    }
+    #btn-skip-notion:hover { background: #f5f5f5; }
+
+
+    /* 블로그 폼 — 줄글 메모 하나 */
+    #blog-form, #blog-chat {
+      position: absolute;
+      bottom: 168px;
+      left: 50%;
+      width: 214px;
+      margin-left: -107px;
+      background: var(--glass);
+      -webkit-backdrop-filter: blur(22px) saturate(170%);
+      backdrop-filter: blur(22px) saturate(170%);
+      border-radius: 14px;
+      padding: 10px 10px 9px;
+      font-family: var(--font);
+      box-shadow: 0 4px 16px rgba(0,0,0,0.13);
+      pointer-events: auto;
+      -webkit-app-region: no-drag;
+      display: none;
+      z-index: 25;
+      box-sizing: border-box;
+    }
+    #blog-form::after, #blog-chat::after {
+      content: '';
+      position: absolute;
+      bottom: -7px;
+      left: 50%;
+      margin-left: -7px;
+      border: 7px solid transparent;
+      border-bottom: none;
+      border-top-color: var(--glass);
+    }
+    #blog-form-title, #blog-chat-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: #333;
+      margin-bottom: 3px;
+      text-align: center;
+    }
+    #blog-form-sub {
+      white-space: pre-line;
+      line-height: 1.45;
+      font-size: 10.5px;
+      color: #999;
+      text-align: center;
+      margin-bottom: 7px;
+    }
+    #blog-memo, #blog-chat-input {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 7px 8px;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      font-size: 12px;
+      line-height: 1.45;
+      font-family: var(--font);
+      outline: none;
+      resize: none;
+    }
+    #blog-memo { height: 170px; }
+    #blog-chat-input { height: 52px; }
+    #blog-memo:focus, #blog-chat-input:focus { border-color: #aaa; }
+    #blog-chat-question {
+      font-size: 12px;
+      line-height: 1.45;
+      color: #222;
+      margin-bottom: 7px;
+      max-height: 150px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+    }
+    .blog-btns {
+      display: flex;
+      gap: 5px;
+      margin-top: 7px;
+    }
+    .blog-btns button {
+      flex: 1;
+      padding: 5px 0;
+      background: #f5f5f5;
+      border: 1px solid #ddd;
+      border-radius: 7px;
+      font-size: 11.5px;
+      cursor: pointer;
+      -webkit-app-region: no-drag;
+    }
+    .blog-btns button:hover { background: #e8e8e8; }
+    .blog-btns button.primary {
+      flex: 2;
+      background: #222;
+      color: #fff;
+      border: none;
+    }
+    .blog-btns button.primary:hover { background: #444; }
+
+    /* 열품타 공부 중 표시 + 과목 고르기 */
+    #study-widget {
+      position: absolute;
+      bottom: 164px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: none;
+      align-items: center;
+      gap: 7px;
+      background: rgba(25,25,25,0.8);
+      color: #fff;
+      border-radius: 10px;
+      padding: 3px 10px;
+      font-family: var(--font);
+      font-size: 11px;
+      white-space: nowrap;
+      pointer-events: none;
+      z-index: 15;
+    }
+    #study-widget.show { display: flex; }
+    #study-time {
+      font-variant-numeric: tabular-nums; font-family: var(--font); font-size: 12px; font-weight: 600; }
+    body.studying #bubble, body.studying #action-bubble, body.studying #notif-bubble, body.studying #ypt-picker { bottom: 194px; }
+
+    #ypt-picker {
+      position: absolute;
+      bottom: 168px;
+      left: 50%;
+      width: 214px;
+      margin-left: -107px;
+      background: var(--glass);
+      -webkit-backdrop-filter: blur(22px) saturate(170%);
+      backdrop-filter: blur(22px) saturate(170%);
+      border-radius: 14px;
+      padding: 10px 10px 9px;
+      box-sizing: border-box;
+      font-family: var(--font);
+      box-shadow: 0 4px 16px rgba(0,0,0,0.13);
+      display: none;
+      z-index: 25;
+    }
+    #ypt-picker::after {
+      content: '';
+      position: absolute;
+      bottom: -7px;
+      left: 50%;
+      margin-left: -7px;
+      border: 7px solid transparent;
+      border-bottom: none;
+      border-top-color: var(--glass);
+    }
+    #ypt-picker-title { font-size: 13px; font-weight: 600; color: #333; text-align: center; margin-bottom: 6px; }
+    #ypt-list { max-height: 260px; overflow-y: auto; }
+    .ypt-row { display: flex; align-items: center; gap: 6px; padding: 5px 2px; border-bottom: 1px solid #f2f2f2; }
+    .ypt-row:last-child { border-bottom: none; }
+    .ypt-row .name { flex: 1; font-size: 12px; color: #222; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ypt-row .time { font-size: 10px; color: #aaa; font-variant-numeric: tabular-nums; font-family: var(--font); }
+    .ypt-row button { font-size: 11px; padding: 4px 8px; border: none; border-radius: 7px; background: #222; color: #fff; cursor: pointer; }
+    .ypt-row button:hover { background: #444; }
+    .ypt-row.current { opacity: 0.35; }
+    .ypt-row.current button { background: #999; cursor: default; }
+    .ypt-row .dot {
+      flex: none; width: 12px; height: 12px; border-radius: 50%;
+      border: 1.5px dashed #bbb; box-sizing: border-box; cursor: pointer;
+    }
+    .ypt-row .dot.set { border: none; }
+    .ypt-row.current .dot { cursor: pointer; }
+    #ypt-color-input { position: absolute; width: 0; height: 0; opacity: 0; pointer-events: none; }
+    #sum-head .subj { font-weight: 700; }
+
+    /* 공부 끝난 뒤 오늘 공부 현황 카드 */
+    #study-summary {
+      position: absolute;
+      bottom: 168px;
+      left: 50%;
+      width: 240px;
+      margin-left: -120px;
+      background: var(--glass);
+      -webkit-backdrop-filter: blur(22px) saturate(170%);
+      backdrop-filter: blur(22px) saturate(170%);
+      border-radius: 14px;
+      padding: 12px 13px 9px;
+      box-sizing: border-box;
+      font-family: var(--font);
+      box-shadow: 0 4px 18px rgba(0,0,0,0.14);
+      display: none;
+      z-index: 26;
+    }
+    #study-summary::after {
+      content: '';
+      position: absolute;
+      bottom: -7px;
+      left: 50%;
+      margin-left: -7px;
+      border: 7px solid transparent;
+      border-bottom: none;
+      border-top-color: var(--glass);
+    }
+    #sum-clock {
+      font-variant-numeric: tabular-nums;
+      text-align: center;
+      font-family: var(--font);
+      font-size: 30px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      color: #111;
+      line-height: 1.1;
+    }
+    #sum-clock-label { text-align: center; font-size: 10px; color: #a0a0a0; margin: 2px 0 8px; }
+    #sum-head { display: flex; gap: 6px; font-size: 11.5px; line-height: 1.45; color: #333; margin-bottom: 6px; }
+    #sum-head::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--subject-color, #e8833a); margin-top: 6px; }
+    #sum-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    #sum-table th { font-weight: 500; font-size: 10.5px; color: #999; text-align: left; padding: 3px 2px 4px; border-bottom: 1px solid #eee; }
+    #sum-table td { padding: 5px 2px; color: #222; border-bottom: 1px solid #f2f2f2; }
+    #sum-table th:last-child, #sum-table td:last-child { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--font); white-space: nowrap; }
+    #sum-table td:first-child { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #sum-table td.empty { color: #aaa; text-align: center; font-family: inherit; }
+    #sum-table tfoot td { font-weight: 700; border-bottom: none; border-top: 1.5px solid #ddd; padding-top: 6px; }
+    #sum-close { display: block; margin: 6px 0 0 auto; padding: 0; border: none; background: none; font-size: 10.5px; color: #888; text-decoration: underline; cursor: pointer; }
   </style>
 </head>
 <body>
+  <div id="blog-drop-zone"></div>
 
+  <!-- 과목 선택 피커 -->
+  <div id="subject-picker">
+    <div id="subject-picker-title">어떤 과목 필기야욥?</div>
+    <div id="subject-list-buttons"></div>
+    <button id="btn-skip-notion">건너뛰기</button>
+  </div>
+
+  <!-- 블로그 폼 -->
+  <div id="blog-form">
+    <div id="blog-form-title">🍜 맛집 블로그</div>
+    <div id="blog-form-sub">사진 0장 받았어욥</div>
+    <textarea id="blog-memo" placeholder="생각나는 대로 막 적어줘욥!&#10;&#10;예) 호텔감재 종로점, 친구랑 토요일 점심. 20분 웨이팅. 감자탕 대 38000 + 볶음밥 3000. 국물 진하고 고기 많음. 분위기 노포 느낌. 별 4개, 또 갈 듯"></textarea>
+    <div class="blog-btns">
+      <button id="btn-blog-cancel">취소</button>
+      <button id="btn-blog-submit" class="primary">완성!</button>
+    </div>
+  </div>
+
+  <!-- 블로그 작업 중 두기 질문 -->
+  <div id="blog-chat">
+    <div id="blog-chat-title">✏️ 두기가 궁금한 게 있어욥</div>
+    <div id="blog-chat-question"></div>
+    <textarea id="blog-chat-input" placeholder="답장 쓰기 (Enter로 전송)"></textarea>
+    <div class="blog-btns">
+      <button id="btn-blog-chat-skip">모르겠어, 그냥 써줘</button>
+      <button id="btn-blog-chat-send" class="primary">전송</button>
+    </div>
+  </div>
+
+  <!-- 열품타 과목 고르기 -->
+  <div id="ypt-picker">
+    <div id="ypt-picker-title">아씨, 어떤 과목 공부해욥?</div>
+    <div id="ypt-list"></div>
+    <input type="color" id="ypt-color-input">
+    <div class="blog-btns"><button id="btn-ypt-close">닫기</button></div>
+  </div>
+  <div id="study-summary">
+    <div id="sum-clock">00:00:00</div>
+    <div id="sum-clock-label">오늘 공부 시간</div>
+    <div id="sum-head"></div>
+    <table id="sum-table">
+      <thead><tr><th>과목</th><th>시간</th></tr></thead>
+      <tbody></tbody>
+      <tfoot><tr><td>합계</td><td id="sum-total">00:00:00</td></tr></tfoot>
+    </table>
+    <button id="sum-close">닫기</button>
+  </div>
+  <div id="study-widget"><span id="study-subject"></span><span id="study-time">00:00:00</span></div>
+
+  <!-- 클릭 메뉴 아이콘 (메뉴 열릴 때 DOM에 동적으로 생성됨) -->
+  <div id="action-bubble">
+    <div id="action-msg"></div>
+    <div id="action-btns">
+      <button id="btn-action-yes">웅</button>
+      <button id="btn-action-no">아니</button>
+    </div>
+  </div>
   <div id="bubble"></div>
   <div id="notif-bubble">
     <div id="notif-text"></div>
@@ -198,7 +675,7 @@
   </div>
   <div id="timer">00:00</div>
   <div id="notif-badge"></div>
-  <img id="character" src="" alt="">
+  <img id="character" src="" alt="" draggable="false">
 
   <script>
     const { ipcRenderer, webUtils } = require('electron')
@@ -213,9 +690,22 @@
     const timerEl     = document.getElementById('timer')
     let motionTimer = null
     let bubbleTimer = null
+    let blogXBtn = null
     let isIdle = true
+    let isBlogWaiting = false
+    let yptStudy = null   // 열품타 공부 중: { subject, beforeSec, confirmedAt, baseSec, syncAt, shown }
+    let yptBusy = false
+    let blogNotebookInHand = false
     let timerInterval = null
     let timerSeconds = 0
+    let sleepOn = false
+    let menuOpen = false
+    let menuAnimating = false
+
+    function getIdleMotion() {
+      if (yptStudy) return 'S2'
+      return sleepOn ? 'G2' : 'A2'
+    }
 
     function startTimer() {
       timerSeconds = 0
@@ -235,30 +725,183 @@
       timerEl.style.display = 'none'
     }
 
+    let blogWaitingText = ''
+
+    function setBubbleText(text, withCancel) {
+      if (blogXBtn) { blogXBtn.remove(); blogXBtn = null }
+      bubbleEl.textContent = text
+      bubbleEl.classList.toggle('has-cancel', withCancel)
+      if (withCancel) {
+        blogXBtn = document.createElement('button')
+        blogXBtn.className = 'bubble-x-btn'
+        blogXBtn.textContent = '✕'
+        blogXBtn.addEventListener('click', (e) => { e.stopPropagation(); cancelBlogWaiting() })
+        bubbleEl.appendChild(blogXBtn)
+      }
+    }
+
     function showBubble(text, durationMs = 4000) {
       if (bubbleTimer) clearTimeout(bubbleTimer)
       bubbleEl.classList.remove('show', 'hide')
-      bubbleEl.textContent = text
+      setBubbleText(text, false)
       void bubbleEl.offsetWidth // reflow
       bubbleEl.classList.add('show')
       bubbleTimer = setTimeout(() => {
+        // 사진 대기 중이었으면 대기 말풍선으로 복귀
+        if (isBlogWaiting) { showBlogWaitingBubble(blogWaitingText); return }
         bubbleEl.classList.remove('show')
         bubbleEl.classList.add('hide')
       }, durationMs)
     }
 
-    // speed: 1.0=보통, 2.0=2배 느림
-    function playMotion(motionId, onFinish, speed = 1.0) {
+    function showBlogWaitingBubble(text) {
+      if (bubbleTimer) clearTimeout(bubbleTimer)
+      blogWaitingText = text
+      isBlogWaiting = true
+      bubbleEl.classList.remove('show', 'hide')
+      setBubbleText(text, true)
+      void bubbleEl.offsetWidth
+      bubbleEl.classList.add('show')
+      document.getElementById('blog-drop-zone').classList.add('active')
+    }
+
+    function hideBlogWaitingBubble() {
+      if (!isBlogWaiting) return
+      isBlogWaiting = false
+      if (bubbleTimer) clearTimeout(bubbleTimer)
+      if (blogXBtn) { blogXBtn.remove(); blogXBtn = null }
+      bubbleEl.classList.remove('show')
+      bubbleEl.classList.add('hide')
+      document.getElementById('blog-drop-zone').classList.remove('active')
+    }
+
+    // X는 말풍선 우측 상단 모서리 55px 안으로 들어오면 표시
+    bubbleEl.addEventListener('mousemove', (e) => {
+      if (!blogXBtn) return
+      const r = bubbleEl.getBoundingClientRect()
+      const near = Math.hypot(r.right - e.clientX, e.clientY - r.top) < 55
+      blogXBtn.classList.toggle('x-visible', near)
+    })
+    bubbleEl.addEventListener('mouseleave', () => {
+      if (blogXBtn) blogXBtn.classList.remove('x-visible')
+    })
+
+    function cancelBlogWaiting() {
+      hideBlogWaitingBubble()
+      blogNotebookInHand = false
+      isIdle = true
+      playMotion(getIdleMotion())
+    }
+
+    // ── 공부 반복 모션 (assets/study/study-motion.json v4) ──
+    // 필기(1~3)·타이핑(4~7) 반복 중 기준 컷에서 가끔 눈 깜빡임, 45~90초마다 표정 반응 묶음.
+    // 다른 모션이 시작되면(중지·알림 등) 바로 끊김
+    const STUDY_DIR = path.join(ASSETS_DIR, 'study')
+    const studyMotion = JSON.parse(fs.readFileSync(path.join(STUDY_DIR, 'study-motion.json'), 'utf8'))
+    let studyLoopTimer = null
+    let studyLoopActive = false
+    let lastReactionSeq = null
+    const randBetween = ([a, b]) => a + Math.random() * (b - a)
+    function showStudyFrame(rel) { characterEl.src = path.join(STUDY_DIR, rel) }
+
+    function stopStudyLoop() {
+      studyLoopActive = false
+      clearTimeout(studyLoopTimer)
+      studyLoopTimer = null
+    }
+
+    function startStudyLoop() {
+      stopStudyLoop()
       if (motionTimer) clearTimeout(motionTimer)
+      studyLoopActive = true
+      const L = studyMotion.loop, B = studyMotion.blink, R = studyMotion.reactions
+      const writingBase = B.writing.baseFrame - 1
+      const typingBase = B.typing.baseFrame - 1
+      const phaseOf = (i) => (L.typingFrames.includes(i + 1) ? 'typing' : 'writing')
+      let idx = 0
+      let nextBlink = Date.now() + randBetween(B.suggestedIntervalMs)
+      let nextReaction = Date.now() + randBetween(R.suggestedIntervalMs)
+
+      function step() {
+        if (!studyLoopActive) return
+        const now = Date.now()
+        const atBase = idx === writingBase || idx === typingBase
+        if (atBase && now >= nextReaction) {
+          const pool = phaseOf(idx) === 'typing' ? R.typingPool : R.writingPool
+          let choices = pool.filter(seq => JSON.stringify(seq) !== lastReactionSeq)
+          if (!choices.length) choices = pool
+          const seq = choices[Math.floor(Math.random() * choices.length)]
+          lastReactionSeq = JSON.stringify(seq)
+          playReactionSeq(seq, 0, (returnTo) => {
+            idx = returnTo === 'typing' ? typingBase : writingBase
+            nextReaction = Date.now() + randBetween(R.suggestedIntervalMs)
+            nextBlink = Date.now() + randBetween(B.suggestedIntervalMs)
+            step()
+          })
+          return
+        }
+        const dur = L.durationsMs[idx]
+        const frame = L.frames[idx]
+        idx = (idx + 1) % L.frames.length
+        if (atBase && now >= nextBlink) {
+          // 같은 자세의 깜빡임 컷을 잠깐 끼움
+          nextBlink = now + randBetween(B.suggestedIntervalMs)
+          showStudyFrame(frame)
+          const blink = frame === L.frames[typingBase] ? B.typing.frame : B.writing.frame
+          const before = Math.max(Math.floor((dur - B.durationMs) / 2), 40)
+          studyLoopTimer = setTimeout(() => {
+            if (!studyLoopActive) return
+            showStudyFrame(blink)
+            studyLoopTimer = setTimeout(() => {
+              if (!studyLoopActive) return
+              showStudyFrame(frame)
+              studyLoopTimer = setTimeout(step, Math.max(dur - before - B.durationMs, 40))
+            }, B.durationMs)
+          }, before)
+          return
+        }
+        showStudyFrame(frame)
+        studyLoopTimer = setTimeout(step, dur)
+      }
+      step()
+    }
+
+    function playReactionSeq(seq, clipIndex, done) {
+      if (!studyLoopActive) return
+      clearTimeout(studyLoopTimer)
+      const clip = studyMotion.reactions.clips[seq[clipIndex]]
+      let f = 0
+      const next = () => {
+        if (!studyLoopActive) return
+        if (f >= clip.frames.length) {
+          if (clipIndex + 1 < seq.length) playReactionSeq(seq, clipIndex + 1, done)
+          else done(clip.returnTo)
+          return
+        }
+        showStudyFrame(clip.frames[f])
+        studyLoopTimer = setTimeout(next, clip.durationsMs[f++])
+      }
+      next()
+    }
+
+    // speed: 1.0=보통, 2.0=2배 느림, startFrameIndex: 시작 프레임(0-indexed)
+    function playMotion(motionId, onFinish, speed = 1.0, startFrameIndex = 0) {
+      if (motionTimer) clearTimeout(motionTimer)
+      stopStudyLoop()
+      if (motionId === 'S2' && yptStudy) { startStudyLoop(); return }
 
       const motion = manifest.motions.find(m => m.id === motionId)
       if (!motion) return
 
-      let frameIndex = 0
+      let frameIndex = startFrameIndex
 
       function showFrame() {
         const frameName = motion.frames[frameIndex]
         characterEl.src = path.join(ASSETS_DIR, motion.folder, frameName)
+
+        if (motion.caption && motion.caption.frame === frameIndex + 1 && motion.caption.render === 'appBubble') {
+          showBubble(motion.caption.text, 3000)
+        }
 
         const duration = motion.durationsMs[frameIndex] * speed
         frameIndex++
@@ -269,7 +912,7 @@
           frameIndex = 0
           motionTimer = setTimeout(showFrame, duration)
         } else if (motion.holdLast) {
-          // 마지막 프레임 유지
+          if (onFinish) onFinish()
         } else {
           if (onFinish) onFinish()
           else playMotion('A2')
@@ -279,45 +922,166 @@
       showFrame()
     }
 
-    playMotion('A2')
+    // 맥북 아이콘 버튼 위치 계산 (canvas 좌표 → 화면 좌표)
+    function computeMenuIconPosition() {
+      const grabMotion = manifest.motions.find(m => m.id === 'G0')
+      const pickup = grabMotion && grabMotion.pickup
+      if (!pickup) return { left: 170, top: 50 }
+      const scale = characterEl.offsetWidth / 512
+      const [gripCX, gripCY] = pickup.menuIconAnchorCanvas
+      const [fracX, fracY] = pickup.menuIconAnchorVisibleImageFraction
+      const ICON_SIZE = 120
+      const gripX = characterEl.offsetLeft + gripCX * scale
+      const gripY = characterEl.offsetTop + gripCY * scale
+      return {
+        left: gripX - fracX * ICON_SIZE,
+        top:  gripY - fracY * ICON_SIZE
+      }
+    }
+
+    // 수첩 아이콘: 원본(165×256) 비율 유지, 높이 84px
+    const BLOG_ICON_H = 84
+    const BLOG_ICON_W = Math.round(BLOG_ICON_H * 165 / 256)
+
+    // BLOG0는 오른쪽 집기 기준 → 왼쪽으로 반전: x = 512 - x, 비율 x = 1 - x
+    function blogIconAtGrip(gripCanvas, anchorFrac) {
+      const scale = characterEl.offsetWidth / 512
+      return {
+        left: characterEl.offsetLeft + (512 - gripCanvas[0]) * scale - (1 - anchorFrac[0]) * BLOG_ICON_W,
+        top:  characterEl.offsetTop + gripCanvas[1] * scale - anchorFrac[1] * BLOG_ICON_H
+      }
+    }
+
+    // 메뉴의 수첩 자리: 손 닿는 x는 매니페스트 그대로, 높이는 노트북 그림 중심과 같게
+    function computeBlogIconPosition() {
+      const pickup = manifest.motions.find(m => m.id === 'BLOG0').blogPickup
+      const pos = blogIconAtGrip(pickup.contactCanvasPx, pickup.iconAnchorFraction['1'])
+      const laptopTop = computeMenuIconPosition().top
+      pos.top = laptopTop + 60 - BLOG_ICON_H / 2
+      // 두기 몸 ↔ 수첩 옆면 중앙 간격을 두기 ↔ 노트북 최단 간격(18px)과 같게 — 그림 픽셀로 잰 값
+      pos.left -= 8
+      return pos
+    }
+
+    playMotion(getIdleMotion())
 
     // 액막이: 30분마다, 고구마: 60분마다 (유휴 상태일 때만)
     setInterval(() => {
-      if (isIdle) playMotion('A3', () => { isIdle = true; playMotion('A2') })
+      if (isIdle && !yptStudy) playMotion('A3', () => { isIdle = true; playMotion(getIdleMotion()) })
     }, 30 * 60 * 1000)
 
     setInterval(() => {
-      if (isIdle) playMotion('A4', () => { isIdle = true; playMotion('A2') })
+      if (isIdle && !yptStudy) playMotion('A4', () => { isIdle = true; playMotion(getIdleMotion()) })
     }, 60 * 60 * 1000)
 
     // 우클릭 → 네이티브 메뉴 (main.js에서 처리)
     document.addEventListener('contextmenu', (e) => {
       e.preventDefault()
-      ipcRenderer.send('show-context-menu')
+      ipcRenderer.send('show-context-menu', { studying: !!yptStudy && !yptBusy })
     })
 
     // PDF 드래그&드롭
     document.addEventListener('dragover', (e) => e.preventDefault())
 
+    const IMAGE_RE = /\.(jpe?g|png|heic|heif|webp|gif)$/i
+
+    // 끌어다 놓은 파일 경로 — files가 비어 있으면 uri-list(file://)에서라도 꺼냄
+    function droppedPaths(dt) {
+      const fromFiles = Array.from(dt.files).map(f => webUtils.getPathForFile(f)).filter(Boolean)
+      if (fromFiles.length) return fromFiles
+      return (dt.getData('text/uri-list') || '').split(/\r?\n/)
+        .filter(u => u.startsWith('file://'))
+        .map(u => decodeURIComponent(new URL(u).pathname))
+    }
+
+    let lastDragLog = 0
+    document.addEventListener('dragenter', (e) => {
+      if (Date.now() - lastDragLog < 1000) return
+      lastDragLog = Date.now()
+      console.log('[drag] enter', JSON.stringify(Array.from(e.dataTransfer.types)))
+    })
+
     document.addEventListener('drop', (e) => {
       e.preventDefault()
-      const files = Array.from(e.dataTransfer.files)
-      const pdfs = files.filter(f => f.name.endsWith('.pdf'))
-      if (pdfs.length === 0) return
+      const paths = droppedPaths(e.dataTransfer)
+      const pdfPaths   = paths.filter(p => p.toLowerCase().endsWith('.pdf'))
+      const imagePaths = paths.filter(p => IMAGE_RE.test(p))
+      console.log('[drop]', JSON.stringify({ types: Array.from(e.dataTransfer.types), files: e.dataTransfer.files.length, paths, isIdle, isBlogWaiting, menuOpen, isBlogWorking }))
 
-      // webUtils.getPathForFile: 최신 Electron에서 파일 경로 얻는 방법
-      const pdfPaths = pdfs.map(f => webUtils.getPathForFile(f))
-      processPDFs(pdfPaths)
+      if (yptStudy && (pdfPaths.length > 0 || imagePaths.length > 0)) {
+        showBubble('아씨, 지금 열품타 공부 중이에욥!\n중지하고 다시 줘욥', 3000)
+        return
+      }
+      if (pdfPaths.length > 0) {
+        if (isBlogWaiting) cancelBlogWaiting()
+        processPDFs(pdfPaths)
+        return
+      }
+      if (imagePaths.length === 0) {
+        if (paths.length === 0) showBubble('아씨, 파일을 못 받았어욥...\nFinder에서 끌어다 줘욥', 3500)
+        return
+      }
+      if (isBlogWorking || blogChatOpen || blogFormEl.style.display === 'block') {
+        showBubble('아씨, 지금 블로그 쓰는 중이에욥!\n끝나고 다시 줘욥', 3000)
+        return
+      }
+      if (!isIdle && !isBlogWaiting && !menuOpen) {
+        showBubble('아씨, 지금 다른 일 하는 중이에욥!\n끝나고 다시 줘욥', 3000)
+        return
+      }
+      if (menuOpen) {
+        menuOpen = false
+        if (menuIconBtn) { menuIconBtn.remove(); menuIconBtn = null }
+        if (blogIconBtn) { blogIconBtn.remove(); blogIconBtn = null }
+      }
+      if (isBlogWaiting) hideBlogWaitingBubble()
+      showBlogForm(imagePaths)
     })
+
+
+    function playB2WithProp(onFinish) {
+      const motion = manifest.motions.find(m => m.id === 'B2')
+      const dp = motion && motion.dynamicPaper
+      if (!dp) { playMotion('B2', onFinish, 1.8); return }
+
+      // prop은 캐릭터와 같은 512×512 캔버스 — 캐릭터와 동일 위치에 겹쳐서 표시
+      const propEl = document.createElement('img')
+      propEl.src = path.join(ASSETS_DIR, dp.prop)
+      propEl.draggable = false
+      propEl.style.cssText = `position:absolute; bottom:0; left:${characterEl.offsetLeft}px; width:${characterEl.offsetWidth}px; height:${characterEl.offsetHeight}px; pointer-events:none; image-rendering:pixelated;`
+      document.body.insertBefore(propEl, characterEl)
+
+      if (motionTimer) clearTimeout(motionTimer)
+      let frameIndex = 0
+      const SPEED = 1.8
+      const finishAt = dp.finishFrame
+
+      function showFrame() {
+        characterEl.src = path.join(ASSETS_DIR, motion.folder, motion.frames[frameIndex])
+        const frameNum = frameIndex + 1
+        propEl.style.display = frameNum < finishAt ? '' : 'none'
+
+        const duration = motion.durationsMs[frameIndex] * SPEED
+        frameIndex++
+        if (frameIndex < motion.frames.length) {
+          motionTimer = setTimeout(showFrame, duration)
+        } else {
+          propEl.remove()
+          if (onFinish) onFinish()
+        }
+      }
+
+      showFrame()
+    }
 
     function processPDFs(pdfPaths) {
       isIdle = false
       startTimer()
-      showBubble(`아씨, PDF ${pdfPaths.length}개\n받았어욥! 지금 0% 진행했어욥`, 7000)
-      playMotion('B2', () => {
+      showBubble(`아씨 얼른 준비해보겠습니다요`, 4000)
+      playB2WithProp(() => {
         playMotion('C3')
         ipcRenderer.send('process-pdfs', pdfPaths)
-      }, 1.8)
+      })
     }
 
     // ── 메일박스 알림 ──────────────────────────────────
@@ -345,7 +1109,6 @@
         notifBubble.classList.remove('show')
         void notifBubble.offsetWidth
         notifBubble.classList.add('show')
-        ipcRenderer.send('resize-window', 300)
         notifAutoTimer = setTimeout(() => dismissNotif('seen'), 10000)
       }, 1.6)
     }
@@ -356,7 +1119,6 @@
       const n = currentNotif
       currentNotif = null
       notifBubble.classList.remove('show')
-      ipcRenderer.send('resize-window', 220)
 
       if (action === 'seen') {
         ipcRenderer.send('mark-seen', { notificationId: n.notificationId })
@@ -370,7 +1132,7 @@
       }
       characterEl.classList.remove('notif-active')
       // E3: 1.6배 느리게, 수화기 내리고 A2 복귀
-      playMotion('E3', () => { isIdle = true; playMotion('A2') }, 1.6)
+      playMotion('E3', () => { isIdle = true; playMotion(getIdleMotion()) }, 1.6)
       setTimeout(showNextNotif, 800)
     }
 
@@ -388,11 +1150,244 @@
     document.getElementById('btn-snooze').addEventListener('click', () => dismissNotif('snoozed'))
     document.getElementById('btn-done').addEventListener('click', () => dismissNotif('completed'))
 
-    // 두기 클릭 = 확인 (알림 중일 때만)
-    characterEl.addEventListener('click', () => {
-      if (currentNotif) dismissNotif('seen')
+    // ── 클릭 메뉴 & 잠자기 방지 ──────────────────────────
+    const actionBubble = document.getElementById('action-bubble')
+    const actionMsg    = document.getElementById('action-msg')
+
+    function showActionBubble() {
+      actionBubble.style.display = 'block'
+    }
+    function closeActionBubble() {
+      actionBubble.style.display = 'none'
+    }
+
+    ipcRenderer.invoke('get-sleep-state').then(state => {
+      sleepOn = state
+      if (sleepOn) playMotion('G2')
     })
-    characterEl.style.cursor = 'default'
+
+    let menuIconBtn = null
+    let blogIconBtn = null
+
+    function openMenu() {
+      if (menuAnimating) return
+      menuAnimating = true
+      menuOpen = true
+      playMotion('F1', () => {
+        // 맥북(오른쪽)
+        menuIconBtn = document.createElement('button')
+        menuIconBtn.id = 'menu-icon-btn'
+        const img = document.createElement('img')
+        img.id = 'keep-working-icon'
+        img.src = 'assets/icons/starlight-open.png'
+        img.draggable = false
+        menuIconBtn.appendChild(img)
+        const pos = computeMenuIconPosition()
+        menuIconBtn.style.left = `${pos.left}px`
+        menuIconBtn.style.top  = `${pos.top}px`
+        document.body.appendChild(menuIconBtn)
+        menuIconBtn.addEventListener('click', onKeepWorkingClick)
+
+        // 수첩(왼쪽)
+        blogIconBtn = document.createElement('button')
+        blogIconBtn.id = 'menu-icon-btn'
+        blogIconBtn.style.cssText = `position:fixed; width:${BLOG_ICON_W}px; height:${BLOG_ICON_H}px; background:transparent; border:none; padding:0; cursor:pointer; -webkit-app-region:no-drag;`
+        const blogImg = document.createElement('img')
+        blogImg.src = 'assets/icons/blog-notebook.png'
+        blogImg.draggable = false
+        blogImg.style.cssText = `width:${BLOG_ICON_W}px; height:${BLOG_ICON_H}px; object-fit:contain; display:block;`
+        blogIconBtn.appendChild(blogImg)
+        const bpos = computeBlogIconPosition()
+        blogIconBtn.style.left = `${bpos.left}px`
+        blogIconBtn.style.top  = `${bpos.top}px`
+        document.body.appendChild(blogIconBtn)
+        blogIconBtn.addEventListener('click', onBlogMenuClick)
+
+        menuAnimating = false
+        playMotion('F2')
+      })
+    }
+
+    function closeMenu() {
+      if (!menuOpen) return
+      menuOpen = false
+      if (menuIconBtn) { menuIconBtn.remove(); menuIconBtn = null }
+      if (blogIconBtn) { blogIconBtn.remove(); blogIconBtn = null }
+      playMotion('F3', () => {
+        playMotion(getIdleMotion())
+      })
+    }
+
+    async function onKeepWorkingClick() {
+      if (menuAnimating) return
+      menuAnimating = true
+      menuOpen = false
+
+      // 버튼 제거 전 위치 저장 → held icon 초기 위치에 사용
+      const menuPos = computeMenuIconPosition()
+      if (menuIconBtn) { menuIconBtn.remove(); menuIconBtn = null }
+      if (blogIconBtn) { blogIconBtn.remove(); blogIconBtn = null }
+
+      const grabMotion = manifest.motions.find(m => m.id === 'G0')
+      const pickup = grabMotion && grabMotion.pickup
+
+      if (!grabMotion || !pickup) {
+        playMotion('G1', async () => {
+          const result = await ipcRenderer.invoke('toggle-sleep')
+          menuAnimating = false
+          if (result.success) { sleepOn = result.nowEnabled; playMotion(getIdleMotion()); if (sleepOn) setTimeout(() => showBrightnessQuestion(), 500) }
+          else playMotion('A2')
+        })
+        return
+      }
+
+      const ICON_SIZE = 120
+      const scale = characterEl.offsetWidth / 512
+      const charLeft = characterEl.offsetLeft
+      const charTop  = characterEl.offsetTop
+
+      // held icon: frames 1~3은 메뉴 원위치 고정, frames 4~6은 손 좌표 추적
+      const heldIcon = document.createElement('img')
+      heldIcon.src = 'assets/icons/starlight-open.png'
+      heldIcon.style.cssText = `position:fixed; width:${ICON_SIZE}px; height:${ICON_SIZE}px; object-fit:contain; z-index:999; left:${menuPos.left}px; top:${menuPos.top}px; pointer-events:none;`
+      document.body.appendChild(heldIcon)
+
+      if (motionTimer) clearTimeout(motionTimer)
+      let frameIndex = 0
+
+      function showG0Frame() {
+        characterEl.src = path.join(ASSETS_DIR, grabMotion.folder, grabMotion.frames[frameIndex])
+
+        const frameNum = frameIndex + 1
+        if (frameNum >= pickup.detachAtFrame) {
+          const gripCanvas  = pickup.heldGripAnchorsCanvas[String(frameNum)]
+          const anchorFrac  = pickup.heldIconAnchorVisibleImageFraction[String(frameNum)]
+          if (gripCanvas && anchorFrac) {
+            heldIcon.style.left = `${charLeft + gripCanvas[0] * scale - anchorFrac[0] * ICON_SIZE}px`
+            heldIcon.style.top  = `${charTop  + gripCanvas[1] * scale - anchorFrac[1] * ICON_SIZE}px`
+          }
+        }
+
+        const duration = grabMotion.durationsMs[frameIndex]
+        frameIndex++
+
+        if (frameIndex < grabMotion.frames.length) {
+          motionTimer = setTimeout(showG0Frame, duration)
+        } else {
+          // G0 완료 — 창 축소 후 held icon 제거, G1의 continueAtSourceFrame부터 재생
+          heldIcon.remove()
+          const startIdx = (pickup.continueAtSourceFrame || 1) - 1
+          playMotion(pickup.continueMotion || 'G1', async () => {
+            const result = await ipcRenderer.invoke('toggle-sleep')
+            menuAnimating = false
+            if (result.success) {
+              sleepOn = result.nowEnabled
+              playMotion(getIdleMotion())
+              if (sleepOn) setTimeout(() => showBrightnessQuestion(), 500)
+            } else {
+              playMotion('A2')
+            }
+          }, 1.0, startIdx)
+        }
+      }
+
+      showG0Frame()
+    }
+
+    // action bubble 버튼은 showBrightnessQuestion()처럼 맥락별로 onclick 교체
+    function showBrightnessQuestion() {
+      actionMsg.textContent = '아씨, 잠자기 방지 켰어욥!\n밝기도 최대로 낮출까욥?'
+      document.getElementById('btn-action-yes').onclick = async () => {
+        closeActionBubble()
+        const result = await ipcRenderer.invoke('minimize-brightness')
+        if (result) {
+          showBubble('아씨, 밝기 낮췄어욥!', 2500)
+        } else {
+          showBubble('아씨, 밝기 조절 실패했어욥...\n다시 해봐욥 😅', 3000)
+        }
+      }
+      document.getElementById('btn-action-no').onclick = () => {
+        closeActionBubble()
+        showBubble('아씨, 알겠어욥!', 2000)
+      }
+      document.getElementById('action-btns').style.display = 'flex'
+      showActionBubble()
+    }
+
+    // 두기 클릭 / 드래그 처리
+    // mousedown+mousemove로 창 이동, 조금만 움직이면 드래그 / 안 움직이면 클릭
+    let isCharDragging = false
+    let charMouseStart = null
+
+    let imagePickerOpen = false
+    let clickTimer = null
+    async function handleCharacterClick() {
+      if (currentNotif) { dismissNotif('seen'); return }
+      if (menuAnimating) return
+      if (yptStudy) {
+        showBubble(`아씨, 지금 ${yptStudy.subject} 공부 중이에욥!\n우클릭하면 중지·과목 변경이 있어욥`, 3500)
+        return
+      }
+      if (studySummaryEl.style.display === 'block') { hideStudySummary(); return }
+      if (isBlogWaiting) {
+        // 블로그 대기 중: 클릭 → 파일 선택 창
+        if (imagePickerOpen) return
+        imagePickerOpen = true
+        const imagePaths = await ipcRenderer.invoke('open-image-picker')
+        imagePickerOpen = false
+        if (imagePaths.length > 0 && isBlogWaiting) {
+          hideBlogWaitingBubble()
+          showBlogForm(imagePaths)
+        }
+        return
+      }
+      if (isIdle || sleepOn) {
+        if (menuOpen) closeMenu()
+        else openMenu()
+      }
+    }
+
+    characterEl.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return
+      isCharDragging = false
+      charMouseStart = { x: e.clientX, y: e.clientY }
+      e.preventDefault()
+    })
+
+    document.addEventListener('mousemove', (e) => {
+      if (!charMouseStart) return
+      const dist = Math.hypot(e.clientX - charMouseStart.x, e.clientY - charMouseStart.y)
+      if (dist > 4) {
+        isCharDragging = true
+        ipcRenderer.send('drag-window', { dx: e.movementX, dy: e.movementY })
+      }
+    })
+
+    document.addEventListener('mouseup', (e) => {
+      if (!charMouseStart) return
+      const wasClick = !isCharDragging
+      charMouseStart = null
+      isCharDragging = false
+      if (!wasClick || e.button !== 0) return
+      // 두 번째 클릭이 0.26초 안에 오면 더블클릭(열품타), 아니면 한 번 클릭(메뉴)
+      if (clickTimer) {
+        clearTimeout(clickTimer)
+        clickTimer = null
+        handleCharacterDoubleClick()
+      } else {
+        clickTimer = setTimeout(() => { clickTimer = null; handleCharacterClick() }, 260)
+      }
+    })
+
+    // 외부 클릭/ESC로 메뉴 닫기
+    document.addEventListener('click', (e) => {
+      if (menuOpen && e.target !== characterEl && (!menuIconBtn || !menuIconBtn.contains(e.target)) && (!blogIconBtn || !blogIconBtn.contains(e.target))) closeMenu()
+      if (actionBubble.style.display !== 'none' && !actionBubble.contains(e.target)) closeActionBubble()
+    })
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && menuOpen) closeMenu()
+    })
+    // ────────────────────────────────────────────────────────
 
     ipcRenderer.on('mailbox-notifications', (event, notifications) => {
       for (const n of notifications) {
@@ -405,14 +1400,10 @@
       showNextNotif()
     })
 
-    ipcRenderer.on('open-mailbox-settings', async () => {
-      const folder = await ipcRenderer.invoke('select-mailbox-folder')
-      if (folder) showBubble('아씨, 우편함 폴더\n설정 완료욥!', 3000)
-    })
 
     // 앱 시작 시 폴더 확인
     ipcRenderer.invoke('get-mailbox-folder').then(folder => {
-      if (!folder) showBubble('아씨, 우클릭해서\n우편함 설정해욥!', 5000)
+      if (!folder) showBubble('아씨, 우클릭 → 설정에서\n우편함 폴더 정해줘욥!', 5000)
     })
 
     // ───────────────────────────────────────────────────
@@ -420,10 +1411,72 @@
       showBubble(text, 5000)
     })
 
-    ipcRenderer.on('process-done', (event, outputPath) => {
+    // ── 과목 선택 피커 ──────────────────────────────────
+    const subjectPicker = document.getElementById('subject-picker')
+    const subjectListEl = document.getElementById('subject-list-buttons')
+    let pendingNote = null  // { outputPath, title, markdownContent }
+
+    async function showSubjectPicker() {
+      const subjects = await ipcRenderer.invoke('get-notion-subjects')
+      subjectListEl.innerHTML = ''
+      subjects.forEach(s => {
+        const btn = document.createElement('button')
+        btn.className = 'subject-btn'
+        btn.textContent = s.name
+        btn.addEventListener('click', () => onSubjectSelected(s))
+        subjectListEl.appendChild(btn)
+      })
+      subjectPicker.style.display = 'block'
+    }
+
+    async function hideSubjectPicker() {
+      subjectPicker.style.display = 'none'
+    }
+
+    async function onSubjectSelected(subject) {
+      hideSubjectPicker()
+      if (!pendingNote) return
+      const { title, markdownContent } = pendingNote
+      showBubble('아씨, 노션으로\n올리는 중이에욥~', 6000)
+      playMotion('C5', async () => {
+        const result = await ipcRenderer.invoke('create-notion-note', {
+          subjectPageId: subject.pageId,
+          title,
+          markdownContent
+        })
+        if (result.success) {
+          playMotion('D1', () => { isIdle = true; playMotion(getIdleMotion()) })
+          setTimeout(() => {
+            const notionUrl = result.url
+            actionMsg.textContent = '아씨, 노션 완료욥!\n페이지 열까욥?'
+            document.getElementById('btn-action-yes').onclick = async () => {
+              closeActionBubble()
+              await ipcRenderer.invoke('open-url', notionUrl)
+            }
+            document.getElementById('btn-action-no').onclick = () => closeActionBubble()
+            document.getElementById('action-btns').style.display = 'flex'
+            showActionBubble()
+          }, 800)
+        } else {
+          console.error('[Notion] 업로드 실패:', result.error)
+          showBubble(`아씨, 노션 오류욥...\n${result.error || '다시 시도해봐욥'}`, 5000)
+          isIdle = true
+          playMotion(getIdleMotion())
+        }
+      }, 2.5)
+    }
+
+    document.getElementById('btn-skip-notion').addEventListener('click', () => {
+      hideSubjectPicker()
+      pendingNote = null
+      playMotion('D1', () => { isIdle = true; playMotion(getIdleMotion()) })
+    })
+
+    ipcRenderer.on('process-done', (event, data) => {
       stopTimer()
-      showBubble('아씨, 다 됐어욥!\n페이퍼스튜디오로\n보내는 중이에욥~', 4000)
-      playMotion('C5', () => playMotion('D1', () => { isIdle = true; playMotion('A2') }))
+      pendingNote = data
+      showBubble('아씨, 다 됐어욥!\n노션에 올릴게욥~', 4000)
+      playMotion('C5', () => { showSubjectPicker() }, 2.5)
     })
 
     ipcRenderer.on('process-error', () => {
@@ -432,6 +1485,619 @@
       isIdle = true
       playMotion('A2')
     })
+
+    ipcRenderer.on('play-dugi-motion', (event, motionId) => {
+      if (!isIdle || menuOpen || menuAnimating) return
+      isIdle = false
+      playMotion(motionId, () => { isIdle = true; playMotion(getIdleMotion()) })
+    })
+
+    // 커서 아래가 투명 배경이면 클릭·드롭을 뒤 앱으로 넘기도록 main에 알림 (두기를 끄는 중엔 계속 받음)
+    let lastHitSolid = null
+    ipcRenderer.on('hit-test', (event, { x, y }) => {
+      let solid = !!charMouseStart
+      if (!solid) {
+        const el = document.elementFromPoint(x, y)
+        solid = !!el && el !== document.body && el !== document.documentElement
+      }
+      if (solid !== lastHitSolid) {
+        lastHitSolid = solid
+        ipcRenderer.send('hit-result', solid)
+      }
+    })
+
+    // ── 블로그 ──────────────────────────────────────
+    const blogFormEl = document.getElementById('blog-form')
+    const blogChatEl = document.getElementById('blog-chat')
+    const blogMemoEl = document.getElementById('blog-memo')
+    const blogChatInput = document.getElementById('blog-chat-input')
+    let pendingBlogImages = []
+    let blogChatOpen = false
+
+    function blogMotion(id) { return manifest.motions.find(m => m.id === id) }
+    function showBlogFrame(id, idx) {
+      const m = blogMotion(id)
+      characterEl.src = path.join(ASSETS_DIR, m.folder, m.frames[idx])
+    }
+
+    // BLOG0: 메뉴 자리의 수첩을 왼손 쪽으로 집기 (캐릭터 반전, 4컷부터 손 좌표 추적)
+    function pickUpNotebook(restPos, onDone) {
+      const BLOG0 = blogMotion('BLOG0')
+      const pickup = BLOG0.blogPickup
+      const heldIcon = document.createElement('img')
+      heldIcon.src = 'assets/icons/blog-notebook.png'
+      heldIcon.style.cssText = `position:fixed; width:${BLOG_ICON_W}px; height:${BLOG_ICON_H}px; object-fit:contain; z-index:999; left:${restPos.left}px; top:${restPos.top}px; pointer-events:none;`
+      document.body.appendChild(heldIcon)
+      characterEl.style.transform = 'scaleX(-1)'
+      if (motionTimer) clearTimeout(motionTimer)
+      let frameIndex = 0
+      function step() {
+        characterEl.src = path.join(ASSETS_DIR, BLOG0.folder, BLOG0.frames[frameIndex])
+        const frameNum = frameIndex + 1
+        if (frameNum >= pickup.detachAtFrame) {
+          const grip = pickup.gripCanvasPx[String(frameNum)]
+          const frac = pickup.iconAnchorFraction[String(frameNum)]
+          if (grip && frac) {
+            const p = blogIconAtGrip(grip, frac)
+            heldIcon.style.left = `${p.left}px`
+            heldIcon.style.top  = `${p.top}px`
+          }
+        }
+        const duration = BLOG0.durationsMs[frameIndex]
+        frameIndex++
+        if (frameIndex < BLOG0.frames.length) {
+          motionTimer = setTimeout(step, duration)
+        } else {
+          motionTimer = setTimeout(() => {
+            heldIcon.remove()
+            characterEl.style.transform = ''
+            playBLOG1(onDone)
+          }, duration)
+        }
+      }
+      step()
+    }
+
+    // BLOG1: 수첩 펼치고 연필 — 첫 컷에 품 쪽으로 들이는 작은 여운(-4 → -2 → 0px)
+    function playBLOG1(onDone) {
+      const offsets = [-4, -2, 0], durs = [50, 50, 65]
+      let t = 0
+      offsets.forEach((o, i) => {
+        setTimeout(() => { characterEl.style.transform = o ? `translateX(${o}px)` : '' }, t)
+        t += durs[i]
+      })
+      playMotion('BLOG1', onDone)
+    }
+
+    function onBlogMenuClick() {
+      if (menuAnimating) return
+      menuAnimating = true
+      menuOpen = false
+      const restPos = computeBlogIconPosition()
+      if (menuIconBtn) { menuIconBtn.remove(); menuIconBtn = null }
+      if (blogIconBtn) { blogIconBtn.remove(); blogIconBtn = null }
+      isIdle = false
+      pickUpNotebook(restPos, () => {
+        menuAnimating = false
+        blogNotebookInHand = true
+        showBlogFrame('BLOG2', 0)  // 질문 대기: BLOG2_01 유지
+        showBlogWaitingBubble('아씨, 블로그 쓸 사진 주세욥!\n끌어다 놓거나 두기를 눌러욥')
+      })
+    }
+
+    function showBlogForm(imagePaths) {
+      isIdle = false
+      pendingBlogImages = imagePaths
+      if (blogNotebookInHand) {
+        if (motionTimer) clearTimeout(motionTimer)
+        showBlogFrame('BLOG2', 0)
+      }
+      document.getElementById('blog-form-sub').textContent = `사진 ${imagePaths.length}장 받았어욥!\n메모는 줄글로 막 적어도 돼욥`
+      blogMemoEl.value = ''
+      blogFormEl.style.display = 'block'
+      setTimeout(() => blogMemoEl.focus(), 100)
+    }
+
+    function hideBlogForm() {
+      blogFormEl.style.display = 'none'
+      pendingBlogImages = []
+    }
+
+    document.getElementById('btn-blog-cancel').addEventListener('click', () => {
+      hideBlogForm()
+      blogNotebookInHand = false
+      isIdle = true
+      playMotion(getIdleMotion())
+    })
+
+    document.getElementById('btn-blog-submit').addEventListener('click', () => {
+      const memo = blogMemoEl.value.trim()
+      const imgs = pendingBlogImages.slice()
+      hideBlogForm()
+      processBlog(imgs, memo)
+    })
+    blogMemoEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) document.getElementById('btn-blog-submit').click()
+    })
+
+    // ── BLOG2 작성 루프: 필기(05/06) 반복, 가끔 02 → 03+비눗방울 → 04 ──
+    let isBlogWorking = false
+    let blog2LoopTimer = null
+    let blogBubbleTimer = null
+    let blogBubbleEl = null
+
+    function stopBlogBubble() {
+      if (blogBubbleTimer) { clearTimeout(blogBubbleTimer); blogBubbleTimer = null }
+      if (blogBubbleEl) { blogBubbleEl.remove(); blogBubbleEl = null }
+    }
+
+    function triggerBlogBubble() {
+      if (!isBlogWorking) return
+      stopBlogBubble()
+      const bb = blogMotion('BLOG2').blogBubble
+      if (!bb) return
+      const scale = characterEl.offsetWidth / 512
+      const [ox, oy] = bb.overlayTopLeftPx
+      blogBubbleEl = document.createElement('img')
+      blogBubbleEl.style.cssText = `position:fixed; pointer-events:none; z-index:998; left:${characterEl.offsetLeft + ox * scale}px; top:${characterEl.offsetTop + oy * scale}px; width:${160 * scale}px; height:${117 * scale}px;`
+      document.body.appendChild(blogBubbleEl)
+      let bFrame = 0
+      function showBubbleFrame() {
+        if (!blogBubbleEl) return
+        blogBubbleEl.src = path.join(ASSETS_DIR, bb.frames[bFrame])
+        bFrame++
+        if (bFrame < bb.frames.length) {
+          blogBubbleTimer = setTimeout(showBubbleFrame, bb.durationsMs[bFrame - 1])
+        } else {
+          blogBubbleTimer = setTimeout(stopBlogBubble, bb.durationsMs[bFrame - 1])
+        }
+      }
+      showBubbleFrame()
+    }
+
+    function startBLOG2Loop() {
+      const motion = blogMotion('BLOG2')
+      if (!motion) { playMotion('C3'); return }
+      isBlogWorking = true
+      if (motionTimer) clearTimeout(motionTimer)
+      let nextBubbleAt = Date.now() + 3500
+      let queue = []
+      function step() {
+        if (!isBlogWorking) return
+        if (queue.length === 0) {
+          if (Date.now() >= nextBubbleAt) {
+            queue = [1, 2, 3]
+            nextBubbleAt = Date.now() + 7000 + Math.random() * 4000
+          } else {
+            queue = [4, 5]
+          }
+        }
+        const idx = queue.shift()
+        characterEl.src = path.join(ASSETS_DIR, motion.folder, motion.frames[idx])
+        if (idx === 2) triggerBlogBubble()
+        blog2LoopTimer = setTimeout(step, motion.durationsMs[idx])
+      }
+      step()
+    }
+
+    function stopBLOG2Loop() {
+      isBlogWorking = false
+      if (blog2LoopTimer) { clearTimeout(blog2LoopTimer); blog2LoopTimer = null }
+      stopBlogBubble()
+    }
+
+    function processBlog(imagePaths, memo) {
+      isIdle = false
+      startTimer()
+      showBubble('아씨 얼른 써보겠습니다요!', 2500)
+      const start = () => {
+        startBLOG2Loop()
+        ipcRenderer.send('process-blog', { imagePaths, memo })
+      }
+      if (blogNotebookInHand) start()
+      else playBLOG1(start)
+    }
+
+    // ── 작업 중 두기의 추가 질문 ──
+    function openBlogChat(question) {
+      document.getElementById('blog-chat-question').textContent = question
+      blogChatInput.value = ''
+      if (bubbleTimer) clearTimeout(bubbleTimer)
+      bubbleEl.classList.remove('show')
+      bubbleEl.classList.add('hide')
+      blogChatOpen = true
+      blogChatEl.style.display = 'block'
+      setTimeout(() => blogChatInput.focus(), 100)
+    }
+
+    function closeBlogChat() {
+      if (!blogChatOpen) return
+      blogChatOpen = false
+      blogChatEl.style.display = 'none'
+    }
+
+    function sendBlogAnswer(answer) {
+      closeBlogChat()
+      showBubble('아씨, 알겠어욥!\n마저 써볼게욥', 2500)
+      ipcRenderer.send('blog-answer', { answer })
+    }
+
+    document.getElementById('btn-blog-chat-send').addEventListener('click', () => {
+      const answer = blogChatInput.value.trim()
+      if (!answer) { blogChatInput.focus(); return }
+      sendBlogAnswer(answer)
+    })
+    document.getElementById('btn-blog-chat-skip').addEventListener('click', () => sendBlogAnswer(''))
+    blogChatInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+        e.preventDefault()
+        document.getElementById('btn-blog-chat-send').click()
+      }
+    })
+
+    ipcRenderer.on('blog-question', (event, { question }) => openBlogChat(question))
+
+    ipcRenderer.on('blog-progress', (event, text) => {
+      if (!blogChatOpen) showBubble(text, 5000)
+    })
+
+    ipcRenderer.on('blog-done', (event, { outputPath }) => {
+      stopTimer()
+      stopBLOG2Loop()
+      closeBlogChat()
+      blogNotebookInHand = false
+      playMotion('BLOG3', () => {
+        isIdle = true
+        playMotion(getIdleMotion())
+        setTimeout(() => {
+          actionMsg.textContent = '아씨, 블로그 완성됐어욥!\n파일 열까욥?'
+          document.getElementById('btn-action-yes').onclick = async () => {
+            closeActionBubble()
+            await ipcRenderer.invoke('open-url', 'file://' + outputPath)
+          }
+          document.getElementById('btn-action-no').onclick = () => closeActionBubble()
+          document.getElementById('action-btns').style.display = 'flex'
+          showActionBubble()
+        }, 500)
+      })
+    })
+
+    ipcRenderer.on('blog-error', () => {
+      stopTimer()
+      stopBLOG2Loop()
+      closeBlogChat()
+      blogNotebookInHand = false
+      characterEl.style.transform = ''
+      showBubble('아씨, 블로그 작성 실패했어욥...\n다시 해봐욥', 5000)
+      isIdle = true
+      playMotion(getIdleMotion())
+    })
+    // ────────────────────────────────────────────────────
+
+    // ── 열품타 연동 ───────────────────────────────────
+    // 더블클릭 → 열품타 과목 목록 → '공부 시작' → 열품타에서 시작 확인 → 공부 모드(과목·경과 시간 표시)
+    // 우클릭 → 중지(열품타 정지 확인 → 모션 되감기 → 기록 늘었는지 확인) / 과목 변경
+    // 이미 돌아가고 있거나 확인에 실패하면 알려만 주고 다시 누르지 않음
+    const yptPickerEl = document.getElementById('ypt-picker')
+    const studyWidgetEl = document.getElementById('study-widget')
+    let yptSubjects = []
+    let yptColors = {}
+    ipcRenderer.invoke('ypt-colors').then(c => { yptColors = c || {} })
+    const yptColorInput = document.getElementById('ypt-color-input')
+    let colorTarget = null   // { name, dot }
+    yptColorInput.addEventListener('input', () => {
+      if (colorTarget) paintDot(colorTarget.dot, yptColorInput.value)
+    })
+    yptColorInput.addEventListener('change', async () => {
+      if (!colorTarget) return
+      yptColors = await ipcRenderer.invoke('ypt-color-set', { name: colorTarget.name, color: yptColorInput.value })
+      colorTarget = null
+    })
+    function paintDot(dot, color) {
+      dot.classList.toggle('set', !!color)
+      dot.style.background = color || 'transparent'
+    }
+    let studyTickTimer = null
+    let studyPollTimer = null
+    let studyNotRunningCount = 0
+
+    const YPT_ERRORS = {
+      no_permission: '아씨, 두기가 열품타를 만질 권한이 없어욥...\n손쉬운 사용 권한이 필요해욥',
+      ypt_not_running: '아씨, 열품타가 안 켜져 있어욥!',
+      no_window: '아씨, 열품타 창을 못 찾겠어욥...',
+      no_elements: '아씨, 열품타 화면을 못 읽겠어욥...\n열품타를 한번 앞으로 띄워줘욥',
+      no_subjects: '아씨, 열품타 타이머 탭에서\n과목 목록이 안 보여욥',
+      subject_not_found: '아씨, 열품타에 그 과목이 없어욥...',
+      not_started: '아씨, 열품타 타이머가 시작됐는지\n확인이 안 돼욥... 열품타를 한번 봐줘욥',
+      wrong_subject: '아씨, 열품타에서 다른 과목이\n시작된 것 같아욥... 한번 봐줘욥',
+      stop_button_not_found: '아씨, 열품타 정지 버튼을 못 찾겠어욥...\n열품타에서 직접 멈춰줘욥',
+      stop_failed: '아씨, 열품타가 멈췄는지 확인이 안 돼욥...\n열품타를 한번 봐줘욥',
+      press_failed: '아씨, 열품타 버튼이 안 눌려욥...',
+      unknown_screen: '아씨, 열품타 화면이 평소랑 달라서\n상태를 모르겠어욥... 열품타를 한번 봐줘욥'
+    }
+    function yptErrorText(res) { return YPT_ERRORS[res && res.error] || '아씨, 열품타랑 연결이 안 돼욥...' }
+    function alreadyRunningText(res) {
+      return `아씨, 열품타 타이머가 벌써 돌아가고 있어욥!${res.subject ? `\n(${res.subject})` : ''}\n두기는 따로 시작 안 할게욥`
+    }
+
+    const pad2 = (n) => String(n).padStart(2, '0')
+    function fmtHMS(sec) { return `${pad2(Math.floor(sec / 3600))}:${pad2(Math.floor(sec / 60) % 60)}:${pad2(sec % 60)}` }
+    function fmtKo(sec) {
+      const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, s = sec % 60
+      return [h && `${h}시간`, m && `${m}분`, (s || (!h && !m)) && `${s}초`].filter(Boolean).join(' ')
+    }
+
+    function hideBubble() {
+      if (bubbleTimer) clearTimeout(bubbleTimer)
+      bubbleEl.classList.remove('show')
+      bubbleEl.classList.add('hide')
+    }
+
+    function showYptPicker(current) {
+      const list = document.getElementById('ypt-list')
+      list.innerHTML = ''
+      document.getElementById('ypt-picker-title').textContent = current ? '아씨, 어떤 과목으로 바꿔욥?' : '아씨, 어떤 과목 공부해욥?'
+      for (const s of yptSubjects) {
+        const isCurrent = s.name === current
+        const row = document.createElement('div')
+        row.className = 'ypt-row' + (isCurrent ? ' current' : '')
+        const dot = document.createElement('span')
+        dot.className = 'dot'
+        dot.title = '열품타 색 고르기'
+        paintDot(dot, yptColors[s.name])
+        dot.addEventListener('click', () => {
+          colorTarget = { name: s.name, dot }
+          yptColorInput.value = yptColors[s.name] || '#888888'
+          yptColorInput.click()
+        })
+        const name = document.createElement('span')
+        name.className = 'name'
+        name.textContent = s.name
+        const time = document.createElement('span')
+        time.className = 'time'
+        time.textContent = s.time
+        const btn = document.createElement('button')
+        btn.textContent = isCurrent ? '공부 중' : '공부 시작'
+        btn.disabled = isCurrent
+        btn.addEventListener('click', () => {
+          hideYptPicker()
+          if (current) changeSubject(s)
+          else startStudy(s)
+        })
+        row.append(dot, name, time, btn)
+        list.appendChild(row)
+      }
+      hideBubble()
+      yptPickerEl.style.display = 'block'
+    }
+    function hideYptPicker() { yptPickerEl.style.display = 'none' }
+    document.getElementById('btn-ypt-close').addEventListener('click', () => {
+      hideYptPicker()
+      if (!yptStudy) isIdle = true
+    })
+
+    async function handleCharacterDoubleClick() {
+      if (currentNotif || menuAnimating || yptBusy) return
+      hideStudySummary()
+      if (yptStudy) {
+        showBubble(`아씨, 지금 ${yptStudy.subject} 공부 중이에욥!\n우클릭하면 중지·과목 변경이 있어욥`, 3500)
+        return
+      }
+      if (menuOpen) closeMenu()
+      if (!isIdle) { showBubble('아씨, 지금 다른 일 하는 중이에욥!', 2500); return }
+      isIdle = false
+      yptBusy = true
+      showBubble('아씨, 열품타 과목 불러오는 중이에욥~', 20000)
+      const res = await ipcRenderer.invoke('ypt-list')
+      yptBusy = false
+      if (!res.ok) { isIdle = true; showBubble(yptErrorText(res), 5000); return }
+      if (res.running) { isIdle = true; showBubble(alreadyRunningText(res), 5000); return }
+      yptSubjects = res.subjects
+      showYptPicker(null)
+    }
+
+    function applyYptFocus(res) {
+      if (yptStudy && res && res.ok && res.running && typeof res.focusSeconds === 'number') {
+        yptStudy.baseSec = res.focusSeconds
+        yptStudy.syncAt = Date.now()
+      }
+    }
+    // 열품타 "현재 집중" 시간을 읽었으면 그 값 + 읽은 뒤 흐른 시간, 못 읽었으면 시작 확인 시점부터 셈
+    function studySeconds() {
+      const st = yptStudy
+      const sec = st.baseSec !== null
+        ? st.baseSec + Math.floor((Date.now() - st.syncAt) / 1000)
+        : Math.floor((Date.now() - st.confirmedAt) / 1000)
+      st.shown = Math.max(st.shown, sec)   // 다시 맞출 때 1초 뒤로 가는 것 방지
+      return st.shown
+    }
+    function renderStudyTime() {
+      if (yptStudy) document.getElementById('study-time').textContent = fmtHMS(studySeconds())
+    }
+
+    function beginStudyMode(name, beforeSec, res) {
+      yptStudy = { subject: name, beforeSec, confirmedAt: Date.now(), baseSec: null, syncAt: 0, shown: 0 }
+      applyYptFocus(res)
+      isIdle = false
+      document.body.classList.add('studying')
+      document.getElementById('study-subject').textContent = name
+      studyWidgetEl.classList.add('show')
+      renderStudyTime()
+      clearInterval(studyTickTimer)
+      studyTickTimer = setInterval(renderStudyTime, 1000)
+      clearInterval(studyPollTimer)
+      studyNotRunningCount = 0
+      studyPollTimer = setInterval(pollYpt, 3000)
+    }
+
+    function endStudyMode() {
+      clearInterval(studyTickTimer)
+      clearInterval(studyPollTimer)
+      studyTickTimer = studyPollTimer = null
+      yptStudy = null
+      document.body.classList.remove('studying')
+      studyWidgetEl.classList.remove('show')
+    }
+
+    function playStudyEnd() {
+      playMotion('S3', () => { isIdle = true; playMotion(getIdleMotion()) })
+    }
+
+    async function pollYpt() {
+      if (!yptStudy || yptBusy) return
+      const res = await ipcRenderer.invoke('ypt-focus')
+      if (!yptStudy || yptBusy) return
+      if (res.ok && res.running) {
+        studyNotRunningCount = 0
+        applyYptFocus(res)
+      } else if (res.ok && !res.running && ++studyNotRunningCount >= 2) {
+        // 열품타에서 직접 멈춘 경우 — 두기도 공부 모드만 끝냄 (열품타는 건드리지 않음)
+        endStudyMode()
+        playStudyEnd()
+        showBubble('아씨, 열품타 타이머가 멈춰 있어욥!\n두기도 공부 끝낼게욥', 4500)
+      }
+    }
+
+    async function startStudy(s) {
+      isIdle = false
+      yptBusy = true
+      showBubble(`아씨, 열품타 ${s.name} 켜는 중이에욥~`, 20000)
+      const res = await ipcRenderer.invoke('ypt-start', s.name)
+      yptBusy = false
+      if (!res.ok) {
+        isIdle = true
+        playMotion(getIdleMotion())
+        showBubble(res.error === 'already_running' ? alreadyRunningText(res) : yptErrorText(res), 5500)
+        return
+      }
+      beginStudyMode(s.name, s.seconds, res)
+      showBubble(`아씨, 열품타 ${s.name} 시작했어욥!\n화이팅이에욥`, 3000)
+      playMotion('S1', () => playMotion('S2'))
+    }
+
+    // 공부 현황 카드: 맨 위 오늘 총 공부시간(디지털 시계), 과목별 오늘 시간 표, 맨 아래 합계
+    const studySummaryEl = document.getElementById('study-summary')
+    function showStudySummary(message, subjects, subject) {
+      const studied = (subjects || []).filter(x => x.seconds > 0)
+      const total = studied.reduce((sum, x) => sum + x.seconds, 0)
+      document.getElementById('sum-clock').textContent = fmtHMS(total)
+      const head = document.getElementById('sum-head')
+      head.textContent = ''
+      if (subject && yptColors[subject]) head.style.setProperty('--subject-color', yptColors[subject])
+      else head.style.removeProperty('--subject-color')
+      const at = subject ? message.indexOf(subject) : -1
+      if (at === -1) {
+        head.textContent = message
+      } else {
+        const text = document.createElement('span')
+        const name = document.createElement('span')
+        name.className = 'subj'
+        name.textContent = subject
+        if (yptColors[subject]) name.style.color = yptColors[subject]
+        text.append(message.slice(0, at), name, message.slice(at + subject.length))
+        head.appendChild(text)
+      }
+      document.getElementById('sum-total').textContent = fmtHMS(total)
+      const tbody = studySummaryEl.querySelector('tbody')
+      tbody.innerHTML = ''
+      for (const x of studied) {
+        const tr = document.createElement('tr')
+        const name = document.createElement('td')
+        name.textContent = x.name
+        const time = document.createElement('td')
+        time.textContent = fmtHMS(x.seconds)
+        tr.append(name, time)
+        tbody.appendChild(tr)
+      }
+      if (!studied.length) {
+        tbody.innerHTML = '<tr><td class="empty" colspan="2">오늘은 아직 기록이 없어욥</td></tr>'
+      }
+      hideBubble()
+      studySummaryEl.style.display = 'block'
+    }
+    function hideStudySummary() { studySummaryEl.style.display = 'none' }
+    document.getElementById('sum-close').addEventListener('click', hideStudySummary)
+
+    // 중지 후 그 과목의 오늘 시간이 늘었는지 열품타 목록에서 확인하고 현황 카드로 알림
+    async function reportRecord(subject, beforeSec, subjects) {
+      let list = subjects && subjects.length ? subjects : null
+      let after = list && list.find(x => x.name === subject)
+      if (!after || after.seconds <= beforeSec) {
+        await new Promise(r => setTimeout(r, 2000))
+        const again = await ipcRenderer.invoke('ypt-focus')
+        if (again.ok && !again.running) {
+          list = again.subjects
+          after = list.find(x => x.name === subject)
+        }
+      }
+      if (list) yptSubjects = list
+      let message
+      if (!after) {
+        message = '아씨, 열품타 목록에서 과목을 못 찾아서 기록 확인을 못 했어욥'
+      } else {
+        const added = after.seconds - beforeSec
+        message = added > 0
+          ? `아씨, 열품타에 ${subject} ${fmtKo(added)} 반영됐어욥!`
+          : '아씨, 열품타 기록이 안 늘었어욥... 열품타에서 한번 확인해줘욥'
+      }
+      showStudySummary(message, list || yptSubjects, subject)
+    }
+
+    async function stopStudy() {
+      if (!yptStudy || yptBusy) return
+      yptBusy = true
+      showBubble('아씨, 열품타 멈추는 중이에욥~', 20000)
+      const res = await ipcRenderer.invoke('ypt-stop')
+      yptBusy = false
+      if (!res.ok && res.error !== 'not_running') {
+        showBubble(yptErrorText(res), 6000)   // 공부 모드 유지, 다시 누르지 않음
+        return
+      }
+      const { subject, beforeSec } = yptStudy
+      endStudyMode()
+      playStudyEnd()
+      if (res.subjects && res.subjects.length) yptSubjects = res.subjects
+      if (!res.ok) showBubble('아씨, 열품타 타이머는 이미 멈춰 있었어욥!', 3000)
+      setTimeout(() => reportRecord(subject, beforeSec, res.subjects), res.ok ? 0 : 3000)
+    }
+
+    async function changeSubject(s) {
+      if (!yptStudy || yptBusy) return
+      yptBusy = true
+      const old = yptStudy
+      showBubble(`아씨, ${s.name}(으)로 바꾸는 중이에욥~`, 25000)
+      const stop = await ipcRenderer.invoke('ypt-stop')
+      if (!stop.ok && stop.error !== 'not_running') {
+        yptBusy = false
+        showBubble(yptErrorText(stop), 6000)
+        return
+      }
+      if (stop.subjects && stop.subjects.length) yptSubjects = stop.subjects
+      const oldAfter = yptSubjects.find(x => x.name === old.subject)
+      const added = oldAfter ? oldAfter.seconds - old.beforeSec : 0
+      const savedText = added > 0 ? `${old.subject} ${fmtKo(added)} 반영하고` : `${old.subject} 기록은 확인 못 했지만`
+      const target = yptSubjects.find(x => x.name === s.name) || s
+      const start = await ipcRenderer.invoke('ypt-start', s.name)
+      yptBusy = false
+      endStudyMode()
+      if (!start.ok) {
+        playStudyEnd()
+        showBubble(`아씨, ${savedText}\n${s.name} 시작은 확인이 안 돼욥... 열품타를 봐줘욥`, 6500)
+        return
+      }
+      beginStudyMode(s.name, target.seconds, start)
+      playMotion('S2')
+      showBubble(`아씨, ${savedText}\n${s.name} 시작했어욥!`, 5000)
+    }
+
+    ipcRenderer.on('ypt-menu', (event, action) => {
+      if (!yptStudy || yptBusy) return
+      if (action === 'stop') stopStudy()
+      else if (action === 'change') showYptPicker(yptStudy.subject)
+    })
+    // ────────────────────────────────────────────────────
+
+    ipcRenderer.on('ypt-colors-changed', (event, c) => { yptColors = c || {} })
   </script>
 </body>
 </html>

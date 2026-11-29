@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <title>두기 설정</title>
+  <style>
+    @font-face { font-family: 'Pretendard'; font-weight: 400; src: local('Pretendard Regular'), local('Pretendard-Regular'), url('assets/fonts/Pretendard-Regular.otf'); }
+    @font-face { font-family: 'Pretendard'; font-weight: 500; src: local('Pretendard Medium'), local('Pretendard-Medium'), url('assets/fonts/Pretendard-Medium.otf'); }
+    @font-face { font-family: 'Pretendard'; font-weight: 600; src: local('Pretendard SemiBold'), local('Pretendard-SemiBold'), url('assets/fonts/Pretendard-SemiBold.otf'); }
+    @font-face { font-family: 'Pretendard'; font-weight: 700; src: local('Pretendard Bold'), local('Pretendard-Bold'), url('assets/fonts/Pretendard-Bold.otf'); }
+    @font-face { font-family: 'Pretendard'; font-weight: 800 900; src: local('Pretendard ExtraBold'), local('Pretendard-ExtraBold'), url('assets/fonts/Pretendard-ExtraBold.otf'); }
+    :root { --font: 'Pretendard', -apple-system, sans-serif; }
+    body, button, input, textarea, select { font-family: var(--font); }
+    :root {
+      --bg: rgba(255, 255, 255, 0.55);
+      --card: rgba(255, 255, 255, 0.62);
+      --text: #1d1d1f;
+      --sub: #86868b;
+      --line: #e5e5ea;
+      --accent: #222;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: rgba(40, 40, 42, 0.55); --card: rgba(60, 60, 64, 0.55); --text: #f2f2f7; --sub: #98989f; --line: #3a3a3c; --accent: #f2f2f7; }
+    }
+    * { box-sizing: border-box; }
+    /* 창 자체는 macOS 반투명(vibrancy), 본문은 투명 */
+    html, body { background: transparent; }
+    .titlebar { position: fixed; top: 0; left: 0; right: 0; height: 38px; -webkit-app-region: drag; }
+    body {
+      margin: 0;
+      padding: 40px 18px 24px;
+      color: var(--text);
+      font-family: var(--font);
+      font-size: 13px;
+    }
+    h1 { font-size: 18px; margin: 0 0 14px; }
+    section {
+      background: var(--card);
+      border: 0.5px solid rgba(255, 255, 255, 0.5);
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 12px;
+    }
+    h2 { font-size: 13px; margin: 0 0 8px; }
+    .desc { color: var(--sub); font-size: 11.5px; line-height: 1.45; margin: 0 0 8px; }
+    .row { display: flex; align-items: center; gap: 8px; }
+    .row + .row { margin-top: 8px; }
+    .grow { flex: 1; min-width: 0; }
+    .path { font-family: var(--font); font-size: 11.5px; word-break: break-all; color: var(--text); }
+    .muted { color: var(--sub); }
+    .status { font-size: 11.5px; color: var(--sub); min-height: 16px; margin-top: 6px; }
+    .status.ok { color: #2e9e5b; }
+    .status.err { color: #d93b30; }
+    button {
+      font: inherit;
+      font-size: 12px;
+      padding: 5px 11px;
+      border-radius: 7px;
+      border: 1px solid var(--line);
+      background: var(--card);
+      color: var(--text);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    button.primary { background: var(--accent); color: var(--card); border-color: var(--accent); }
+    button:disabled { opacity: 0.5; cursor: default; }
+    input[type=password], input[type=text] {
+      font: inherit;
+      font-size: 12px;
+      width: 100%;
+      padding: 6px 8px;
+      border-radius: 7px;
+      border: 1px solid var(--line);
+      background: var(--bg);
+      color: var(--text);
+      outline: none;
+    }
+    label.switch { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; }
+    input[type=checkbox] { width: 16px; height: 16px; }
+    .colors { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; }
+    .color-item { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .color-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    input[type=color] {
+      width: 26px; height: 26px; padding: 0; border: none; border-radius: 50%;
+      background: none; cursor: pointer; flex: none;
+    }
+    input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+    input[type=color]::-webkit-color-swatch { border: 1px solid var(--line); border-radius: 50%; }
+    input[type=color].unset::-webkit-color-swatch { border: 1.5px dashed var(--sub); background: transparent !important; }
+  </style>
+</head>
+<body>
+  <div class="titlebar"></div>
+  <h1>⚙️ 두기 설정</h1>
+
+  <section>
+    <h2>시작</h2>
+    <label class="switch">
+      <span>로그인할 때 두기 자동으로 켜기</span>
+      <input type="checkbox" id="login-item">
+    </label>
+  </section>
+
+  <section>
+    <h2>📬 우편함 폴더</h2>
+    <p class="desc">inbox·receipts 폴더가 들어 있는 상위 폴더예요.</p>
+    <div class="row">
+      <div class="grow path" id="mailbox-path">-</div>
+      <button id="btn-mailbox">폴더 바꾸기</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>📝 노션</h2>
+    <p class="desc">강의노트를 올릴 때 쓰는 Internal Integration 토큰이에요. 이 맥의 설정 파일에만 저장돼요.</p>
+    <div class="row">
+      <input class="grow" type="password" id="notion-token" placeholder="ntn_..." autocomplete="off">
+      <button id="btn-token-toggle">보기</button>
+      <button class="primary" id="btn-token-save">저장</button>
+    </div>
+    <div class="row">
+      <div class="grow muted" id="notion-subjects">-</div>
+      <button id="btn-notion-refresh">과목 새로고침</button>
+    </div>
+    <div class="status" id="notion-status"></div>
+  </section>
+
+  <section>
+    <h2>⏱ 열품타 과목 색상</h2>
+    <p class="desc">열품타에 설정한 색과 맞춰 주세요. 공부 현황 카드에서 과목 이름과 점에 쓰여요. 점선 동그라미는 아직 색이 없는 과목이에요.</p>
+    <div class="colors" id="ypt-colors"></div>
+    <div class="row" style="margin-top:10px">
+      <div class="grow status" id="ypt-status" style="margin:0"></div>
+      <button id="btn-ypt-load">열품타에서 과목 불러오기</button>
+    </div>
+  </section>
+
+  <script>
+    const { ipcRenderer } = require('electron')
+    const $ = (id) => document.getElementById(id)
+
+    function setStatus(el, text, kind) {
+      el.textContent = text
+      el.className = 'status' + (kind ? ' ' + kind : '')
+    }
+
+    // 시작
+    ipcRenderer.invoke('get-login-item').then(on => { $('login-item').checked = on })
+    $('login-item').addEventListener('change', (e) => ipcRenderer.invoke('set-login-item', e.target.checked))
+
+    // 우편함
+    ipcRenderer.invoke('get-mailbox-folder').then(f => { $('mailbox-path').textContent = f || '아직 안 정했어요' })
+    $('btn-mailbox').addEventListener('click', async () => {
+      const f = await ipcRenderer.invoke('select-mailbox-folder')
+      if (f) $('mailbox-path').textContent = f
+    })
+
+    // 노션
+    function showNotionSubjects(list) {
+      $('notion-subjects').textContent = list && list.length ? `과목 ${list.length}개: ${list.map(s => s.name).join(', ')}` : '과목 없음'
+    }
+    ipcRenderer.invoke('get-notion-token').then(t => { $('notion-token').value = t || '' })
+    ipcRenderer.invoke('get-notion-subjects').then(showNotionSubjects)
+    $('btn-token-toggle').addEventListener('click', () => {
+      const input = $('notion-token')
+      input.type = input.type === 'password' ? 'text' : 'password'
+      $('btn-token-toggle').textContent = input.type === 'password' ? '보기' : '숨기기'
+    })
+    $('btn-token-save').addEventListener('click', async () => {
+      await ipcRenderer.invoke('save-notion-token', $('notion-token').value)
+      setStatus($('notion-status'), '토큰을 저장했어요.', 'ok')
+    })
+    $('btn-notion-refresh').addEventListener('click', async () => {
+      const btn = $('btn-notion-refresh')
+      btn.disabled = true
+      setStatus($('notion-status'), '노션에서 과목을 불러오는 중…')
+      const r = await ipcRenderer.invoke('fetch-notion-subjects')
+      btn.disabled = false
+      if (r.success) { showNotionSubjects(r.subjects); setStatus($('notion-status'), '과목 목록을 새로 불러왔어요.', 'ok') }
+      else setStatus($('notion-status'), r.error === 'no_token' ? '토큰을 먼저 저장해 주세요.' : `실패: ${r.error}`, 'err')
+    })
+
+    // 열품타 색상
+    let colors = {}
+    let names = []
+    function renderColors() {
+      const box = $('ypt-colors')
+      box.innerHTML = ''
+      const all = [...new Set([...names, ...Object.keys(colors)])]
+      if (!all.length) {
+        box.innerHTML = '<span class="muted" style="grid-column: 1 / -1">아직 아는 과목이 없어요. 아래 버튼으로 불러와 주세요.</span>'
+        return
+      }
+      for (const name of all) {
+        const item = document.createElement('label')
+        item.className = 'color-item'
+        const input = document.createElement('input')
+        input.type = 'color'
+        input.value = colors[name] || '#888888'
+        input.classList.toggle('unset', !colors[name])
+        input.addEventListener('change', async () => {
+          colors = await ipcRenderer.invoke('ypt-color-set', { name, color: input.value })
+          input.classList.remove('unset')
+        })
+        const span = document.createElement('span')
+        span.textContent = name
+        item.append(input, span)
+        box.appendChild(item)
+      }
+    }
+    Promise.all([ipcRenderer.invoke('ypt-colors'), ipcRenderer.invoke('ypt-known-subjects')]).then(([c, n]) => {
+      colors = c || {}
+      names = n || []
+      renderColors()
+    })
+    ipcRenderer.on('ypt-colors-changed', (e, c) => { colors = c || {}; renderColors() })
+    $('btn-ypt-load').addEventListener('click', async () => {
+      const btn = $('btn-ypt-load')
+      btn.disabled = true
+      setStatus($('ypt-status'), '열품타에서 읽는 중…')
+      const r = await ipcRenderer.invoke('ypt-list')
+      btn.disabled = false
+      if (r.ok && r.subjects) {
+        names = r.subjects.map(s => s.name)
+        renderColors()
+        setStatus($('ypt-status'), `과목 ${names.length}개를 불러왔어요.`, 'ok')
+      } else if (r.ok && r.running) {
+        setStatus($('ypt-status'), '열품타 타이머가 돌고 있어서 목록이 안 보여요. 멈춘 뒤 다시 눌러 주세요.', 'err')
+      } else {
+        setStatus($('ypt-status'), `불러오지 못했어요 (${r.error || '알 수 없음'}).`, 'err')
+      }
+    })
+  </script>
+</body>
+</html>

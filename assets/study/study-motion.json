@@ -1,0 +1,250 @@
+{
+  "schemaVersion": 4,
+  "canvasPx": [
+    512,
+    512
+  ],
+  "floorAnchorPx": [
+    256,
+    465
+  ],
+  "entryGesture": "double-click",
+  "replaces": "dugi-study-motion-addon-v3",
+  "removed": [
+    "studyMenuButton",
+    "studyMenuIcon",
+    "paperPickup"
+  ],
+  "enter": {
+    "frames": [
+      "study-enter/enter-01.png",
+      "study-enter/enter-02.png",
+      "study-enter/enter-03.png"
+    ],
+    "durationsMs": [
+      230,
+      240,
+      220
+    ]
+  },
+  "loop": {
+    "frames": [
+      "study-loop/loop-01.png",
+      "study-loop/loop-02.png",
+      "study-loop/loop-03.png",
+      "study-loop/loop-04.png",
+      "study-loop/loop-05.png",
+      "study-loop/loop-06.png",
+      "study-loop/loop-07.png"
+    ],
+    "durationsMs": [
+      270,
+      190,
+      760,
+      240,
+      160,
+      160,
+      790
+    ],
+    "repeat": true,
+    "writingFrames": [
+      1,
+      2,
+      3
+    ],
+    "typingFrames": [
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "blink": {
+    "suggestedIntervalMs": [
+      5000,
+      11000
+    ],
+    "durationMs": 105,
+    "samePoseOnly": true,
+    "writing": {
+      "baseFrame": 1,
+      "frame": "study-blink/writing.png"
+    },
+    "typing": {
+      "baseFrame": 4,
+      "frame": "study-blink/typing.png"
+    }
+  },
+  "reactions": {
+    "suggestedIntervalMs": [
+      45000,
+      90000
+    ],
+    "activeStudyOnly": true,
+    "restorePreviousPhase": true,
+    "doNotRepeatImmediately": true,
+    "clips": {
+      "gloom": {
+        "frames": [
+          "study-reactions/gloom/gloom-01.png",
+          "study-reactions/gloom/gloom-02.png",
+          "study-reactions/gloom/gloom-03.png",
+          "study-reactions/gloom/gloom-04.png",
+          "study-reactions/gloom/gloom-05.png",
+          "study-reactions/gloom/gloom-04.png",
+          "study-reactions/gloom/gloom-03.png",
+          "study-reactions/gloom/gloom-02.png",
+          "study-reactions/gloom/gloom-01.png"
+        ],
+        "durationsMs": [
+          250,
+          250,
+          250,
+          250,
+          10000,
+          275,
+          275,
+          275,
+          275
+        ],
+        "returnTo": "typing",
+        "holdMs": 12100
+      },
+      "frustrated": {
+        "frames": [
+          "study-reactions/frustrated/frustrated-01.png",
+          "study-reactions/frustrated/frustrated-02.png",
+          "study-reactions/frustrated/frustrated-03.png",
+          "study-reactions/frustrated/frustrated-04.png",
+          "study-reactions/frustrated/frustrated-05.png",
+          "study-reactions/frustrated/frustrated-04.png",
+          "study-reactions/frustrated/frustrated-05.png",
+          "study-reactions/frustrated/frustrated-03.png",
+          "study-reactions/frustrated/frustrated-02.png",
+          "study-reactions/frustrated/frustrated-01.png"
+        ],
+        "durationsMs": [
+          210,
+          250,
+          100,
+          90,
+          90,
+          90,
+          90,
+          110,
+          160,
+          160
+        ],
+        "returnTo": "writing",
+        "holdMs": 1350
+      },
+      "math": {
+        "frames": [
+          "study-reactions/math/math-01.png",
+          "study-reactions/math/math-02.png",
+          "study-reactions/math/math-03.png",
+          "study-reactions/math/math-04.png",
+          "study-reactions/math/math-05.png",
+          "study-reactions/math/math-04.png",
+          "study-reactions/math/math-03.png",
+          "study-reactions/math/math-02.png",
+          "study-reactions/math/math-01.png"
+        ],
+        "durationsMs": [
+          220,
+          235,
+          235,
+          235,
+          235,
+          235,
+          235,
+          235,
+          220
+        ],
+        "returnTo": "writing",
+        "holdMs": 2085
+      },
+      "solved": {
+        "frames": [
+          "study-reactions/solved/solved-01.png",
+          "study-reactions/solved/solved-02.png",
+          "study-reactions/solved/solved-03.png",
+          "study-reactions/solved/solved-04.png",
+          "study-reactions/solved/solved-05.png",
+          "study-reactions/solved/solved-06.png",
+          "study-reactions/solved/solved-07.png",
+          "study-reactions/solved/solved-08.png",
+          "study-reactions/solved/solved-07.png",
+          "study-reactions/solved/solved-06.png",
+          "study-reactions/solved/solved-05.png",
+          "study-reactions/solved/solved-04.png",
+          "study-reactions/solved/solved-03.png",
+          "study-reactions/solved/solved-02.png",
+          "study-reactions/solved/solved-01.png"
+        ],
+        "durationsMs": [
+          115,
+          115,
+          115,
+          115,
+          115,
+          115,
+          115,
+          115,
+          115,
+          115,
+          115,
+          115,
+          115,
+          115,
+          115
+        ],
+        "returnTo": "writing",
+        "holdMs": 1725
+      }
+    },
+    "typingPool": [
+      [
+        "gloom"
+      ]
+    ],
+    "writingPool": [
+      [
+        "math",
+        "solved"
+      ],
+      [
+        "math",
+        "frustrated"
+      ]
+    ],
+    "resumeBaseAfterSequence": true,
+    "cancelOnStudyStop": true,
+    "timingNotes": "Use the frame timeline, not a single static frame. holdMs is the total clip length; for gloom, first 1000 ms ramps darkness up, peak holds 10000 ms, final 1100 ms fades it back."
+  },
+  "exit": {
+    "frames": [
+      "study-exit/exit-01.png",
+      "study-exit/exit-02.png",
+      "study-exit/exit-03.png",
+      "study-exit/exit-04.png",
+      "study-exit/exit-05.png"
+    ],
+    "durationsMs": [
+      230,
+      220,
+      320,
+      220,
+      460
+    ]
+  },
+  "events": {
+    "onStudyDoubleClick": "open subject picker; no animation before timer start confirmation",
+    "studyVerifiedActive": "play enter once, then repeat loop; use blink and reactions between natural holds",
+    "studyVerifiedStopped": "interrupt expressions, play exit once, then current real idle",
+    "cancel": "clear study layers; do not silently change YPT state",
+    "startNotConfirmed": "no timer/counting and no loop; let user retry explicitly",
+    "stopNotConfirmed": "do not play success exit or claim saved"
+  },
+  "preview": "preview/dugi-study-preview-v4.gif"
+}

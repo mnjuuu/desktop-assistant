@@ -1,0 +1,245 @@
+import Cocoa
+import ApplicationServices
+
+// 열품타(iPad 앱, Flutter) 조작 도우미 — 접근성(AX) 요소를 읽고 누름. 결과는 JSON 한 줄.
+// 사용: ypt status [--launch] | ypt start <과목> | ypt stop | ypt focus | ypt dump
+// 열품타는 버튼에 이름이 없어서 화면 글자·위치로 찾음:
+//   시작 = "과목\nH:MM:SS" 이름의 과목 줄, 실행 중 = "현재 집중" 글자, 정지 = "허용앱" 옆 맨 아래 넓은 줄
+
+let YPT_BUNDLE = "com.pallo.passionTimerScoped"
+let args = CommandLine.arguments
+
+func out(_ d: [String: Any]) -> Never {
+    let data = try! JSONSerialization.data(withJSONObject: d)
+    print(String(data: data, encoding: .utf8)!)
+    exit(0)
+}
+func fail(_ code: String, _ extra: [String: Any] = [:]) -> Never {
+    var d = extra; d["ok"] = false; d["error"] = code; out(d)
+}
+
+guard AXIsProcessTrusted() else { fail("no_permission") }
+
+struct El {
+    let ref: AXUIElement
+    let role: String
+    let label: String
+    let frame: CGRect
+    let canPress: Bool
+}
+
+func attr(_ el: AXUIElement, _ n: String) -> AnyObject? {
+    var v: AnyObject?
+    return AXUIElementCopyAttributeValue(el, n as CFString, &v) == .success ? v : nil
+}
+func text(_ el: AXUIElement, _ n: String) -> String { (attr(el, n) as? String) ?? "" }
+func frameOf(_ el: AXUIElement) -> CGRect {
+    var p = CGPoint.zero, s = CGSize.zero
+    if let v = attr(el, kAXPositionAttribute) { AXValueGetValue(v as! AXValue, .cgPoint, &p) }
+    if let v = attr(el, kAXSizeAttribute) { AXValueGetValue(v as! AXValue, .cgSize, &s) }
+    return CGRect(origin: p, size: s)
+}
+
+func yptApp(launch: Bool) -> NSRunningApplication? {
+    if let a = NSRunningApplication.runningApplications(withBundleIdentifier: YPT_BUNDLE).first { return a }
+    guard launch, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: YPT_BUNDLE) else { return nil }
+    let sem = DispatchSemaphore(value: 0)
+    NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) { _, _ in sem.signal() }
+    _ = sem.wait(timeout: .now() + 10)
+    for _ in 0..<30 {
+        if let a = NSRunningApplication.runningApplications(withBundleIdentifier: YPT_BUNDLE).first { return a }
+        usleep(300_000)
+    }
+    return nil
+}
+
+let launch = args.contains("--launch") || (args.count > 1 && args[1] == "start")
+guard let app = yptApp(launch: launch) else { fail("ypt_not_running") }
+let axApp = AXUIElementCreateApplication(app.processIdentifier)
+
+func collect() -> (window: CGRect, els: [El])? {
+    guard let wins = attr(axApp, kAXWindowsAttribute) as? [AXUIElement], let win = wins.first else { return nil }
+    var els: [El] = []
+    func walk(_ e: AXUIElement, _ depth: Int) {
+        var names: CFArray?
+        AXUIElementCopyActionNames(e, &names)
+        let acts = (names as? [String]) ?? []
+        let label = [text(e, kAXDescriptionAttribute), text(e, kAXTitleAttribute), text(e, kAXValueAttribute)].first { !$0.isEmpty } ?? ""
+        els.append(El(ref: e, role: text(e, kAXRoleAttribute), label: label, frame: frameOf(e), canPress: acts.contains(kAXPressAction)))
+        if depth > 30 { return }
+        for c in (attr(e, kAXChildrenAttribute) as? [AXUIElement]) ?? [] { walk(c, depth + 1) }
+    }
+    walk(win, 0)
+    return (frameOf(win), els)
+}
+
+// Flutter는 접근성 요청이 있어야 화면 요소를 만들어 줌 — 비어 있으면 깨우고 잠깐 기다림
+func collectAwake() -> (window: CGRect, els: [El]) {
+    for i in 0..<12 {
+        if let c = collect(), c.els.filter({ $0.frame.minY > c.window.minY + 40 && !$0.label.isEmpty }).count >= 3 { return c }
+        if i == 0 {
+            for n in ["AXEnhancedUserInterface", "AXManualAccessibility"] {
+                AXUIElementSetAttributeValue(axApp, n as CFString, kCFBooleanTrue)
+            }
+        }
+        usleep(400_000)
+    }
+    if collect() == nil { fail("no_window") }
+    fail("no_elements")
+}
+
+let timeRe = try! NSRegularExpression(pattern: "^\\d+:\\d{2}:\\d{2}$")
+func isTime(_ s: String) -> Bool { timeRe.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) != nil }
+func seconds(_ s: String) -> Int? {
+    let p = s.split(separator: ":").compactMap { Int($0) }
+    return p.count == 3 ? p[0] * 3600 + p[1] * 60 + p[2] : nil
+}
+let decoys = Set((0...9).map { "\($0):\($0)\($0):\($0)\($0)" })
+
+struct Screen {
+    let els: [El]
+    let mainMaxX: CGFloat           // 오른쪽 플래너 패널 시작 x (없으면 무한대)
+    var main: [El] { els.filter { $0.frame.minX < mainMaxX } }
+    var running: Bool { main.contains { $0.label.hasPrefix("현재 집중") } }
+    var subjects: [(name: String, time: String, el: El)] {
+        var seen = Set<String>(), res: [(String, String, El)] = []
+        for e in main where e.canPress && e.frame.width > 300 {
+            let lines = e.label.components(separatedBy: "\n")
+            guard lines.count == 2, isTime(lines[1]), !lines[0].isEmpty, !seen.contains(lines[0]) else { continue }
+            seen.insert(lines[0]); res.append((lines[0], lines[1], e))
+        }
+        return res
+    }
+    // 실행 화면의 "현재 집중" 시간: 숫자 회전 장식(0:00:00, 1:11:11 …)과 섞여 있어 진짜 값만 골라냄
+    var focus: String? {
+        guard let l = main.first(where: { $0.label.hasPrefix("현재 집중") }) else { return nil }
+        let times = main.filter { e in
+            let lines = e.label.components(separatedBy: "\n")
+            return !lines.isEmpty && lines.allSatisfy(isTime) && e.frame.minY > l.frame.minY + 2
+        }
+        guard let rowY = times.map({ $0.frame.minY }).min() else { return nil }
+        let lines = times.filter { abs($0.frame.minY - rowY) < 4 }.flatMap { $0.label.components(separatedBy: "\n") }
+        var count: [String: Int] = [:]
+        lines.forEach { count[$0, default: 0] += 1 }
+        return lines.last { !decoys.contains($0) } ?? lines.last { count[$0]! >= 2 }
+    }
+    var runningSubject: String? {
+        let names = Set(els.filter { $0.frame.minX >= mainMaxX && $0.role == "AXStaticText" && !$0.label.contains("\n") }.map { $0.label })
+        return main.first { $0.role == "AXStaticText" && names.contains($0.label) }?.label
+    }
+    var stopButton: El? {
+        let wide = main.filter { $0.canPress && $0.label.isEmpty && $0.role == "AXGenericElement" && $0.frame.width > 300 && $0.frame.height < 120 }
+        if let allow = main.first(where: { $0.label == "허용앱" }) {
+            return wide.filter { $0.frame.minY >= allow.frame.minY - 40 }.max { $0.frame.minY < $1.frame.minY }
+        }
+        return nil
+    }
+    // 실행 화면 오른쪽 위 이름 없는 버튼 = "그룹 보기 ↔ 시간 크게 보기" 전환 (그룹 보기엔 정지 줄이 없음)
+    var viewToggle: El? {
+        main.first { $0.role == "AXButton" && $0.label.isEmpty && $0.canPress && $0.frame.width < 50 && $0.frame.minY < (els.first?.frame.minY ?? 0) + 80 && $0.frame.minY > (els.first?.frame.minY ?? 0) + 30 }
+    }
+    // 이어서 시작할 때 뜨는 "N분 N초 휴식기록" 창 — 타이머는 이미 시작됐고 창만 덮고 있음
+    var restNoRecord: El? {
+        guard els.contains(where: { $0.label.hasSuffix("휴식기록") }) else { return nil }
+        return els.first { $0.role == "AXButton" && $0.label == "기록안함" }
+    }
+}
+
+func rawScreen() -> Screen {
+    let c = collectAwake()
+    let planner = c.els.first { $0.role == "AXGenericElement" && $0.frame.height > 500 && $0.label.range(of: "^\\d+\\. \\d+ \\(.\\)$", options: .regularExpression) != nil }
+    return Screen(els: c.els, mainMaxX: planner?.frame.minX ?? .greatestFiniteMagnitude)
+}
+
+// 이어서 시작하면 열품타가 "N분 N초 휴식기록" 창을 조금 늦게 띄워 화면을 덮음 —
+// 태그는 고르지 않고 "기록안함"으로 닫은 뒤 다시 읽음 (휴식 기록은 본인만 보는 정보)
+var restDismissedCount = 0
+func screen() -> Screen {
+    var s = rawScreen()
+    for _ in 0..<3 {
+        guard let b = s.restNoRecord, press(b) else { break }
+        restDismissedCount += 1
+        usleep(700_000)
+        s = rawScreen()
+    }
+    return s
+}
+
+func subjectList(_ s: Screen) -> [[String: Any]] {
+    s.subjects.map { ["name": $0.name, "time": $0.time, "seconds": seconds($0.time) ?? 0] }
+}
+
+func runningInfo(_ s: Screen) -> [String: Any] {
+    var d: [String: Any] = ["ok": true, "running": true]
+    if let f = s.focus { d["focus"] = f; d["focusSeconds"] = seconds(f) ?? 0 }
+    if let n = s.runningSubject { d["subject"] = n }
+    return d
+}
+
+func press(_ e: El) -> Bool { AXUIElementPerformAction(e.ref, kAXPressAction as CFString) == .success }
+
+func waitFor(_ seconds: Double, _ cond: (Screen) -> Bool) -> Screen? {
+    let end = Date().addingTimeInterval(seconds)
+    while Date() < end {
+        usleep(300_000)
+        let s = screen()
+        if cond(s) { return s }
+    }
+    return nil
+}
+
+let cmd = args.count > 1 ? args[1] : "status"
+switch cmd {
+case "status", "focus":
+    let s = screen()
+    if s.running { out(runningInfo(s)) }
+    let subs = subjectList(s)
+    if subs.isEmpty { fail("no_subjects") }
+    out(["ok": true, "running": false, "subjects": subs])
+
+case "start":
+    guard args.count > 2 else { fail("usage") }
+    let name = args[2]
+    let s = screen()
+    if s.running { fail("already_running", runningInfo(s)) }
+    guard let row = s.subjects.first(where: { $0.name == name }) else { fail("subject_not_found", ["subjects": subjectList(s)]) }
+    guard press(row.el) else { fail("press_failed") }
+    guard var r = waitFor(8, { $0.running }) else { fail("not_started") }
+    // 휴식기록 창이 늦게 뜰 수 있어 1.5초 더 지켜보고(뜨면 screen()이 닫음) 실행 중인지 다시 확인
+    if restDismissedCount == 0 {
+        usleep(1_500_000)
+        r = screen()
+        guard r.running else { fail("not_started") }
+    }
+    var d = runningInfo(r)
+    d["restPopupDismissed"] = restDismissedCount > 0
+    if let sub = d["subject"] as? String, sub != name { fail("wrong_subject", d) }
+    d["subject"] = name
+    d["before"] = row.time
+    out(d)
+
+case "stop":
+    let s = screen()
+    if !s.running {
+        // 목록 화면이 확인될 때만 "이미 멈춤", 아니면 상태를 모름
+        if s.subjects.isEmpty { fail("unknown_screen") }
+        fail("not_running", ["subjects": subjectList(s)])
+    }
+    var btn = s.stopButton
+    if btn == nil, let toggle = s.viewToggle, press(toggle) {
+        btn = waitFor(3, { $0.stopButton != nil })?.stopButton
+    }
+    guard let btn else { fail("stop_button_not_found") }
+    guard press(btn) else { fail("press_failed") }
+    guard let r = waitFor(6, { !$0.running && !$0.subjects.isEmpty }) else { fail("stop_failed") }
+    out(["ok": true, "running": false, "subjects": subjectList(r)])
+
+case "dump":
+    let c = collectAwake()
+    for (i, e) in c.els.enumerated() {
+        print("#\(i) \(e.role) [\(e.label.replacingOccurrences(of: "\n", with: " / "))] (\(Int(e.frame.minX)),\(Int(e.frame.minY)) \(Int(e.frame.width))x\(Int(e.frame.height)))\(e.canPress ? " press" : "")")
+    }
+
+default:
+    fail("usage")
+}
