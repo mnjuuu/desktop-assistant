@@ -331,17 +331,44 @@
     .mplus.ok { border-color: #97c459; color: #3b6d11; font-size: 11px; }
     .mopen { margin: 6px 0 0 25px; }
     .mline { font-size: 10.5px; color: #888; }
-    .addp { display: grid; gap: 5px; margin-top: 7px; padding: 7px; border-radius: 8px; background: rgba(255, 255, 255, 0.55); }
-    .addp .ttl { font-size: 10.5px; font-weight: 600; color: #777; }
-    .addp input[type=text], .addp input[type=datetime-local], .addp select {
-      width: 100%; box-sizing: border-box; padding: 4px 6px; border: 0.5px solid rgba(0, 0, 0, 0.18); border-radius: 6px;
-      background: rgba(255, 255, 255, 0.85); font-family: var(--font); font-size: 11px;
-    }
-    .addp label { display: flex; align-items: center; gap: 5px; font-size: 11px; color: #555; }
-    .addp .row2 { display: flex; gap: 5px; }
-    .addp .msg { font-size: 10.5px; color: #c0392b; }
-    .addp .qtime button { flex: 1; font-size: 10.5px; padding: 3px 4px; }
-    .madded { color: #2e8b57; }
+    .addp { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; margin: 2px 0 2px 25px; padding: 8px 2px 4px; border-top: 0.5px solid var(--glass-line); }
+    .addp button { font-family: var(--font); }
+    .atitle { width: 100%; box-sizing: border-box; padding: 0 0 3px; border: none; border-bottom: 0.5px dashed rgba(0, 0, 0, 0.18); background: none; outline: none; font-family: var(--font); font-size: 12.5px; color: #222; }
+    .atitle:focus { border-bottom: 0.5px solid rgba(0, 0, 0, 0.4); }
+    .apills { display: flex; gap: 5px; flex-wrap: wrap; }
+    .apill { display: inline-flex; align-items: center; gap: 4px; max-width: 200px; padding: 3px 9px 3px 10px; border-radius: 99px; border: 0.5px solid rgba(0, 0, 0, 0.12); background: rgba(255, 255, 255, 0.5); color: #222; font-size: 11.5px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .apill:hover, .apill.open { background: #fff; border-color: rgba(0, 0, 0, 0.28); }
+    .apill.empty { color: #888; }
+    .aic { font-size: 10.5px; filter: grayscale(1); opacity: 0.7; }
+    .acar { font-size: 9px; color: #aaa; margin-left: 1px; }
+    .adot { display: inline-block; flex: none; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; }
+    .apill .adot { margin-right: 0; }
+    .amenu { align-self: stretch; max-height: 176px; overflow-y: auto; padding: 4px; border-radius: 10px; border: 0.5px solid rgba(0, 0, 0, 0.14); background: #fff; font-size: 11.5px; color: #222; }
+    .amenu .ai { display: flex; justify-content: space-between; gap: 8px; padding: 4px 8px; border-radius: 6px; cursor: pointer; }
+    .amenu .ai:hover { background: rgba(0, 0, 0, 0.04); }
+    .amenu .ai.sel { background: rgba(0, 0, 0, 0.07); }
+    .amenu .aiR { color: #888; font-size: 11px; font-variant-numeric: tabular-nums; }
+    .amenu .ag { padding: 5px 8px 2px; font-size: 10.5px; color: #aaa; }
+    .amenu .asep { margin: 3px 4px; border-top: 0.5px solid rgba(0, 0, 0, 0.08); }
+    .acustom { padding: 3px 10px; border-radius: 99px; border: 0.5px solid rgba(0, 0, 0, 0.28); background: #fff; font-family: var(--font); font-size: 11.5px; color: #222; outline: none; }
+    .asub { font-size: 11px; color: #888; }
+    .aopts { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+    .aopt { cursor: pointer; }
+    .aopt.off { color: #aaa; }
+    .asepdot { color: #ccc; }
+    .asw { position: relative; flex: none; width: 22px; height: 13px; padding: 0; border: none; border-radius: 99px; background: #cfcfd3; cursor: pointer; transition: background .15s; }
+    .asw::after { content: ''; position: absolute; left: 2px; top: 2px; width: 9px; height: 9px; border-radius: 50%; background: #fff; transition: left .15s; }
+    .asw.on { background: #555; }
+    .asw.on::after { left: 11px; }
+    .amsg { font-size: 11px; color: #b5443a; }
+    .aact { align-self: stretch; display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 1px; }
+    .acancel { padding: 0; border: none; background: none; color: #888; font-size: 11px; cursor: pointer; }
+    .acancel:hover { color: #444; }
+    .asave { padding: 4px 15px; border-radius: 99px; border: 0.5px solid rgba(0, 0, 0, 0.28); background: #fff; color: #222; font-size: 11.5px; font-weight: 500; cursor: pointer; }
+    .asave:hover { border-color: rgba(0, 0, 0, 0.45); }
+    .asave.dim { color: #aaa; border-color: rgba(0, 0, 0, 0.14); }
+    .mplus.on { background: #fff; color: #222; border-color: rgba(0, 0, 0, 0.3); }
+    .madded { color: #6b6b6b; }
     .mhtext { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     #mail-head.expanded .mhtext { display: block; }
     .mhmore { flex: none; align-self: flex-end; padding: 0; border: none; background: none; color: #888; font-size: 10.5px; text-decoration: underline; cursor: pointer; font-family: var(--font); }
@@ -1287,10 +1314,10 @@
       r.append(ck, body)
       if (!it.added && !it.done) {   // 한 번 추가한 줄은 + 를 다시 안 보여 줌 (중복 추가 방지)
         const plus = document.createElement('button')
-        plus.className = 'mplus'
+        plus.className = 'mplus' + (addOpenFor === id ? ' on' : '')
         plus.textContent = '+'
         plus.title = '미리알림·캘린더에 추가'
-        plus.addEventListener('click', (e) => { e.stopPropagation(); addOpenFor = addOpenFor === id ? null : id; mailOpenId = null; snoozeOpenFor = null; renderMail() })
+        plus.addEventListener('click', (e) => { e.stopPropagation(); addOpenFor = addOpenFor === id ? null : id; addDraft = null; mailOpenId = null; snoozeOpenFor = null; renderMail() })
         r.appendChild(plus)
       }
       row.appendChild(r)
@@ -1330,143 +1357,203 @@
     }
     const toLocalInput = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
 
-    // + 미리보기: 제목·시각(dot이 정한 시작 시각, 없으면 직접 고름)·저장 위치(분류별로 연결한 곳)·dot·두기 알림 → 저장 (저장은 완료가 아님, 한 곳에만)
+    // + 패널 (무채색 A안): 제목(바로 고침) · [⏰ 시각 ▾] [● 저장 위치 ▾] · 요약 · dot 알림 스위치 · 취소/저장
+    //   시각: dot이 정한 시작 시각, 없으면 "언제?"로 비워 두고 목록에서 고름. 저장은 고른 한 곳에만 (저장 ≠ 완료)
+    //   카드가 다시 그려져도 고르던 내용이 남도록 addDraft에 보관
+    let addDraft = null
     function buildAddPanel(it) {
-      const p = document.createElement('div')
-      p.className = 'addp'
-      p.addEventListener('click', (e) => e.stopPropagation())
-      const ttl = document.createElement('div')
-      ttl.className = 'ttl'
-      ttl.textContent = '미리알림·캘린더에 추가'
-      const title = document.createElement('input')
-      title.type = 'text'
-      title.value = (it.suggest && it.suggest.title) || it.title
       const sg = it.suggest || {}
       const startAt = it.suggestedStartAt || sg.remindAt || null
-      const when = document.createElement('input')
-      when.type = 'datetime-local'
-      if (startAt) when.value = toLocalInput(new Date(startAt))
-      // 시각이 없으면 비워 두고 고르게 — 빠른 선택 + 마감은 참고로만
-      const quick = document.createElement('div')
-      quick.className = 'row2 qtime'
-      const pick = (label, d) => { const x = document.createElement('button'); x.textContent = label; x.addEventListener('click', () => { when.value = toLocalInput(d()); msg.textContent = '' }); return x }
-      quick.append(
-        pick('1시간 뒤', () => { const n = new Date(Date.now() + 3600000); n.setMinutes(Math.ceil(n.getMinutes() / 10) * 10, 0, 0); return n }),
-        pick(nineLabel(), () => at9pm()),
-        pick('내일 아침 9시', () => { const n = new Date(); n.setDate(n.getDate() + 1); n.setHours(9, 0, 0, 0); return n }))
-      const info = document.createElement('div')
-      info.className = 'mline'
-      info.textContent = [startAt ? 'dot이 정한 시작 시각' : '시작 시각을 골라 주세요',
-        it.estimatedMinutes ? `예상 ${minLabel(it.estimatedMinutes)}` : '',
-        it.dueAt ? dueText(it.dueAt).text : ''].filter(Boolean).join(' · ')
-      const list = document.createElement('select')
-      list.innerHTML = '<option>미리알림 목록 불러오는 중…</option>'
-      const also = document.createElement('label')
-      const alsoBox = document.createElement('input')
-      alsoBox.type = 'checkbox'
-      alsoBox.checked = true   // 기본: dot·두기도 같이 알림
-      also.append(alsoBox, 'dot·두기에서도 알리기')
-      // 분류(태그)별 저장 위치 기억
       const link = (it.tag && tagCfg.map && tagCfg.map[it.tag]) || null
-      const remember = document.createElement('label')
-      const rememberBox = document.createElement('input')
-      rememberBox.type = 'checkbox'
-      remember.append(rememberBox, '')
-      remember.style.display = 'none'
-      const msg = document.createElement('div')
-      msg.className = 'msg'
-      const btns = document.createElement('div')
-      btns.className = 'row2 macts'
-      const cancel = document.createElement('button')
-      cancel.textContent = '취소'
-      cancel.addEventListener('click', () => { addOpenFor = null; renderMail() })
-      const save = document.createElement('button')
-      save.textContent = '저장'
-      save.className = 'primary'
-      btns.append(cancel, save)
-      p.append(ttl, title, info, when, quick, list, remember, also, msg, btns)
-
+      const key = it.taskId || it.notificationId || 'brief:' + it.title
+      if (!addDraft || addDraft.key !== key) {
+        addDraft = { key, title: sg.title || it.title, when: startAt ? new Date(startAt) : null, whenLabel: startAt ? 'dot 추천' : '',
+          where: null, remember: null, also: true, menu: null, custom: false, msg: '', saving: false }
+      }
+      const D = addDraft
       const preview = it.preview || (currentBriefing && currentBriefing.preview && mailMode === 'briefing')
-      const linkedValue = () => {
-        if (sg.type === 'calendar' && sg.calendar) return 'c:' + sg.calendar
-        if (link && link.saveTo === 'calendar' && link.calendar) return 'c:' + link.calendar
-        if (link && link.saveTo === 'reminder' && link.reminderList) return 'r:' + link.reminderList
-        if (sg.type === 'calendar' && link && link.calendar) return 'c:' + link.calendar
-        if (sg.type === 'calendar' && it.tag) return 'c:' + it.tag
-        if (link && link.reminderList) return 'r:' + link.reminderList
-        return ''
+      const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x }
+      const icon = (name) => { const i = el('span', 'aic'); i.textContent = name; return i }
+      const rerender = () => { const old = p; const n = buildAddPanel(it); old.replaceWith(n) }
+
+      const p = el('div', 'addp')
+      p.addEventListener('click', (e) => e.stopPropagation())
+
+      // 제목 — 칸 없이 글자, 누르면 바로 고침
+      const title = el('input', 'atitle')
+      title.type = 'text'
+      title.value = D.title
+      title.addEventListener('input', () => { D.title = title.value })
+      p.appendChild(title)
+
+      // 저장 위치 후보
+      const lists = reminderLists || (preview ? [{ id: '', name: '미리 알림', color: '#8e8e93', default: '1' }] : null)
+      const cals = Object.entries(tagCfg.map || {}).filter(([, v]) => v.enabled && v.writable !== false).map(([k, v]) => ({ name: k, color: v.color }))
+      const places = [...(lists || []).map(l => ({ v: 'r:' + l.id, name: l.name, color: l.color || '#8e8e93', kind: '미리알림', def: !!l.default })),
+        ...cals.map(c => ({ v: 'c:' + c.name, name: c.name, color: c.color, kind: '캘린더' }))]
+      if (!D.where && places.length) {
+        const linked = (() => {
+          if (sg.type === 'calendar' && sg.calendar) return 'c:' + sg.calendar
+          if (link && link.saveTo === 'calendar' && link.calendar) return 'c:' + link.calendar
+          if (link && link.saveTo === 'reminder' && link.reminderList) return 'r:' + link.reminderList
+          if (sg.type === 'calendar' && link && link.calendar) return 'c:' + link.calendar
+          if (sg.type === 'calendar' && it.tag) return 'c:' + it.tag
+          if (link && link.reminderList) return 'r:' + link.reminderList
+          return ''
+        })()
+        const hit = places.find(x => x.v === linked) || places.find(x => x.def) || places[0]
+        D.where = hit.v
       }
-      const linked = linkedValue()
-      const updateRemember = () => {
-        if (!it.tag || !link) return
-        const v = list.value || ''
-        const cur = link.saveTo === 'calendar' && link.calendar ? 'c:' + link.calendar : link.saveTo === 'reminder' && link.reminderList ? 'r:' + link.reminderList : ''
-        if (!v || v === cur) { remember.style.display = 'none'; rememberBox.checked = false; return }
-        remember.style.display = ''
-        remember.lastChild.textContent = cur ? `'${it.tag}' 분류는 앞으로 여기에 저장` : `'${it.tag}' 분류는 다음에도 여기에 저장`
-        rememberBox.checked = !cur   // 처음 정할 땐 기본으로 기억, 바꿀 땐 직접 체크
+      const place = places.find(x => x.v === D.where) || null
+      const linkedNow = link ? (link.saveTo === 'calendar' && link.calendar ? 'c:' + link.calendar : link.saveTo === 'reminder' && link.reminderList ? 'r:' + link.reminderList : '') : ''
+      if (D.remember === null || D.rememberFor !== D.where) { D.remember = !linkedNow; D.rememberFor = D.where }
+
+      // 알약 두 개
+      const pills = el('div', 'apills')
+      const timePill = el('button', 'apill' + (D.menu === 'time' ? ' open' : '') + (D.when ? '' : ' empty'))
+      timePill.append(icon('⏰'), D.when ? whenText(D.when) : '언제?', el('span', 'acar', D.menu === 'time' ? '▴' : '▾'))
+      timePill.addEventListener('click', () => { D.menu = D.menu === 'time' ? null : 'time'; rerender() })
+      const wherePill = el('button', 'apill' + (D.menu === 'where' ? ' open' : '') + (place ? '' : ' empty'))
+      if (place) { const d = el('span', 'adot'); d.style.background = place.color; wherePill.append(d, place.kind === '미리알림' && /알림/.test(place.name) ? place.name : `${place.name} · ${place.kind}`) }
+      else wherePill.append(lists ? '넣을 곳' : '불러오는 중…')
+      wherePill.append(el('span', 'acar', D.menu === 'where' ? '▴' : '▾'))
+      wherePill.addEventListener('click', () => { D.menu = D.menu === 'where' ? null : 'where'; rerender() })
+      pills.append(timePill, wherePill)
+      p.appendChild(pills)
+
+      // 목록 (알약 바로 아래에 펼쳐짐)
+      if (D.menu === 'time') {
+        const m = el('div', 'amenu')
+        const item = (label, right, fn, sel) => { const x = el('div', 'ai' + (sel ? ' sel' : '')); x.append(el('span', '', label), el('span', 'aiR', right)); x.addEventListener('click', fn); m.appendChild(x) }
+        const set = (d, label) => { D.when = d; D.whenLabel = label; D.menu = null; D.custom = false; D.msg = ''; rerender() }
+        const opts = []
+        if (startAt) opts.push(['dot 추천', new Date(startAt)])
+        const h1 = new Date(Date.now() + 3600000); h1.setMinutes(Math.ceil(h1.getMinutes() / 10) * 10, 0, 0)
+        opts.push(['1시간 뒤', h1], [nineLabel(), at9pm()])
+        const tm = new Date(); tm.setDate(tm.getDate() + 1); tm.setHours(9, 0, 0, 0)
+        opts.push(['내일 아침 9시', tm])
+        for (const [label, d] of opts) item(label, shortWhen(d), () => set(d, label), D.when && D.whenLabel === label)
+        m.appendChild(el('div', 'asep'))
+        item('직접 고르기…', '', () => { D.custom = true; D.menu = null; rerender() }, D.whenLabel === '직접')
+        p.appendChild(m)
       }
-      list.addEventListener('change', updateRemember)
-      const fill = (lists) => {
-        list.innerHTML = ''
-        const g1 = document.createElement('optgroup')
-        g1.label = '미리알림 (체크리스트)'
-        for (const l of lists) { const o = document.createElement('option'); o.value = 'r:' + l.id; o.textContent = l.name; g1.appendChild(o) }
-        list.appendChild(g1)
-        const cals = Object.entries(tagCfg.map || {}).filter(([, v]) => v.enabled && v.writable !== false).map(([k]) => k)   // 읽기 전용(공휴일 등) 제외
-        if (cals.length) {
-          const g2 = document.createElement('optgroup')
-          g2.label = '캘린더 일정'
-          for (const name of cals) { const o = document.createElement('option'); o.value = 'c:' + name; o.textContent = name; g2.appendChild(o) }
-          list.appendChild(g2)
+      if (D.menu === 'where') {
+        const m = el('div', 'amenu')
+        const group = (label, kind) => {
+          const xs = places.filter(x => x.kind === kind)
+          if (!xs.length) return
+          m.appendChild(el('div', 'ag', label))
+          for (const x of xs) {
+            const r = el('div', 'ai' + (x.v === D.where ? ' sel' : ''))
+            const left = el('span')
+            const d = el('span', 'adot'); d.style.background = x.color
+            left.append(d, x.name)
+            r.append(left, el('span', 'aiR', x.v === D.where ? '✓' : ''))
+            r.addEventListener('click', () => { D.where = x.v; D.menu = null; D.msg = ''; rerender() })
+            m.appendChild(r)
+          }
         }
-        const opts = [...list.options].map(o => o.value)
-        const def = lists.find(l => l.default)
-        list.value = opts.includes(linked) ? linked : def ? 'r:' + def.id : (opts[0] || '')
-        updateRemember()
+        group('미리알림 (체크리스트)', '미리알림')
+        group('캘린더 일정', '캘린더')
+        if (!places.length) m.appendChild(el('div', 'ag', lists ? '넣을 곳이 없어요' : '불러오는 중…'))
+        p.appendChild(m)
       }
-      if (reminderLists) fill(reminderLists)
-      else if (preview) fill([{ id: '', name: '미리 알림 (미리보기)', default: '1' }])
-      else ipcRenderer.invoke('reminder-lists').then(res => {
-        if (res.ok) { reminderLists = res.lists; fill(res.lists) }
-        else { fill([]); msg.textContent = '미리알림을 쓰려면 시스템 설정 → 개인정보 보호 및 보안 → 미리 알림에서 두기를 켜 주세요.' }
-      })
+      if (D.custom) {
+        const c = el('input', 'acustom')
+        c.type = 'datetime-local'
+        if (D.when) c.value = toLocalInput(D.when)
+        c.addEventListener('change', () => { const d = new Date(c.value); if (!Number.isNaN(d.getTime())) { D.when = d; D.whenLabel = '직접'; D.msg = ''; rerender() } })
+        p.appendChild(c)
+      }
+
+      // 요약 한 줄: 날짜·시각 · 예상 · 마감
+      const sum = [D.when ? fullWhen(D.when) : '', it.estimatedMinutes ? `예상 ${minLabel(it.estimatedMinutes)}` : '', it.dueAt ? dueText(it.dueAt).text : ''].filter(Boolean).join(' · ')
+      if (sum) p.appendChild(el('div', 'asub', sum))
+
+      // dot 알림 스위치 · 분류 기억
+      const opts = el('div', 'asub aopts')
+      const sw = el('button', 'asw' + (D.also ? ' on' : ''))
+      sw.setAttribute('role', 'switch'); sw.setAttribute('aria-checked', String(D.also))
+      sw.addEventListener('click', () => { D.also = !D.also; rerender() })
+      const swl = el('span', 'aopt', 'dot·두기도 알림')
+      swl.addEventListener('click', () => { D.also = !D.also; rerender() })
+      opts.append(sw, swl)
+      if (it.tag && link && D.where && D.where !== linkedNow) {
+        opts.append(el('span', 'asepdot', '·'))
+        const r = el('span', 'aopt' + (D.remember ? '' : ' off'), `${it.tag}${eunNeun(it.tag)} ${linkedNow ? '앞으로' : '다음에도'} 여기로${D.remember ? ' ✓' : ''}`)
+        r.addEventListener('click', () => { D.remember = !D.remember; rerender() })
+        opts.appendChild(r)
+      }
+      p.appendChild(opts)
+
+      if (D.msg) p.appendChild(el('div', 'amsg', D.msg))
+
+      // 취소 · 저장
+      const acts = el('div', 'aact')
+      const cancel = el('button', 'acancel', '취소')
+      cancel.addEventListener('click', () => { addOpenFor = null; addDraft = null; renderMail() })
+      const save = el('button', 'asave' + (D.when && D.where && !D.saving ? '' : ' dim'), D.saving ? '저장 중…' : '저장')
+      acts.append(cancel, save)
+      p.appendChild(acts)
 
       save.addEventListener('click', async () => {
-        if (!title.value.trim()) { msg.textContent = '제목을 적어 주세요.'; return }
-        const due = when.value ? new Date(when.value) : null
-        if (!due || Number.isNaN(due.getTime())) { msg.textContent = '시작 시각을 골라 주세요.'; return }
-        const choice = list.value || ''
-        if (!choice) { msg.textContent = '넣을 곳을 골라 주세요.'; return }
+        if (D.saving) return
+        if (!D.title.trim()) { D.msg = '제목을 적어 주세요.'; return rerender() }
+        if (!D.when) { D.msg = '언제 할지 골라 주세요.'; D.menu = 'time'; return rerender() }
+        if (!D.where) { D.msg = '넣을 곳을 골라 주세요.'; D.menu = 'where'; return rerender() }
+        const choice = D.where, due = D.when
         const target = choice.startsWith('c:') ? 'event' : 'reminder'
-        const endAt = target === 'event' ? (it.estimatedMinutes ? new Date(due.getTime() + it.estimatedMinutes * 60000).toISOString() : sg.end || null) : null
         const where = target === 'event' ? '캘린더' : '미리알림'
-        save.disabled = true
+        const endAt = target === 'event' ? (it.estimatedMinutes ? new Date(due.getTime() + it.estimatedMinutes * 60000).toISOString() : sg.end || null) : null
+        D.saving = true; rerender()
         const res = await ipcRenderer.invoke('reminder-add', {
           target, taskId: it.taskId || '', notificationId: it.notificationId || '', test: it.test || false, preview,
-          title: title.value.trim(), dueAt: due.toISOString(), endAt, addKey: it.title, briefingDate: currentBriefing && mailMode === 'briefing' ? currentBriefing.date : '',
+          title: D.title.trim(), dueAt: due.toISOString(), endAt, addKey: it.title, briefingDate: currentBriefing && mailMode === 'briefing' ? currentBriefing.date : '',
           notes: [it.detail, it.source].filter(Boolean).join('\n'), url: it.url || '',
           listId: target === 'reminder' ? (choice.slice(2) || null) : null, calendar: target === 'event' ? choice.slice(2) : null,
-          alsoNotify: alsoBox.checked
+          alsoNotify: D.also
         })
-        save.disabled = false
+        D.saving = false
         if (!res.ok) {
-          msg.textContent = (res.error || '').startsWith('reminders_') ? '미리알림 권한이 필요해욥.'
+          D.msg = (res.error || '').startsWith('reminders_') ? '미리알림 권한이 필요해욥.'
             : (res.error || '').startsWith('calendar_') ? '캘린더 권한이 필요해욥.'
             : res.error === 'no_calendar' ? '그 캘린더엔 일정을 넣을 수 없어욥 (읽기 전용).' : '저장하지 못했어욥.'
-          return
+          return rerender()
         }
-        if (rememberBox.checked && it.tag && !preview) {
+        if (D.remember && it.tag && link && choice !== linkedNow && !preview) {
           ipcRenderer.invoke('tags-set', target === 'event' ? { name: it.tag, saveTo: 'calendar', calendar: choice.slice(2) } : { name: it.tag, saveTo: 'reminder', reminderList: choice.slice(2) })
             .then(m => { tagCfg = { ...tagCfg, ...m } })
         }
-        it.added = res.added || { type: target, list: res.list || where, dueAt: due.toISOString(), alsoNotify: alsoBox.checked }
+        it.added = res.added || { type: target, list: res.list || where, dueAt: due.toISOString(), alsoNotify: D.also }
         addOpenFor = null
+        addDraft = null
         renderMail()
         showBubble(res.preview ? '아씨, 미리보기라 저장은 안 했어욥' : res.duplicate ? `아씨, 이미 ${where}에 있어욥!` : `아씨, ${where}에 넣었어욥!`, 2500)
       })
+
+      if (!reminderLists && !preview && !D.loadingLists) { D.loadingLists = true; ipcRenderer.invoke('reminder-lists').then(res => {
+        if (res.ok) { reminderLists = res.lists; if (p.isConnected) rerender() }
+        else { reminderLists = []; D.msg = '미리알림을 쓰려면 시스템 설정 → 개인정보 보호 및 보안 → 미리 알림에서 두기를 켜 주세요.'; if (p.isConnected) rerender() }
+      }) }
       return p
     }
+    function whenText(d) {
+      const day0 = new Date(); day0.setHours(0, 0, 0, 0)
+      const days = Math.floor((d - day0) / 86400000)
+      const h = d.getHours(), m = d.getMinutes()
+      const t = h === 21 && !m ? '밤 9시' : h === 9 && !m ? '아침 9시' : hm(d)
+      return (days === 0 ? '오늘 ' : days === 1 ? '내일 ' : `${d.getMonth() + 1}/${d.getDate()} `) + t
+    }
+    function shortWhen(d) {
+      const day0 = new Date(); day0.setHours(0, 0, 0, 0)
+      const days = Math.floor((d - day0) / 86400000)
+      return `${days === 0 ? '오늘' : days === 1 ? '내일' : `${d.getMonth() + 1}/${d.getDate()}`} ${hm(d)}`
+    }
+    function eunNeun(w) {   // 받침 있으면 '은', 없으면 '는'
+      const c = w.charCodeAt(w.length - 1)
+      return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 ? '은' : '는'
+    }
+    const fullWhen = (d) => `${d.getMonth() + 1}/${d.getDate()} (${WEEK[d.getDay()]}) ${hm(d)}`
 
     // 오늘 일정 한 줄: 09:00–10:15 · 제목 / ●태그 · 장소. 지난 일정은 흐리게, 지금 하는 건 "지금"
     function buildEventRow(ev) {
