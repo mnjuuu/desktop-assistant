@@ -48,7 +48,7 @@ function normalizeNotification(d) {
     priority: PRIORITIES.has(d.priority) ? d.priority : null,
     title, detail: str(d.detail, 500), tag: str(d.tag, 40), source: str(d.source, 40),
     dueAt: validDate(d.dueAt), url: safeUrl(d.url) || urlInText(d.text, d.detail, d.title), suggest: normalizeSuggest(d.suggest), ...planFields(d),
-    createdAt: validDate(d.createdAt) || new Date(0).toISOString()
+    createdAt: validDate(d.createdAt) || new Date(0).toISOString(), expiresAt: validDate(d.expiresAt)
   }
 }
 function urlInText(...xs) {
@@ -335,6 +335,7 @@ ipcMain.on('drag-window', (event, { dx, dy }) => {
 })
 let savePosTimer = null
 
+function archiveCount() { const n = Object.keys(loadState().archived || {}).length; return n ? ` (${n})` : '' }
 // 네이티브 우클릭 메뉴
 ipcMain.on('show-context-menu', (event, opts = {}) => {
   const menu = new Menu()
@@ -342,6 +343,7 @@ ipcMain.on('show-context-menu', (event, opts = {}) => {
     menu.append(new MenuItem({ label: '⏹ 중지', click: () => event.sender.send('ypt-menu', 'stop') }))
     menu.append(new MenuItem({ label: '🔁 과목 변경', click: () => event.sender.send('ypt-menu', 'change') }))
     menu.append(new MenuItem({ label: '📋 오늘 브리핑', click: showTodayBriefing }))
+    menu.append(new MenuItem({ label: `🗂 보관함${archiveCount()}`, click: showArchive }))
     if (focusPile && mainWin && event.sender === mainWin.webContents) {
       menu.append(new MenuItem({ label: '📖 공부로 돌아가기', click: () => focusPile.backToStudy() }))
     }
@@ -351,6 +353,7 @@ ipcMain.on('show-context-menu', (event, opts = {}) => {
   menu.append(new MenuItem({ label: '🍠 고구마 두기', click: () => event.sender.send('play-dugi-motion', 'A4') }))
   menu.append(new MenuItem({ type: 'separator' }))
   if (!opts.studying) menu.append(new MenuItem({ label: '📋 오늘 브리핑', click: showTodayBriefing }))
+  if (!opts.studying) menu.append(new MenuItem({ label: `🗂 보관함${archiveCount()}`, click: showArchive }))
   menu.append(new MenuItem({ label: '⚙️ 설정…', click: openSettings }))
   menu.append(new MenuItem({ type: 'separator' }))
   menu.append(new MenuItem({ label: '종료', click: () => app.quit() }))
@@ -487,6 +490,47 @@ function writeReceipt({ notificationId, taskId, action, snoozeUntil, test, extra
   saveState(state)
 }
 
+// ── 보관함 — 나중에 다시 볼 알림(공고 등). 내 일정이 아니라 브리핑·캘린더와 따로. + 로 추가하거나 버리면 빠짐 ──
+function archiveList() {
+  const state = loadState()
+  const a = state.archived || {}
+  const now = Date.now()
+  let changed = false
+  for (const [k, v] of Object.entries(a)) {   // 마감 지나고 일주일이면 정리
+    const end = v.item.dueAt
+    if (end && now - new Date(end).getTime() > 7 * 24 * 3600 * 1000) { delete a[k]; changed = true }
+  }
+  if (changed) { state.archived = a; saveState(state) }
+  const due = (x) => (x.dueAt ? new Date(x.dueAt).getTime() : 9e15)
+  return Object.values(a).map(v => ({ ...v.item, archived: true, savedAt: v.savedAt, past: !!(v.item.dueAt && new Date(v.item.dueAt).getTime() < now) }))
+    .sort((x, y) => (Number(x.past) - Number(y.past)) || (due(x) - due(y)))
+}
+ipcMain.handle('archive-get', () => archiveList())
+ipcMain.handle('mail-archive', (event, item) => {
+  if (!item || typeof item.taskId !== 'string' || !item.taskId) return archiveList()
+  const keep = ['notificationId', 'taskId', 'test', 'priority', 'title', 'detail', 'tag', 'source', 'dueAt', 'url', 'suggest', 'suggestedStartAt', 'estimatedMinutes', 'createdAt']
+  const it = {}
+  for (const k of keep) if (item[k] != null) it[k] = item[k]
+  if (!it.dueAt && item.expiresAt) it.dueAt = item.expiresAt   // 공고는 보통 expiresAt이 마감
+  const state = loadState()
+  state.archived = state.archived || {}
+  state.archived[item.taskId] = { item: it, savedAt: new Date().toISOString() }
+  saveState(state)
+  writeReceipt({ notificationId: item.notificationId, taskId: item.taskId, action: 'saved', test: item.test })
+  return archiveList()
+})
+ipcMain.handle('archive-remove', (event, { taskId, discard }) => {
+  const state = loadState()
+  const v = (state.archived || {})[taskId]
+  if (v) {
+    delete state.archived[taskId]
+    saveState(state)
+    if (discard) writeReceipt({ notificationId: v.item.notificationId, taskId, action: 'dismissed', test: v.item.test })
+  }
+  return archiveList()
+})
+function showArchive() { sendToRenderer('show-archive', archiveList()) }
+
 // 고르지 않고 카드를 닫은 알림 → 설정한 간격 뒤에 다시 알려 줌
 const MAIL_DEFAULTS = { remind: '1h', remindHours: 3 }
 function mailSettings() { return { ...MAIL_DEFAULTS, ...(loadConfig().mail || {}) } }
@@ -618,6 +662,7 @@ ipcMain.handle('reminder-add', async (event, { target = 'reminder', taskId, noti
     state.added[key] = { type: target, id: res.id, list: res.list, dueAt: dueAt || null, alsoNotify: !!alsoNotify, at: new Date().toISOString() }
     saveState(state)
   }
+  if (taskId && state.archived && state.archived[taskId]) { delete state.archived[taskId]; saveState(state) }
   if (taskId) {
     if (notificationId) writeReceipt({ notificationId, taskId, action: 'added', test, extra: { addedTo: target === 'event' ? 'calendar' : 'reminder', remindAt: dueAt || null, alsoNotify: !!alsoNotify } })
   }

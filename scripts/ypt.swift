@@ -134,9 +134,13 @@ func restoreFocus() {
     if let p = prevFront, p.bundleIdentifier != YPT_BUNDLE, !p.isTerminated { p.activate() }
 }
 
+// 창을 내렸다 올리면 열품타가 "앱을 나감"으로 보고 타이머를 멈출 수 있음 → 시작·정지처럼 사용자가 직접 누른 때만 끌어옴.
+// 상태 읽기(status·focus — 3초마다 도는 확인 포함)는 안 보이면 그냥 ypt_hidden (공부 시간은 두기가 따로 셈)
+var pulled = false
 if args.count > 1, args[1] != "dump", !waitUsable(3) {
-    // 조용히 복구: 창 끌어오기 → (새로 시작할 때만) 껐다 켜기
+    guard ["start", "stop"].contains(args[1]) else { fail(onCurrentDesktop() ? "no_elements" : "ypt_hidden") }
     pullWindow()
+    pulled = true
     var ok = waitUsable(4)
     if !ok && launch, relaunch() { ok = waitUsable(10) }
     restoreFocus()
@@ -292,6 +296,8 @@ case "stop":
     if !s.running {
         // 목록 화면이 확인될 때만 "이미 멈춤", 아니면 상태를 모름
         if s.subjects.isEmpty { fail("unknown_screen") }
+        // 창을 끌어오는 사이 열품타가 스스로 멈췄으면 — 결과적으로 멈춘 것이므로 정상 정지로 알림
+        if pulled { out(["ok": true, "running": false, "stoppedByPull": true, "subjects": subjectList(s)]) }
         fail("not_running", ["subjects": subjectList(s)])
     }
     var btn = s.stopButton

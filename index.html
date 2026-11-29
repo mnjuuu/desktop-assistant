@@ -352,6 +352,10 @@
     .amenu .asep { margin: 3px 4px; border-top: 0.5px solid rgba(0, 0, 0, 0.08); }
     .acustom { padding: 3px 10px; border-radius: 99px; border: 0.5px solid rgba(0, 0, 0, 0.28); background: #fff; font-family: var(--font); font-size: 11.5px; color: #222; outline: none; }
     .asub { font-size: 11px; color: #888; }
+    .mrow.arch .mck { visibility: hidden; width: 6px; }
+    .mrow.past { opacity: 0.5; }
+    .march-link { margin-top: 6px; padding: 7px 4px 2px; border-top: 0.5px solid var(--glass-line); font-size: 11px; color: #777; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .march-link:hover { color: #333; }
     .mlink { margin-top: 5px; font-size: 11px; color: #555; cursor: pointer; text-decoration: underline; text-decoration-color: rgba(0,0,0,.2); text-underline-offset: 2px; }
     .mlink:hover { color: #222; }
     .aopts { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
@@ -1187,7 +1191,9 @@
     const notifBadge = document.getElementById('notif-badge')
     const mailWaiting = new Map()   // 아직 못 보여 준 알림 (notificationId → 알림)
     let mailItems = []              // 카드에 떠 있는 알림
-    let mailMode = null             // 'notify' | 'briefing'
+    let mailMode = null             // 'notify' | 'briefing' | 'archive'
+    let archiveItems = []           // 보관함 (나중에 다시 볼 알림)
+    let archiveFromBriefing = false
     let currentBriefing = null
     let briefingWaiting = null
     let briefingAll = false
@@ -1267,7 +1273,7 @@
     function buildRow(it, id, kind) {
       const checking = checkTimers.has(id)
       const row = document.createElement('div')
-      row.className = 'mrow' + (mailOpenId === id ? ' open' : '') + (it.done ? ' done' : '') + (checking ? ' checking' : '')
+      row.className = 'mrow' + (mailOpenId === id ? ' open' : '') + (it.done ? ' done' : '') + (checking ? ' checking' : '') + (kind === 'archive' ? ' arch' : '') + (it.past ? ' past' : '')
       row.dataset.id = id
       const r = document.createElement('div')
       r.className = 'mr'
@@ -1372,7 +1378,8 @@
       const link = (it.tag && tagCfg.map && tagCfg.map[it.tag]) || null
       const key = it.taskId || it.notificationId || 'brief:' + it.title
       if (!addDraft || addDraft.key !== key) {
-        addDraft = { key, title: sg.title || it.title, when: startAt ? new Date(startAt) : null, whenLabel: startAt ? 'dot 추천' : '',
+        const dueFuture = it.dueAt && new Date(it.dueAt) > new Date() ? new Date(it.dueAt) : null   // dot 시각이 없으면 마감 시각을 기본으로
+        addDraft = { key, title: sg.title || it.title, when: startAt ? new Date(startAt) : dueFuture, whenLabel: startAt ? 'dot 추천' : dueFuture ? '마감 시각' : '',
           where: null, remember: null, also: true, menu: null, custom: false, msg: '', saving: false }
       }
       const D = addDraft
@@ -1433,6 +1440,7 @@
         const set = (d, label) => { D.when = d; D.whenLabel = label; D.menu = null; D.custom = false; D.msg = ''; rerender() }
         const opts = []
         if (startAt) opts.push(['dot 추천', new Date(startAt)])
+        if (it.dueAt && new Date(it.dueAt) > new Date()) opts.push(['마감 시각', new Date(it.dueAt)])
         const h1 = new Date(Date.now() + 3600000); h1.setMinutes(Math.ceil(h1.getMinutes() / 10) * 10, 0, 0)
         opts.push(['1시간 뒤', h1], [nineLabel(), at9pm()])
         const tm = new Date(); tm.setDate(tm.getDate() + 1); tm.setHours(9, 0, 0, 0)
@@ -1598,7 +1606,9 @@
       const btn = (label, fn, cls) => { const x = document.createElement('button'); x.textContent = label; if (cls) x.className = cls; x.addEventListener('click', fn); return x }
       const acts = document.createElement('div')
       acts.className = 'macts'
+      if (kind === 'archive') { acts.append(btn('버리기', () => removeArchived(it, true))); wrap.appendChild(acts); return wrap }
       if (kind === 'notify') acts.append(btn('읽음', () => resolveMail(it, 'seen')))
+      if (kind === 'notify') acts.append(btn('보관', () => archiveMail(it)))
       acts.append(btn('미루기', () => { snoozeOpenFor = snoozeOpenFor === it.notificationId ? null : it.notificationId; renderMail() }))
       wrap.appendChild(acts)
       if (snoozeOpenFor === it.notificationId) {
@@ -1654,6 +1664,36 @@
       if (row) { row.classList.add('leaving'); setTimeout(done, 220) } else done()
     }
 
+    // 보관: 알림 카드에서 빼서 보관함으로 (내 일정 아님 — 브리핑·캘린더엔 안 들어감)
+    async function archiveMail(it) {
+      const preview = it.preview
+      mailWaiting.delete(it.notificationId)
+      if (!preview) archiveItems = await ipcRenderer.invoke('mail-archive', it)
+      showBubble(preview ? '아씨, 미리보기라 보관은 안 했어욥' : '아씨, 보관함에 넣어뒀어욥\n우클릭 → 보관함에서 봐욥', 2600)
+      const done = () => {
+        mailItems = mailItems.filter(x => x.notificationId !== it.notificationId)
+        mailOpenId = null
+        if (!mailItems.length) closeMailCard(false)
+        else renderMail()
+      }
+      const row = [...mailList.children].find(r => r.dataset.id === it.notificationId)
+      if (row) { row.classList.add('leaving'); setTimeout(done, 220) } else done()
+    }
+    async function removeArchived(it, discard) {
+      const row = [...mailList.children].find(r => r.dataset.id === 'a' + it.taskId)
+      const list = it.preview ? archiveItems.filter(x => x !== it) : await ipcRenderer.invoke('archive-remove', { taskId: it.taskId, discard })
+      const done = () => { archiveItems = list; mailOpenId = null; renderMail() }
+      if (row) { row.classList.add('leaving'); setTimeout(done, 220) } else done()
+    }
+    function openArchive(list) {
+      if (mailMode === 'notify') { showBubble('아씨, 알림부터 확인하면\n보관함 보여줄게욥', 3000); return }
+      archiveItems = list
+      archiveFromBriefing = mailMode === 'briefing'
+      if (mailMode) { mailMode = 'archive'; mailOpenId = null; addOpenFor = null; headExpanded = false; renderMail(); return }
+      openMailCard('archive', null, false)
+    }
+    ipcRenderer.on('show-archive', (e, list) => openArchive(list))
+
     // 두기 한마디는 2줄까지, 넘치면 "더보기"
     function setMailHead(text) {
       mailHead.innerHTML = ''
@@ -1705,6 +1745,20 @@
         if (rest > 0 && !briefingAll) mailFootText.textContent = `...외 ${rest}개`
         else if (currentBriefing.preview) mailFootText.textContent = '미리보기예요'
         if (rest > 0) { mailMore.style.display = ''; mailMore.textContent = briefingAll ? '접기' : '전체 보기' }
+        const keep = archiveItems.filter(x => !x.past)
+        if (archiveItems.length) {   // 일정과 섞지 않고 맨 아래 한 줄로만
+          const a = document.createElement('div')
+          a.className = 'march-link'
+          const next = keep[0]
+          a.textContent = `🗂 보관함 ${archiveItems.length}개` + (next && next.dueAt ? ` · ${next.title.replace(/^아씨,\s*/, '').slice(0, 14)}… ${dueShort(next.dueAt).text}` : '')
+          a.addEventListener('click', (e) => { e.stopPropagation(); openArchive(archiveItems) })
+          mailList.appendChild(a)
+        }
+      } else if (mailMode === 'archive') {
+        const list = archiveItems.filter(x => !x.added)
+        setMailHead(list.length ? `아씨, 보관함이에욥 · ${list.length}개` : '아씨, 보관함이 비었어욥\n알림에서 [보관]을 누르면 여기 모여욥')
+        list.forEach(it => mailList.appendChild(buildRow(it, 'a' + it.taskId, 'archive')))
+        if (archiveFromBriefing && currentBriefing) { mailMore.style.display = ''; mailMore.textContent = '← 브리핑' }
       }
       document.getElementById('mail-foot').style.display = mailFootText.textContent || mailMore.style.display !== 'none' ? '' : 'none'
     }
@@ -1765,6 +1819,7 @@
       if (items) mailItems = items
       currentNotif = { mode }
       hideBubble()
+      if (mode === 'briefing') ipcRenderer.invoke('archive-get').then(l => { archiveItems = l; if (mailMode === 'briefing') renderMail() })
       const reveal = () => {
         renderMail()
         syncReminders()
@@ -1820,7 +1875,11 @@
       setTimeout(showNextNotif, 400)
     }
     document.getElementById('mail-close').addEventListener('click', (e) => { e.stopPropagation(); closeMailCard(true) })
-    mailMore.addEventListener('click', (e) => { e.stopPropagation(); briefingAll = !briefingAll; renderMail() })
+    mailMore.addEventListener('click', (e) => {
+      e.stopPropagation()
+      if (mailMode === 'archive') { mailMode = 'briefing'; mailOpenId = null; addOpenFor = null; renderMail(); return }
+      briefingAll = !briefingAll; renderMail()
+    })
     setInterval(showNextNotif, 2000)   // 작업이 끝나 한가해지면 기다리던 알림을 보여 줌
 
     // ── 클릭 메뉴 & 잠자기 방지 ──────────────────────────
@@ -2308,7 +2367,7 @@
         side, mode: 'dock', t0: performance.now(), stretch: 0,
         inset: layout.inset, anchor: layout.anchor,
         point: { x: p.x + (wx - Math.round(nx)), y: p.y + (wy - Math.round(ny)) },
-        drag: null, reseat: null
+        drag: null, reseat: null, wa
       }
       edgeCanvas.style.display = 'block'
       edgeRaf = requestAnimationFrame(edgeLoop)
@@ -2344,10 +2403,39 @@
       if (!edgeHit(e.clientX, e.clientY)) return
       e.preventDefault()
       edge.reseat = null
-      edge.drag = { sx: e.screenX, sy: e.screenY, samples: [{ d: 0, t: performance.now() }] }
+      edge.drag = { sx: e.screenX, sy: e.screenY, wx: screenX, wy: screenY, kind: null, samples: [{ d: 0, t: performance.now() }] }
     })
+    // 벽을 따라 끌면 붙은 채로 미끄러져 이동, 벽에서 떼는 쪽으로 끌면 빠져나옴 (처음 6px 방향으로 정함)
+    let slideRaf = null, slideTo = null
+    function slideWindow() {
+      slideRaf = null
+      if (!slideTo) return
+      ipcRenderer.invoke('set-window-pos', slideTo)
+      slideTo = null
+    }
     document.addEventListener('mousemove', (e) => {
       if (!edge || !edge.drag) return
+      const dr = edge.drag
+      const vertical = edge.side === 'left' || edge.side === 'right'
+      const along = vertical ? e.screenY - dr.sy : e.screenX - dr.sx
+      if (!dr.kind) {
+        const inward = Math.max(0, inwardDistance(e))
+        if (Math.abs(along) < 6 && inward < 6) return
+        dr.kind = Math.abs(along) > inward ? 'slide' : 'pull'
+      }
+      if (dr.kind === 'slide') {
+        const wa = edge.wa, p = idlePoint()
+        if (vertical) {   // 몸(앵커)이 화면 위·아래 밖으로 안 나가게
+          const ay = edge.anchor
+          const y = clampNum(dr.wy + along, wa.y + 70 - ay, wa.y + wa.height - 70 - ay)
+          slideTo = { x: dr.wx, y }
+        } else {
+          const x = clampNum(dr.wx + along, wa.x + 80 - p.x, wa.x + wa.width - 80 - p.x)
+          slideTo = { x, y: dr.wy }
+        }
+        if (!slideRaf) slideRaf = requestAnimationFrame(slideWindow)
+        return
+      }
       const d = Math.max(0, inwardDistance(e))
       edge.stretch = d * 0.48
       edge.drag.samples.push({ d, t: performance.now() })
@@ -2355,6 +2443,7 @@
     })
     document.addEventListener('mouseup', (e) => {
       if (!edge || !edge.drag) return
+      if (edge.drag.kind === 'slide') { edge.drag = null; edge.stretch = 0; return }
       const d = Math.max(0, inwardDistance(e))
       const sm = edge.drag.samples
       const first = sm[0], last = { d, t: performance.now() }
