@@ -58,13 +58,37 @@ func addressBarURL(pid: pid_t) -> String? {
     return fallback
 }
 
+// 독에 추가한 웹 앱(사파리 웹 앱·크롬/엣지 앱): 주소창이 없어서 웹 화면(AXWebArea)의 AXURL을 읽음
+func isWebApp(_ b: String) -> Bool {
+    b.hasPrefix("com.apple.Safari.WebApp") || b.hasPrefix("com.google.Chrome.app.") || b.hasPrefix("com.microsoft.edgemac.app.") || b.hasPrefix("com.brave.Browser.app.")
+}
+func webAreaURL(pid: pid_t) -> String? {
+    let app = AXUIElementCreateApplication(pid)
+    guard let win = attr(app, kAXFocusedWindowAttribute) as! AXUIElement? else { return nil }
+    var queue: [(AXUIElement, Int)] = [(win, 0)]
+    var visited = 0
+    while !queue.isEmpty && visited < 800 {
+        let (e, depth) = queue.removeFirst()
+        visited += 1
+        if str(e, kAXRoleAttribute) == "AXWebArea" {
+            if let u = attr(e, "AXURL") { return (u as? URL)?.absoluteString ?? (u as? String) }
+        }
+        if depth < 12 { for c in (attr(e, kAXChildrenAttribute) as? [AXUIElement]) ?? [] { queue.append((c, depth + 1)) } }
+    }
+    return nil
+}
+
 let cmd = args.count > 1 ? args[1] : "front"
 switch cmd {
 case "front":
     guard let app = NSWorkspace.shared.frontmostApplication else { fail("no_front") }
     let bundle = app.bundleIdentifier ?? ""
     var d: [String: Any] = ["ok": true, "bundleId": bundle, "name": app.localizedName ?? bundle]
-    if browsers.contains(bundle), let url = addressBarURL(pid: app.processIdentifier), !url.isEmpty { d["url"] = url }
+    if browsers.contains(bundle), let url = addressBarURL(pid: app.processIdentifier) ?? webAreaURL(pid: app.processIdentifier), !url.isEmpty { d["url"] = url }
+    else if isWebApp(bundle) {
+        d["webApp"] = true
+        if let url = webAreaURL(pid: app.processIdentifier), !url.isEmpty { d["url"] = url }
+    }
     out(d)
 
 case "quit":

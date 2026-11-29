@@ -1047,12 +1047,26 @@ ipcMain.handle('ypt-start', async (event, name) => {
 ipcMain.handle('ypt-stop', async (event) => {
   const gate = ownedStudyGate(event), token = gate?.begin('stop')
   const res = await runYpt(['stop'])
+  yptLog('stop', res)
   gate?.finish(token, 'stop', res)
   return rememberSubjects(res)
 })
+// 열품타 확인 기록 — 공부가 저절로 끝났을 때 원인을 보려고 (~/Library/Logs/Dugi/ypt.log, 1MB 넘으면 새로)
+function yptLog(kind, res) {
+  try {
+    const dir = path.join(app.getPath('home'), 'Library', 'Logs', 'Dugi')
+    fs.mkdirSync(dir, { recursive: true })
+    const f = path.join(dir, 'ypt.log')
+    try { if (fs.statSync(f).size > 1024 * 1024) fs.renameSync(f, f + '.1') } catch {}
+    const front = lastFrontApp ? ` front=${lastFrontApp}` : ''
+    fs.appendFileSync(f, `${new Date().toISOString()} ${kind} ok=${res && res.ok} running=${res && res.running} err=${res && res.error || ''} focus=${res && res.focus || ''}${front}\n`)
+  } catch {}
+}
+let lastFrontApp = ''
 ipcMain.handle('ypt-focus', async (event) => {
   const gate = ownedStudyGate(event), token = gate?.mark()
   const res = await runYpt(['focus'])
+  yptLog('poll', res)
   gate?.poll(token, res)
   return res
 })
@@ -1092,6 +1106,12 @@ function matchGuardTarget(cfg, front) {
   const host = front.url ? siteHost(front.url) : ''
   const site = host && cfg.sites.find(d => host === d || host.endsWith('.' + d))
   if (site) return { key: 'site:' + site, label: site, kind: 'site', bundleId: front.bundleId }
+  // 독의 웹 앱인데 주소를 못 읽었으면 앱 이름으로: "YouTube" ↔ youtube.com
+  if (front.webApp && !host) {
+    const name = String(front.name || '').toLowerCase().replace(/[^a-z0-9가-힣]/g, '')
+    const byName = name && cfg.sites.find(d => d.split('.')[0].replace(/[^a-z0-9]/g, '') === name)
+    if (byName) return { key: 'site:' + byName, label: byName, kind: 'webapp', bundleId: front.bundleId }
+  }
   return null
 }
 
@@ -1116,7 +1136,7 @@ async function guardAct(target, cfg) {
     const now = await runFocus(['front'])
     const still = now.ok ? matchGuardTarget(cfg, now) : null
     if (!studyActive || !still || still.key !== target.key) return
-    const res = target.kind === 'app'
+    const res = target.kind === 'app' || target.kind === 'webapp'   // 웹 앱은 앱째로 닫음
       ? await runFocus(['quit', target.bundleId])
       : await runFocus(['close-tab', target.bundleId])
     sendToRenderer('focus-guard-done', { label: target.label, ok: !!res.ok, pending: !!res.pending })
@@ -1130,6 +1150,7 @@ setInterval(async () => {
   guardBusy = true
   try {
     const front = await runFocus(['front'])
+    if (front && front.ok) lastFrontApp = front.bundleId || ''
     const target = front.ok ? matchGuardTarget(cfg, front) : null
     guardLast = { at: Date.now(), front: front.ok ? { name: front.name, bundleId: front.bundleId, host: front.url ? siteHost(front.url) : null } : { error: front.error }, target: target && target.label }
     if (!front.ok) return

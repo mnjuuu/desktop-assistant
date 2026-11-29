@@ -227,10 +227,15 @@ func rawScreen() -> Screen {
 // 이어서 시작하면 열품타가 "N분 N초 휴식기록" 창을 조금 늦게 띄워 화면을 덮음 —
 // 태그는 고르지 않고 "기록안함"으로 닫은 뒤 다시 읽음 (휴식 기록은 본인만 보는 정보)
 var restDismissedCount = 0
+var restLabel: String? = nil   // "12분 34초 휴식기록" → 두기가 "12분 34초 쉬고 왔어욥"으로 보여 줌
 func screen() -> Screen {
     var s = rawScreen()
     for _ in 0..<3 {
-        guard let b = s.restNoRecord, press(b) else { break }
+        guard let b = s.restNoRecord else { break }
+        if restLabel == nil, let l = s.els.first(where: { $0.label.hasSuffix("휴식기록") })?.label {
+            restLabel = l.replacingOccurrences(of: "휴식기록", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        guard press(b) else { break }
         restDismissedCount += 1
         usleep(700_000)
         s = rawScreen()
@@ -286,6 +291,7 @@ case "start":
     }
     var d = runningInfo(r)
     d["restPopupDismissed"] = restDismissedCount > 0
+    if let restLabel, !restLabel.isEmpty { d["rest"] = restLabel }
     if let sub = d["subject"] as? String, sub != name { fail("wrong_subject", d) }
     d["subject"] = name
     d["before"] = row.time

@@ -1,0 +1,230 @@
+{
+  "id": "weekly-review",
+  "canvas": {
+    "width": 512,
+    "height": 512
+  },
+  "trigger": "weekly-draft",
+  "letterArrive": [
+    [
+      "letter/walk-left",
+      150
+    ],
+    [
+      "letter/walk-right",
+      150
+    ],
+    [
+      "letter/walk-left",
+      150
+    ],
+    [
+      "letter/walk-right",
+      150
+    ],
+    [
+      "letter/stop-closed",
+      300
+    ],
+    [
+      "letter/open-flap",
+      240
+    ],
+    [
+      "letter/pull-letter",
+      280
+    ],
+    [
+      "letter/read-closed",
+      190
+    ]
+  ],
+  "readLoop": [
+    [
+      "letter/read-closed",
+      170
+    ],
+    [
+      "letter/read-ah",
+      130
+    ],
+    [
+      "letter/read-oh",
+      150
+    ],
+    [
+      "letter/read-ah",
+      130
+    ]
+  ],
+  "awaitChoice": "letter/read-closed",
+  "unfold": [
+    [
+      "table/folded-in",
+      260
+    ],
+    [
+      "table/unfold",
+      290
+    ],
+    [
+      "table/ready",
+      290
+    ]
+  ],
+  "write": [
+    [
+      "table/ready",
+      480
+    ],
+    [
+      "table/write-a",
+      820
+    ],
+    [
+      "table/write-b",
+      700
+    ],
+    [
+      "table/blink",
+      140
+    ],
+    [
+      "table/write-b",
+      660
+    ],
+    [
+      "table/write-a",
+      650
+    ]
+  ],
+  "tea": [
+    [
+      "treats/tea-grip",
+      340
+    ],
+    [
+      "treats/tea-sip",
+      770
+    ],
+    [
+      "treats/tea-grip",
+      340
+    ]
+  ],
+  "cookie": [
+    [
+      "treats/cookie-grip",
+      410
+    ],
+    [
+      "treats/cookie-bite",
+      630
+    ]
+  ],
+  "taste": [
+    "treats/taste-1",
+    "treats/taste-2",
+    "treats/taste-3",
+    "treats/taste-4"
+  ],
+  "tasteWeights": [
+    0.7,
+    0.1,
+    0.1,
+    0.1
+  ],
+  "finish": [
+    [
+      "table/clear",
+      260
+    ],
+    [
+      "table/unfold",
+      220
+    ],
+    [
+      "table/folded-out",
+      340
+    ]
+  ],
+  "decline": [
+    [
+      "letter/pull-letter",
+      180
+    ],
+    [
+      "letter/open-flap",
+      180
+    ],
+    [
+      "letter/stop-closed",
+      230
+    ]
+  ],
+  "steam": {
+    "idle": [
+      0.26,
+      0.67
+    ],
+    "treats/tea-grip": [
+      0.35,
+      0.63
+    ],
+    "treats/tea-sip": [
+      0.47,
+      0.48
+    ]
+  },
+  "pathRule": "frames/{frame}.png",
+  "reviewCadence": {
+    "first": "tea",
+    "order": [
+      "tea",
+      "cookie"
+    ],
+    "writeRepeatsBeforeFirst": 1,
+    "writeRepeatsAfter": [
+      2,
+      4
+    ],
+    "thinkingEveryBreaks": 2,
+    "specialMinPlainBreaks": 1,
+    "specialCannotOverlap": true
+  },
+  "effects": {
+    "tasteFlowers": {
+      "durationMs": 900,
+      "probability": 0.45,
+      "anchors": [
+        [
+          0.29,
+          0.32
+        ],
+        [
+          0.71,
+          0.29
+        ]
+      ]
+    },
+    "thoughtCloud": {
+      "durationMs": 3600,
+      "pencilPaused": true,
+      "icons": [
+        "paper",
+        "calendar",
+        "check"
+      ],
+      "asset": "effects/thought-cloud.png",
+      "enterMs": 650,
+      "holdMs": 2250,
+      "exitMs": 700,
+      "iconAssets": [
+        "effects/thought-paper.png",
+        "effects/thought-calendar.png",
+        "effects/thought-check.png"
+      ]
+    }
+  },
+  "finishButtonLabel": "검토 끝내기"
+}
