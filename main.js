@@ -144,8 +144,8 @@ app.whenReady().then(() => {
   createWindow()
   startHitTestLoop()
   const config = loadConfig()
-  // 로그인 시 자동 시작 (설정 창에서 끌 수 있음)
-  app.setLoginItemSettings({ openAtLogin: config.openAtLogin !== false })
+  // 로그인 시 자동 시작 (설정 창에서 끌 수 있음) — 개발용 실행(npm start)은 등록하지 않음
+  if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: config.openAtLogin !== false })
   if (config.mailboxFolder) startMailboxWatcher(config.mailboxFolder)
 })
 
@@ -228,7 +228,7 @@ function broadcast(channel, data) {
 ipcMain.handle('get-login-item', () => loadConfig().openAtLogin !== false)
 ipcMain.handle('set-login-item', (event, on) => {
   const c = loadConfig(); c.openAtLogin = !!on; saveConfig(c)
-  app.setLoginItemSettings({ openAtLogin: !!on })
+  if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!on })
   return !!on
 })
 
