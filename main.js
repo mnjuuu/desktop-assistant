@@ -84,16 +84,46 @@ function checkInbox(inboxPath) {
 function localDate(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
+// 같은 할 일(taskId)의 최신 알림 — 브리핑의 챙길 일에서 미루기·완료를 같은 기록으로 남기려고 찾음
+function latestNotificationFor(inboxPath, taskId) {
+  let best = null
+  try {
+    for (const file of fs.readdirSync(inboxPath)) {
+      if (!file.startsWith('notification--') || !file.endsWith('.json')) continue
+      try {
+        const n = normalizeNotification(JSON.parse(fs.readFileSync(path.join(inboxPath, file), 'utf8')))
+        if (n && n.taskId === taskId && (!best || new Date(n.createdAt) > new Date(best.createdAt))) best = n
+      } catch {}
+    }
+  } catch {}
+  return best
+}
+
+// 브리핑: 오늘 일정(events, 시간순)과 챙길 일(items). 챙길 일은 완료·미루기 상태를 붙여서 보냄
 function readBriefing(inboxPath, date) {
   try {
     const d = JSON.parse(fs.readFileSync(path.join(inboxPath, `briefing--${date}.json`), 'utf8'))
     if (d.kind !== 'briefing' || d.schemaVersion !== 1 || d.date !== date) return null
-    const items = (Array.isArray(d.items) ? d.items : []).map(it => ({
-      priority: PRIORITIES.has(it.priority) ? it.priority : null,
-      title: str(it.title), detail: str(it.detail, 500), tag: str(it.tag, 40), source: str(it.source, 40),
-      dueAt: validDate(it.dueAt), url: safeUrl(it.url)
-    })).filter(it => it.title)
-    return { date, test: d.test === true, text: str(d.text, 300), items }
+    const state = loadState()
+    const now = new Date()
+    const items = (Array.isArray(d.items) ? d.items : []).map(it => {
+      const taskId = str(it.taskId, 120)
+      const n = taskId ? latestNotificationFor(inboxPath, taskId) : null
+      const snoozedUntil = taskId && state.snoozed[taskId] && new Date(state.snoozed[taskId]) > now ? state.snoozed[taskId] : null
+      return {
+        taskId, notificationId: n ? n.notificationId : '', test: n ? n.test : d.test === true,
+        done: !!taskId && state.completed.includes(taskId), snoozedUntil,
+        priority: PRIORITIES.has(it.priority) ? it.priority : null,
+        title: str(it.title), detail: str(it.detail, 500), tag: str(it.tag, 40), source: str(it.source, 40),
+        dueAt: validDate(it.dueAt), url: safeUrl(it.url)
+      }
+    }).filter(it => it.title)
+    const events = (Array.isArray(d.events) ? d.events : []).map(ev => ({
+      start: validDate(ev.start), end: validDate(ev.end), allDay: ev.allDay === true,
+      title: str(ev.title), location: str(ev.location, 80), tag: str(ev.tag || ev.calendar, 40)
+    })).filter(ev => ev.title && (ev.start || ev.allDay))
+      .sort((a, b) => (a.allDay ? 0 : new Date(a.start).getTime()) - (b.allDay ? 0 : new Date(b.start).getTime()))
+    return { date, test: d.test === true, text: str(d.text, 300), events, items }
   } catch { return null }
 }
 let briefingWantedDate = null
@@ -277,6 +307,7 @@ ipcMain.on('show-context-menu', (event, opts = {}) => {
   if (opts.studying) {
     menu.append(new MenuItem({ label: '⏹ 중지', click: () => event.sender.send('ypt-menu', 'stop') }))
     menu.append(new MenuItem({ label: '🔁 과목 변경', click: () => event.sender.send('ypt-menu', 'change') }))
+    menu.append(new MenuItem({ label: '📋 오늘 브리핑', click: showTodayBriefing }))
     if (focusPile && mainWin && event.sender === mainWin.webContents) {
       menu.append(new MenuItem({ label: '🐰 두기 쌓임 테스트', click: () => { void focusPile.testDrop() } }))
       menu.append(new MenuItem({ label: '📖 공부로 돌아가기', click: () => focusPile.backToStudy() }))
@@ -286,7 +317,7 @@ ipcMain.on('show-context-menu', (event, opts = {}) => {
   menu.append(new MenuItem({ label: '🧧 액막이 두기', click: () => event.sender.send('play-dugi-motion', 'A5') }))
   menu.append(new MenuItem({ label: '🍠 고구마 두기', click: () => event.sender.send('play-dugi-motion', 'A4') }))
   menu.append(new MenuItem({ type: 'separator' }))
-  menu.append(new MenuItem({ label: '📋 오늘 브리핑', click: showTodayBriefing }))
+  if (!opts.studying) menu.append(new MenuItem({ label: '📋 오늘 브리핑', click: showTodayBriefing }))
   menu.append(new MenuItem({ label: '⚙️ 설정…', click: openSettings }))
   menu.append(new MenuItem({ type: 'separator' }))
   menu.append(new MenuItem({ label: '종료', click: () => app.quit() }))
@@ -519,9 +550,14 @@ ipcMain.on('mail-preview', (event, kind) => {
   if (kind === 'briefing') {
     sendToRenderer('mailbox-briefing', { auto: false, briefing: { date: localDate(), preview: true,
       text: '오늘 할 일이 많네요... 급한 것만 8개예요. 하나씩 같이 해 봐요',
+      events: [
+        { start: at(9, 0), end: at(10, 15), title: '논리회로', location: '공학관 301', tag: t[1] },
+        { start: at(13, 0), end: at(15, 0), title: '학생지원팀 근로', location: '본관 2층', tag: t[2] || t[0] },
+        { start: at(19, 30), end: at(20, 30), title: '헬스', tag: t[3] || t[0] }
+      ],
       items: [
-        { priority: 'P1', tag: t[1], title: '인공지능개론 과제 3 제출', source: 'I-Class', dueAt: at(23, 59), url: 'https://example.com' },
-        { priority: 'P1', tag: t[1], title: '논리회로 7주차 강의 시청', source: 'I-Class', dueAt: at(23, 59, 1) },
+        { taskId: 'preview-1', notificationId: 'preview-1', priority: 'P1', tag: t[1], title: '인공지능개론 과제 3 제출', source: 'I-Class', dueAt: at(23, 59), url: 'https://example.com' },
+        { taskId: 'preview-lecture', notificationId: 'preview-lecture', done: true, priority: 'P1', tag: t[1], title: '논리회로 7주차 강의 시청', source: 'I-Class', dueAt: at(23, 59, 1) },
         { priority: 'P1', tag: t[3] || t[0], title: '병원 예약 — 13:20 출발', source: 'calendar', dueAt: at(14, 0) },
         { priority: 'P2', tag: t[2] || t[0], title: '근로 시간표 제출', source: 'mail', dueAt: at(18, 0, 2) },
         { priority: 'P2', tag: t[0], title: 'I-Class 새 공지: 기말 범위', source: 'I-Class', url: 'https://example.com' },
