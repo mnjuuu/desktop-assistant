@@ -1769,7 +1769,7 @@
         }
       } else if (mailMode === 'archive') {
         const list = archiveItems.filter(x => !x.added)
-        setMailHead(list.length ? `아씨, 보관함이에욥 · ${list.length}개` : '아씨, 보관함이 비었어욥\n알림에서 [보관]을 누르면 여기 모여욥')
+        setMailHead(list.length ? `아씨, 보관함이에욥 · ${list.length}개` : '아씨, 보관함이 비었어욥 알림에서 [보관]을 눌러주세요')
         list.forEach(it => mailList.appendChild(buildRow(it, 'a' + it.taskId, 'archive')))
         if (archiveFromBriefing && currentBriefing) { mailMore.style.display = ''; mailMore.textContent = '← 브리핑' }
       }
