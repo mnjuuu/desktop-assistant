@@ -18,9 +18,10 @@ fi
 SIGN_ID="${DUGI_SIGN_ID:-$DEFAULT_SIGN_ID}"
 VERSION="$(node -p "require('./package.json').version")"
 
-echo "1/6 도우미 프로그램 컴파일 (열품타, 밝기)"
+echo "1/6 도우미 프로그램 컴파일 (열품타, 밝기, 집중 모드)"
 swiftc -O scripts/ypt.swift -o scripts/ypt
 swiftc -O scripts/brightness.swift -o scripts/brightness
+swiftc -O scripts/focusguard.swift -o scripts/focusguard
 
 echo "2/6 Electron 복사"
 rm -rf "$OUT"
@@ -32,8 +33,9 @@ echo "3/6 두기 코드 넣기"
 mkdir -p "$RES/app/scripts" "$RES/app/node_modules"
 cp main.js index.html settings.html package.json "$RES/app/"
 ditto assets "$RES/app/assets"
+ditto focus-pile "$RES/app/focus-pile"
 ditto docs "$RES/app/docs"
-cp scripts/ypt scripts/brightness scripts/ypt.swift scripts/brightness.swift "$RES/app/scripts/"
+cp scripts/ypt scripts/brightness scripts/focusguard scripts/ypt.swift scripts/brightness.swift scripts/focusguard.swift "$RES/app/scripts/"
 ditto node_modules/marked "$RES/app/node_modules/marked"
 find "$RES/app" -name .DS_Store -delete
 

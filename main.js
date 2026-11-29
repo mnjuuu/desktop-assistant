@@ -7,6 +7,8 @@ const path = require('path')
 const fs = require('fs')
 const os = require('os')
 const https = require('https')
+const { createOverlay: createFocusPile } = require('./focus-pile/main-overlay')
+let focusPile = null
 
 
 // ── 설정 및 메일박스 상태 ──────────────────────────────
@@ -137,12 +139,15 @@ function createWindow() {
   // 모든 가상 데스크탑(Spaces)에 항상 표시
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
   mainWin = win
+  win.on('closed', () => focusPile?.gate.clear())
+  win.webContents.on('render-process-gone', () => focusPile?.gate.clear())
 }
 
 // 앱이 준비되면 창을 만든다
 // 'ready' 이벤트: Electron이 완전히 로드됐을 때 발생
 app.whenReady().then(() => {
   createWindow()
+  focusPile = createFocusPile({ getMain: () => mainWin, runYpt, notice: text => sendToRenderer('focus-pile-notice', text) })
   startHitTestLoop()
   screen.on('display-removed', rescueIfOffscreen)
   screen.on('display-metrics-changed', rescueIfOffscreen)
@@ -152,6 +157,7 @@ app.whenReady().then(() => {
   if (config.mailboxFolder) startMailboxWatcher(config.mailboxFolder)
 })
 
+app.on('before-quit', () => focusPile?.shutdown())
 ipcMain.on('quit-app', () => app.quit())
 
 ipcMain.on('drag-window', (event, { dx, dy }) => {
@@ -185,6 +191,10 @@ ipcMain.on('show-context-menu', (event, opts = {}) => {
   if (opts.studying) {
     menu.append(new MenuItem({ label: '⏹ 중지', click: () => event.sender.send('ypt-menu', 'stop') }))
     menu.append(new MenuItem({ label: '🔁 과목 변경', click: () => event.sender.send('ypt-menu', 'change') }))
+    if (focusPile && mainWin && event.sender === mainWin.webContents) {
+      menu.append(new MenuItem({ label: '🐰 두기 쌓임 테스트', click: () => { void focusPile.testDrop() } }))
+      menu.append(new MenuItem({ label: '📖 공부로 돌아가기', click: () => focusPile.backToStudy() }))
+    }
     menu.append(new MenuItem({ type: 'separator' }))
   }
   menu.append(new MenuItem({ label: '🧧 액막이 두기', click: () => event.sender.send('play-dugi-motion', 'A5') }))
@@ -219,13 +229,22 @@ function openSettings() {
   app.focus({ steal: true })
 }
 
-// ── 가장자리 숨기기 — 놓은 두기 중심이 사용 가능 영역(메뉴 막대·Dock 제외) 가장자리 22 안쪽이면 그 변 ──
-const DugiEdge = require(path.join(__dirname, 'assets', 'edge', 'edge-motion.js'))
+// ── 가장자리 숨기기 — 놓은 두기 몸 중심과 사용 가능 영역(메뉴 막대·Dock 제외) 가장자리 사이 거리로 판단 ──
+// 좌우·아래: 가장자리 22 안쪽이거나 넘어섰으면 붙음 (손으로 끝까지 밀어 넣어도 붙게)
+// 위: 몸 중심이 메뉴 막대 아랫선에 닿거나 넘어가야 붙음 (머리만 메뉴 막대에 걸쳐 두는 건 그대로 둘 수 있게)
+const EDGE_SNAP = require(path.join(__dirname, 'assets', 'edge', 'edge-motion.js')).config.snap
 ipcMain.handle('edge-check', (event, { px, py, cx, cy }) => {
   const d = screen.getDisplayNearestPoint({ x: Math.round(px), y: Math.round(py) })
   const wa = d.workArea
-  const side = DugiEdge.edgeAt(cx - wa.x, cy - wa.y, wa.width, wa.height)
-  return { side, workArea: wa }
+  const inside = {
+    left: cx - wa.x,
+    right: wa.x + wa.width - cx,
+    bottom: wa.y + wa.height - cy,
+    top: cy - wa.y
+  }
+  const limit = { left: EDGE_SNAP, right: EDGE_SNAP, bottom: EDGE_SNAP, top: 0 }
+  const near = Object.entries(inside).filter(([k, v]) => v <= limit[k]).sort((a, b) => (a[1] - limit[a[0]]) - (b[1] - limit[b[0]]))
+  return { side: near.length ? near[0][0] : null, workArea: wa }
 })
 ipcMain.handle('set-window-pos', (event, { x, y }) => {
   if (!mainWin || mainWin.isDestroyed()) return
@@ -382,11 +401,153 @@ function rememberSubjects(res) {
   }
   return res
 }
-ipcMain.handle('ypt-list', async () => rememberSubjects(await runYpt(['status', '--launch'])))
-ipcMain.handle('ypt-start', (event, name) => runYpt(['start', name]))
-ipcMain.handle('ypt-stop', async () => rememberSubjects(await runYpt(['stop'])))
-ipcMain.handle('ypt-focus', () => runYpt(['focus']))
+async function readStudyStatus(event, launch) {
+  const gate = ownedStudyGate(event), token = gate?.mark()
+  // Startup observation never launches YPT or builds a missing native helper.
+  if (!launch && !fs.existsSync(path.join(__dirname, 'scripts', 'ypt'))) return { ok: false, error: 'helper_missing' }
+  const res = await runYpt(launch ? ['status', '--launch'] : ['status'])
+  if (gate) gate.adopt(token, res)
+  return launch ? rememberSubjects(res) : res
+}
+ipcMain.handle('ypt-list', event => readStudyStatus(event, true))
+ipcMain.handle('ypt-existing', event => {
+  if (!mainWin || mainWin.isDestroyed() || event.sender !== mainWin.webContents) return { ok: false }
+  return readStudyStatus(event, false)
+})
+function ownedStudyGate(event) {
+  return mainWin && !mainWin.isDestroyed() && event.sender === mainWin.webContents
+    ? focusPile?.gate : null
+}
+ipcMain.handle('ypt-start', async (event, name) => {
+  const gate = ownedStudyGate(event), token = gate?.begin('start')
+  const res = await runYpt(['start', name])
+  gate?.finish(token, 'start', res)
+  return res
+})
+ipcMain.handle('ypt-stop', async (event) => {
+  const gate = ownedStudyGate(event), token = gate?.begin('stop')
+  const res = await runYpt(['stop'])
+  gate?.finish(token, 'stop', res)
+  return rememberSubjects(res)
+})
+ipcMain.handle('ypt-focus', async (event) => {
+  const gate = ownedStudyGate(event), token = gate?.mark()
+  const res = await runYpt(['focus'])
+  gate?.poll(token, res)
+  return res
+})
 ipcMain.handle('ypt-known-subjects', () => loadConfig().yptSubjectNames || [])
+
+// ── 집중 모드 감시 — 공부 중 금지 앱·사이트를 설정한 분 넘게 쓰면 두기가 알리고(닫기·머리 떨어뜨리기 선택) ──
+const FOCUS_DEFAULTS = { enabled: false, minutes: 5, autoClose: true, dropHeads: true, apps: [], sites: [] }
+const GUARD_TICK_SEC = 5
+function focusGuardConfig() { return { ...FOCUS_DEFAULTS, ...(loadConfig().focusGuard || {}) } }
+
+function focusTool() {
+  const bin = path.join(__dirname, 'scripts', 'focusguard')
+  if (fs.existsSync(bin)) return Promise.resolve(bin)
+  return new Promise(resolve => {
+    execFile('swiftc', ['-O', path.join(__dirname, 'scripts', 'focusguard.swift'), '-o', bin], { timeout: 180000 }, (err, so, se) => {
+      if (err) { console.error('[focus] 컴파일 실패:', se); resolve(null) } else resolve(bin)
+    })
+  })
+}
+async function runFocus(args) {
+  const bin = await focusTool()
+  if (!bin) return { ok: false, error: 'helper_missing' }
+  return new Promise(resolve => {
+    execFile(bin, args, { timeout: 15000 }, (err, stdout) => {
+      try { resolve(JSON.parse(String(stdout || '').trim().split('\n').pop())) } catch { resolve({ ok: false, error: 'helper_failed' }) }
+    })
+  })
+}
+
+// "https://www.youtube.com/watch?v=…" → "youtube.com"
+function siteHost(text) {
+  return String(text || '').trim().toLowerCase().replace(/^[a-z]+:\/\//, '').replace(/^www\./, '').split(/[/?#:\s]/)[0]
+}
+function matchGuardTarget(cfg, front) {
+  const app = cfg.apps.find(a => a.bundleId === front.bundleId)
+  if (app) return { key: 'app:' + app.bundleId, label: app.name, kind: 'app', bundleId: app.bundleId }
+  const host = front.url ? siteHost(front.url) : ''
+  const site = host && cfg.sites.find(d => host === d || host.endsWith('.' + d))
+  if (site) return { key: 'site:' + site, label: site, kind: 'site', bundleId: front.bundleId }
+  return null
+}
+
+let studyActive = false
+const guardUsage = new Map()   // 대상별로 이번 공부 중 맨 앞에서 쓴 초
+let guardBusy = false
+let guardActing = false
+let guardLast = null   // 마지막 확인 결과 (설정 창·점검용)
+ipcMain.on('study-active', (event, on) => {
+  studyActive = !!on
+  if (!studyActive) guardUsage.clear()
+})
+
+async function guardAct(target, cfg) {
+  guardActing = true
+  try {
+    sendToRenderer('focus-guard', { label: target.label, minutes: cfg.minutes, close: cfg.autoClose })
+    if (cfg.dropHeads && focusPile) void focusPile.testDrop({ silent: true })
+    if (!cfg.autoClose) return
+    await new Promise(r => setTimeout(r, 5000))
+    // 5초 안에 다른 데로 옮겼으면 닫지 않음
+    const now = await runFocus(['front'])
+    const still = now.ok ? matchGuardTarget(cfg, now) : null
+    if (!studyActive || !still || still.key !== target.key) return
+    const res = target.kind === 'app'
+      ? await runFocus(['quit', target.bundleId])
+      : await runFocus(['close-tab', target.bundleId])
+    sendToRenderer('focus-guard-done', { label: target.label, ok: !!res.ok, pending: !!res.pending })
+  } finally { guardActing = false }
+}
+
+setInterval(async () => {
+  if (!studyActive || guardBusy || guardActing) return
+  const cfg = focusGuardConfig()
+  if (!cfg.enabled || (!cfg.apps.length && !cfg.sites.length)) return
+  guardBusy = true
+  try {
+    const front = await runFocus(['front'])
+    const target = front.ok ? matchGuardTarget(cfg, front) : null
+    guardLast = { at: Date.now(), front: front.ok ? { name: front.name, bundleId: front.bundleId, host: front.url ? siteHost(front.url) : null } : { error: front.error }, target: target && target.label }
+    if (!front.ok) return
+    if (!target) return
+    const used = (guardUsage.get(target.key) || 0) + GUARD_TICK_SEC
+    guardUsage.set(target.key, used)
+    if (used >= cfg.minutes * 60) {
+      guardUsage.set(target.key, 0)
+      void guardAct(target, cfg)
+    }
+  } finally { guardBusy = false }
+}, GUARD_TICK_SEC * 1000)
+
+ipcMain.handle('focus-guard-get', () => focusGuardConfig())
+ipcMain.handle('focus-guard-status', () => ({ studyActive, last: guardLast, usage: Object.fromEntries(guardUsage) }))
+ipcMain.handle('focus-guard-set', (event, next) => {
+  const c = loadConfig()
+  const sites = [...new Set((next.sites || []).map(siteHost).filter(d => d.includes('.')))]
+  const apps = (next.apps || []).filter(a => a && a.bundleId && a.name)
+  const minutes = Math.min(240, Math.max(1, Math.round(Number(next.minutes) || FOCUS_DEFAULTS.minutes)))
+  c.focusGuard = { enabled: !!next.enabled, autoClose: !!next.autoClose, dropHeads: !!next.dropHeads, minutes, apps, sites }
+  saveConfig(c)
+  return c.focusGuard
+})
+// 금지할 앱 고르기 — 응용 프로그램 폴더에서 .app 선택 → 이름과 번들 ID
+ipcMain.handle('focus-guard-pick-app', async () => {
+  const parent = BrowserWindow.getFocusedWindow() || undefined
+  const r = await dialog.showOpenDialog(parent, {
+    title: '집중할 때 막을 앱 고르기', defaultPath: '/Applications', buttonLabel: '추가',
+    properties: ['openFile', 'multiSelections'], filters: [{ name: '앱', extensions: ['app'] }]
+  })
+  if (r.canceled) return []
+  return r.filePaths.map(p => {
+    let bundleId = ''
+    try { bundleId = require('child_process').execFileSync('/usr/bin/plutil', ['-extract', 'CFBundleIdentifier', 'raw', path.join(p, 'Contents', 'Info.plist')]).toString().trim() } catch {}
+    return { name: path.basename(p, '.app'), bundleId }
+  }).filter(a => a.bundleId && a.bundleId !== 'com.minju.dugi' && a.bundleId !== 'com.pallo.passionTimerScoped')
+})
 
 // 과목 색상 — 열품타 접근성 정보엔 색이 없어서 두기에서 직접 고른 색을 설정 파일에 저장
 ipcMain.handle('ypt-colors', () => loadConfig().yptColors || {})

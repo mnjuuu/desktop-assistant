@@ -1514,10 +1514,9 @@
         if (el === edgeCanvas) solid = edgeHit(x, y)
         else solid = !!el && el !== document.body && el !== document.documentElement
       }
-      if (solid !== lastHitSolid) {
-        lastHitSolid = solid
-        ipcRenderer.send('hit-result', solid)
-      }
+      // 매번 알림 — 커서가 창 밖에 나가면 메인이 혼자 '통과'로 바꾸므로, 바뀔 때만 알리면 다시 들어와도 못 받음
+      lastHitSolid = solid
+      ipcRenderer.send('hit-result', solid)
     })
 
     // ── 가장자리 숨기기 (assets/edge — edge-motion.js v2) ──
@@ -2004,7 +2003,8 @@
       no_permission: '아씨, 두기가 열품타를 만질 권한이 없어욥...\n손쉬운 사용 권한이 필요해욥',
       ypt_not_running: '아씨, 열품타가 안 켜져 있어욥!',
       no_window: '아씨, 열품타 창을 못 찾겠어욥...',
-      no_elements: '아씨, 열품타 화면을 못 읽겠어욥...\n열품타를 한번 앞으로 띄워줘욥',
+      no_elements: '아씨, 열품타가 잠들어 있어욥...\n열품타 창을 한 번 눌러서 깨워줘욥',
+      ypt_hidden: '아씨, 열품타가 다른 데스크톱에 있어서\n못 봐욥... 열품타를 모든 데스크톱에 두면 돼욥',
       no_subjects: '아씨, 열품타 타이머 탭에서\n과목 목록이 안 보여욥',
       subject_not_found: '아씨, 열품타에 그 과목이 없어욥...',
       not_started: '아씨, 열품타 타이머가 시작됐는지\n확인이 안 돼욥... 열품타를 한번 봐줘욥',
@@ -2016,7 +2016,7 @@
     }
     function yptErrorText(res) { return YPT_ERRORS[res && res.error] || '아씨, 열품타랑 연결이 안 돼욥...' }
     function alreadyRunningText(res) {
-      return `아씨, 열품타 타이머가 벌써 돌아가고 있어욥!${res.subject ? `\n(${res.subject})` : ''}\n두기는 따로 시작 안 할게욥`
+      return `아씨, 열품타 타이머가 벌써 돌아가고 있어욥!${res.subject ? `\n(${res.subject})` : ''}\n타이머는 그대로 두고 두기도 같이 공부할게욥`
     }
 
     const pad2 = (n) => String(n).padStart(2, '0')
@@ -2087,20 +2087,42 @@
       const res = await ipcRenderer.invoke('ypt-list')
       yptBusy = false
       if (!res.ok) { isIdle = true; showBubble(yptErrorText(res), 5000); return }
-      if (res.running) { isIdle = true; showBubble(alreadyRunningText(res), 5000); return }
+      if (res.running === true) { resumeStudyMode(res); return }
       yptSubjects = res.subjects
       showYptPicker(null)
     }
 
     function applyYptFocus(res) {
-      if (yptStudy && res && res.ok && res.running && typeof res.focusSeconds === 'number') {
-        yptStudy.baseSec = res.focusSeconds
+      if (!yptStudy || res?.ok !== true || res.running !== true) return
+      if (yptStudy.resumed && !yptStudy.subject && typeof res.subject === 'string' && res.subject.trim()) {
+        yptStudy.subject = res.subject.trim()
+        document.getElementById('study-subject').textContent = yptStudy.subject
+      }
+      if (Number.isFinite(res.focusSeconds) && res.focusSeconds >= 0) {
+        yptStudy.baseSec = Math.floor(res.focusSeconds)
         yptStudy.syncAt = Date.now()
       }
+    }
+    function resumeStudyMode(res) {
+      if (yptStudy || res?.ok !== true || res.running !== true) return false
+      const subject = typeof res.subject === 'string' ? res.subject.trim() : ''
+      if (Array.isArray(res.subjects)) yptSubjects = res.subjects
+      beginStudyMode(subject, null, res, { resumed: true })
+      showBubble(alreadyRunningText(res), 5000)
+      playMotion('S2')
+      return true
+    }
+    async function observeStudyOnOpen() {
+      try {
+        const res = await ipcRenderer.invoke('ypt-existing')
+        if (!isIdle || yptBusy || yptStudy || edge || menuOpen || menuAnimating || isBlogWaiting || currentNotif) return
+        resumeStudyMode(res)
+      } catch { /* Opening Dugi must still work if the existing timer cannot be read. */ }
     }
     // 열품타 "현재 집중" 시간을 읽었으면 그 값 + 읽은 뒤 흐른 시간, 못 읽었으면 시작 확인 시점부터 셈
     function studySeconds() {
       const st = yptStudy
+      if (st.resumed && st.baseSec === null) return null
       const sec = st.baseSec !== null
         ? st.baseSec + Math.floor((Date.now() - st.syncAt) / 1000)
         : Math.floor((Date.now() - st.confirmedAt) / 1000)
@@ -2108,15 +2130,19 @@
       return st.shown
     }
     function renderStudyTime() {
-      if (yptStudy) document.getElementById('study-time').textContent = fmtHMS(studySeconds())
+      if (yptStudy) {
+        const sec = studySeconds()
+        document.getElementById('study-time').textContent = sec === null ? '--:--:--' : fmtHMS(sec)
+      }
     }
 
-    function beginStudyMode(name, beforeSec, res) {
-      yptStudy = { subject: name, beforeSec, confirmedAt: Date.now(), baseSec: null, syncAt: 0, shown: 0 }
+    function beginStudyMode(name, beforeSec, res, { resumed = false } = {}) {
+      yptStudy = { subject: name, beforeSec, resumed, confirmedAt: Date.now(), baseSec: null, syncAt: 0, shown: 0 }
+      ipcRenderer.send('study-active', true)
       applyYptFocus(res)
       isIdle = false
       document.body.classList.add('studying')
-      document.getElementById('study-subject').textContent = name
+      document.getElementById('study-subject').textContent = yptStudy.subject || '과목 확인 중'
       studyWidgetEl.classList.add('show')
       renderStudyTime()
       clearInterval(studyTickTimer)
@@ -2131,6 +2157,7 @@
       clearInterval(studyPollTimer)
       studyTickTimer = studyPollTimer = null
       yptStudy = null
+      ipcRenderer.send('study-active', false)
       document.body.classList.remove('studying')
       studyWidgetEl.classList.remove('show')
     }
@@ -2141,16 +2168,20 @@
 
     async function pollYpt() {
       if (!yptStudy || yptBusy) return
-      const res = await ipcRenderer.invoke('ypt-focus')
-      if (!yptStudy || yptBusy) return
+      const active = yptStudy
+      const res = await ipcRenderer.invoke('ypt-focus').catch(() => null)
+      if (yptStudy !== active || yptBusy || !res) return
       if (res.ok && res.running) {
         studyNotRunningCount = 0
         applyYptFocus(res)
+        renderStudyTime()
       } else if (res.ok && !res.running && ++studyNotRunningCount >= 2) {
-        // 열품타에서 직접 멈춘 경우 — 두기도 공부 모드만 끝냄 (열품타는 건드리지 않음)
+        // 열품타에서 직접 멈춘 경우 — 두기도 공부를 끝내고 공부 현황 카드를 띄움 (열품타는 건드리지 않음)
+        const { subject, beforeSec } = yptStudy
         endStudyMode()
         playStudyEnd()
-        showBubble('아씨, 열품타 타이머가 멈춰 있어욥!\n두기도 공부 끝낼게욥', 4500)
+        if (Array.isArray(res.subjects) && res.subjects.length) yptSubjects = res.subjects
+        reportRecord(subject, beforeSec, res.subjects)
       }
     }
 
@@ -2161,9 +2192,17 @@
       const res = await ipcRenderer.invoke('ypt-start', s.name)
       yptBusy = false
       if (!res.ok) {
+        if (res.error === 'already_running') {
+          yptBusy = true
+          const active = await ipcRenderer.invoke('ypt-existing').catch(() => null)
+          yptBusy = false
+          if (resumeStudyMode(active)) return
+        }
         isIdle = true
         playMotion(getIdleMotion())
-        showBubble(res.error === 'already_running' ? alreadyRunningText(res) : yptErrorText(res), 5500)
+        showBubble(res.error === 'already_running'
+          ? '아씨, 열품타가 이미 켜져 있어욥. 다시 시작하지 않을게욥.'
+          : yptErrorText(res), 5500)
         return
       }
       beginStudyMode(s.name, s.seconds, res)
@@ -2216,19 +2255,21 @@
 
     // 중지 후 그 과목의 오늘 시간이 늘었는지 열품타 목록에서 확인하고 현황 카드로 알림
     async function reportRecord(subject, beforeSec, subjects) {
-      let list = subjects && subjects.length ? subjects : null
+      let list = Array.isArray(subjects) && subjects.length ? subjects : null
       let after = list && list.find(x => x.name === subject)
-      if (!after || after.seconds <= beforeSec) {
+      if (!list || (beforeSec !== null && (!after || after.seconds <= beforeSec))) {
         await new Promise(r => setTimeout(r, 2000))
-        const again = await ipcRenderer.invoke('ypt-focus')
-        if (again.ok && !again.running) {
+        const again = await ipcRenderer.invoke('ypt-focus').catch(() => null)
+        if (again?.ok && !again.running && Array.isArray(again.subjects)) {
           list = again.subjects
           after = list.find(x => x.name === subject)
         }
       }
       if (list) yptSubjects = list
       let message
-      if (!after) {
+      if (beforeSec === null) {
+        message = '아씨, 이전부터 이어서 한 공부라 이번에 추가된 시간은 따로 계산하지 않았어욥.'
+      } else if (!after) {
         message = '아씨, 열품타 목록에서 과목을 못 찾아서 기록 확인을 못 했어욥'
       } else {
         const added = after.seconds - beforeSec
@@ -2244,7 +2285,7 @@
       if (!yptStudy || yptBusy) return
       const yes = document.getElementById('btn-action-yes')
       const no = document.getElementById('btn-action-no')
-      actionMsg.textContent = `아씨, ${yptStudy.subject} 공부 그만하시려구요?`
+      actionMsg.textContent = `아씨, ${yptStudy.subject ? yptStudy.subject + ' ' : ''}공부 그만하시려구요?`
       yes.onclick = () => { closeActionBubble(); stopStudy() }
       no.onclick = () => closeActionBubble()
       document.getElementById('action-btns').style.display = 'flex'
@@ -2284,7 +2325,7 @@
       }
       if (stop.subjects && stop.subjects.length) yptSubjects = stop.subjects
       const oldAfter = yptSubjects.find(x => x.name === old.subject)
-      const added = oldAfter ? oldAfter.seconds - old.beforeSec : 0
+      const added = oldAfter && old.beforeSec !== null ? oldAfter.seconds - old.beforeSec : 0
       const savedText = added > 0 ? `${old.subject} ${fmtKo(added)} 반영하고` : `${old.subject} 기록은 확인 못 했지만`
       const target = yptSubjects.find(x => x.name === s.name) || s
       const start = await ipcRenderer.invoke('ypt-start', s.name)
@@ -2308,6 +2349,19 @@
     // ────────────────────────────────────────────────────
 
     ipcRenderer.on('ypt-colors-changed', (event, c) => { yptColors = c || {} })
+    // 집중 모드 감시: 금지 앱·사이트를 오래 쓰면 두기가 알리고 (설정에 따라) 닫음
+    ipcRenderer.on('focus-guard', (event, { label, minutes, close }) => {
+      showBubble(close
+        ? `아씨, ${label} ${minutes}분 넘게 했어욥!\n5초 뒤에 두기가 닫을게욥`
+        : `아씨, ${label} ${minutes}분 넘게 했어욥!\n이제 공부하러 가욥`, 5000)
+    })
+    ipcRenderer.on('focus-guard-done', (event, { label, ok, pending }) => {
+      showBubble(!ok ? `아씨, ${label} 닫으려다 실패했어욥...`
+        : pending ? `아씨, ${label}이(가) 저장할지 물어봐욥!\n확인하고 닫아줘욥`
+        : `아씨, ${label} 닫았어욥! 공부해욥`, 4000)
+    })
+    ipcRenderer.on('focus-pile-notice', (_event, text) => { if (typeof text === 'string') showBubble(text, 3500) })
+    void observeStudyOnOpen()
   </script>
 </body>
 </html>

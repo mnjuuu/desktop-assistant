@@ -77,6 +77,12 @@
     }
     label.switch { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; }
     input[type=checkbox] { width: 16px; height: 16px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; min-height: 20px; }
+    .chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 4px 3px 9px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); font-size: 12px; }
+    .chip button { border: none; background: none; padding: 0 4px; font-size: 11px; color: var(--sub); cursor: pointer; }
+    input[type=number] { font: inherit; font-size: 12px; width: 56px; padding: 4px 6px; border-radius: 7px; border: 1px solid var(--line); background: var(--bg); color: var(--text); text-align: right; }
+    .sub-title { font-size: 12px; font-weight: 600; margin: 12px 0 2px; }
+    .focus-body.off { opacity: 0.45; pointer-events: none; }
     .colors { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; }
     .color-item { display: flex; align-items: center; gap: 8px; min-width: 0; }
     .color-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -123,6 +129,32 @@
       <button id="btn-notion-refresh">과목 새로고침</button>
     </div>
     <div class="status" id="notion-status"></div>
+  </section>
+
+  <section>
+    <h2>🎯 집중 모드</h2>
+    <p class="desc">열품타로 공부하는 동안, 막아 둔 앱이나 사이트를 정한 시간보다 오래 쓰면 두기가 와서 알려 줘요.</p>
+    <label class="switch"><span>공부 중 딴짓 감시하기</span><input type="checkbox" id="fg-enabled"></label>
+    <div class="focus-body" id="fg-body">
+      <div class="row" style="margin-top:10px">
+        <span class="grow">막아 둔 걸 이만큼 넘게 쓰면 반응</span>
+        <input type="number" id="fg-minutes" min="1" max="240" step="1"><span>분</span>
+      </div>
+      <label class="switch" style="margin-top:10px"><span>두기가 직접 닫기 <span class="muted">(앱은 종료, 사이트는 그 탭만 · 5초 전에 알려 줌)</span></span><input type="checkbox" id="fg-close"></label>
+      <label class="switch" style="margin-top:8px"><span>두기 머리 떨어뜨리기</span><input type="checkbox" id="fg-drop"></label>
+
+      <div class="sub-title">막을 앱</div>
+      <div class="chips" id="fg-apps"></div>
+      <div class="row" style="margin-top:6px"><div class="grow"></div><button id="btn-fg-app">앱 추가…</button></div>
+
+      <div class="sub-title">막을 사이트</div>
+      <div class="row" style="margin-top:4px">
+        <input class="grow" type="text" id="fg-site-input" placeholder="예) youtube.com, instagram.com">
+        <button id="btn-fg-site">추가</button>
+      </div>
+      <div class="chips" id="fg-sites"></div>
+      <p class="desc" style="margin-top:8px">사이트는 Safari·Chrome·Edge·웨일·Brave 등의 주소창을 읽어서 알아봐요. 하위 주소(m.youtube.com 등)도 포함돼요.</p>
+    </div>
   </section>
 
   <section>
@@ -179,6 +211,57 @@
       if (r.success) { showNotionSubjects(r.subjects); setStatus($('notion-status'), '과목 목록을 새로 불러왔어요.', 'ok') }
       else setStatus($('notion-status'), r.error === 'no_token' ? '토큰을 먼저 저장해 주세요.' : `실패: ${r.error}`, 'err')
     })
+
+    // 집중 모드
+    let fg = null
+    function chip(label, onRemove) {
+      const c = document.createElement('span')
+      c.className = 'chip'
+      c.append(label)
+      const x = document.createElement('button')
+      x.textContent = '✕'
+      x.title = '빼기'
+      x.addEventListener('click', onRemove)
+      c.appendChild(x)
+      return c
+    }
+    function renderFocus() {
+      $('fg-enabled').checked = fg.enabled
+      $('fg-body').classList.toggle('off', !fg.enabled)
+      $('fg-minutes').value = fg.minutes
+      $('fg-close').checked = fg.autoClose
+      $('fg-drop').checked = fg.dropHeads
+      const apps = $('fg-apps'); apps.innerHTML = ''
+      fg.apps.forEach((a, i) => apps.appendChild(chip(a.name, () => { fg.apps.splice(i, 1); saveFocus() })))
+      if (!fg.apps.length) apps.innerHTML = '<span class="muted">아직 없어요</span>'
+      const sites = $('fg-sites'); sites.innerHTML = ''
+      fg.sites.forEach((d, i) => sites.appendChild(chip(d, () => { fg.sites.splice(i, 1); saveFocus() })))
+      if (!fg.sites.length) sites.innerHTML = '<span class="muted">아직 없어요</span>'
+    }
+    async function saveFocus() {
+      fg = await ipcRenderer.invoke('focus-guard-set', fg)
+      renderFocus()
+    }
+    ipcRenderer.invoke('focus-guard-get').then(c => { fg = c; renderFocus() })
+    $('fg-enabled').addEventListener('change', e => { fg.enabled = e.target.checked; saveFocus() })
+    $('fg-close').addEventListener('change', e => { fg.autoClose = e.target.checked; saveFocus() })
+    $('fg-drop').addEventListener('change', e => { fg.dropHeads = e.target.checked; saveFocus() })
+    $('fg-minutes').addEventListener('change', e => { fg.minutes = e.target.value; saveFocus() })
+    $('btn-fg-app').addEventListener('click', async () => {
+      const picked = await ipcRenderer.invoke('focus-guard-pick-app')
+      for (const a of picked) if (!fg.apps.some(x => x.bundleId === a.bundleId)) fg.apps.push(a)
+      if (picked.length) saveFocus()
+    })
+    function addSites() {
+      const input = $('fg-site-input')
+      const items = input.value.split(/[,\s]+/).filter(Boolean)
+      if (!items.length) return
+      fg.sites.push(...items)
+      input.value = ''
+      saveFocus()
+    }
+    $('btn-fg-site').addEventListener('click', addSites)
+    $('fg-site-input').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) addSites() })
 
     // 열품타 색상
     let colors = {}

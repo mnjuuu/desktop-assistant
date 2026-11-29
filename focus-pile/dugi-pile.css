@@ -1,0 +1,6 @@
+.dugi-pile{position:absolute;inset:auto 12px 12px auto;width:0;height:0;pointer-events:none;z-index:5}
+.dugi-pile-arena{--pile-scale:1;position:absolute;right:0;bottom:0;width:480px;height:380px;transform:scale(var(--pile-scale));transform-origin:bottom right;pointer-events:none}
+.dugi-pile-head{position:absolute;top:0;left:0;margin:0;padding:0;border:0;background:transparent;border-radius:50%;color:inherit;pointer-events:auto;cursor:pointer;outline-offset:1px;touch-action:manipulation;-webkit-app-region:no-drag}
+.dugi-pile-head[hidden]{display:none}
+.dugi-pile-head img{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none;user-select:none}
+.dugi-pile-head:focus-visible{outline:2px solid #427363}

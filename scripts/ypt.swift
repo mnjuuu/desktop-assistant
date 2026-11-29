@@ -40,11 +40,13 @@ func frameOf(_ el: AXUIElement) -> CGRect {
     return CGRect(origin: p, size: s)
 }
 
-func yptApp(launch: Bool) -> NSRunningApplication? {
-    if let a = NSRunningApplication.runningApplications(withBundleIdentifier: YPT_BUNDLE).first { return a }
-    guard launch, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: YPT_BUNDLE) else { return nil }
+// 열품타를 앞으로 튀어나오지 않게 켬
+func openYPT() -> NSRunningApplication? {
+    guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: YPT_BUNDLE) else { return nil }
     let sem = DispatchSemaphore(value: 0)
-    NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) { _, _ in sem.signal() }
+    let config = NSWorkspace.OpenConfiguration()
+    config.activates = false
+    NSWorkspace.shared.openApplication(at: url, configuration: config) { _, _ in sem.signal() }
     _ = sem.wait(timeout: .now() + 10)
     for _ in 0..<30 {
         if let a = NSRunningApplication.runningApplications(withBundleIdentifier: YPT_BUNDLE).first { return a }
@@ -53,10 +55,22 @@ func yptApp(launch: Bool) -> NSRunningApplication? {
     return nil
 }
 
-let launch = args.contains("--launch") || (args.count > 1 && args[1] == "start")
-guard let app = yptApp(launch: launch) else { fail("ypt_not_running") }
-let axApp = AXUIElementCreateApplication(app.processIdentifier)
+func yptApp(launch: Bool) -> NSRunningApplication? {
+    if let a = NSRunningApplication.runningApplications(withBundleIdentifier: YPT_BUNDLE).first { return a }
+    return launch ? openYPT() : nil
+}
 
+let launch = args.contains("--launch") || (args.count > 1 && args[1] == "start")
+let prevFront = NSWorkspace.shared.frontmostApplication   // 되살린 뒤 쓰던 앱으로 포커스를 돌려놓기
+guard var app = yptApp(launch: launch) else { fail("ypt_not_running") }
+var axApp = AXUIElementCreateApplication(app.processIdentifier)
+
+// 열품타(아이패드 앱)는 창이 다른 데스크톱에 있거나 내려져 있으면 백그라운드로 멈춰서 화면 정보가 옛날 그대로고
+// 누르기도 처리하지 않음 → 지금 데스크톱에 창이 보이고 화면 요소가 살아 있을 때만 읽고 누름
+func onCurrentDesktop() -> Bool {
+    let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+    return list.contains { ($0[kCGWindowOwnerPID as String] as? Int32) == app.processIdentifier && ($0[kCGWindowLayer as String] as? Int) == 0 }
+}
 func collect() -> (window: CGRect, els: [El])? {
     guard let wins = attr(axApp, kAXWindowsAttribute) as? [AXUIElement], let win = wins.first else { return nil }
     var els: [El] = []
@@ -73,7 +87,62 @@ func collect() -> (window: CGRect, els: [El])? {
     return (frameOf(win), els)
 }
 
-// Flutter는 접근성 요청이 있어야 화면 요소를 만들어 줌 — 비어 있으면 깨우고 잠깐 기다림
+func labeledCount() -> Int {
+    guard let c = collect() else { return 0 }
+    return c.els.filter { $0.frame.minY > c.window.minY + 40 && !$0.label.isEmpty }.count
+}
+
+// 쓸 수 있는 상태(지금 데스크톱에 보이고 화면 요소가 살아 있음)가 될 때까지 기다림
+func waitUsable(_ seconds: Double) -> Bool {
+    let end = Date().addingTimeInterval(seconds)
+    var nudged = false
+    repeat {
+        if onCurrentDesktop() {
+            if labeledCount() >= 3 { return true }
+            if !nudged {   // Flutter는 접근성 요청이 있어야 화면 요소를 만들어 줌
+                nudged = true
+                for n in ["AXEnhancedUserInterface", "AXManualAccessibility"] {
+                    AXUIElementSetAttributeValue(axApp, n as CFString, kCFBooleanTrue)
+                }
+            }
+        }
+        usleep(300_000)
+    } while Date() < end
+    return false
+}
+
+// 창을 내렸다가 다시 올려서 지금 데스크톱으로 가져오고 앱을 깨움 (공부 중이어도 안전)
+func pullWindow() {
+    guard let w = (attr(axApp, kAXWindowsAttribute) as? [AXUIElement])?.first else { return }
+    AXUIElementSetAttributeValue(w, kAXMinimizedAttribute as CFString, kCFBooleanTrue)
+    usleep(700_000)
+    let w2 = (attr(axApp, kAXWindowsAttribute) as? [AXUIElement])?.first ?? w
+    AXUIElementSetAttributeValue(w2, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+}
+
+// 껐다 켜기 — 타이머가 안 도는 게 분명할 때(새로 시작하려는 때)만
+func relaunch() -> Bool {
+    app.terminate()
+    for _ in 0..<25 where !app.isTerminated { usleep(200_000) }
+    guard app.isTerminated, let fresh = openYPT() else { return false }
+    app = fresh
+    axApp = AXUIElementCreateApplication(fresh.processIdentifier)
+    return true
+}
+
+func restoreFocus() {
+    if let p = prevFront, p.bundleIdentifier != YPT_BUNDLE, !p.isTerminated { p.activate() }
+}
+
+if args.count > 1, args[1] != "dump", !waitUsable(3) {
+    // 조용히 복구: 창 끌어오기 → (새로 시작할 때만) 껐다 켜기
+    pullWindow()
+    var ok = waitUsable(4)
+    if !ok && launch, relaunch() { ok = waitUsable(10) }
+    restoreFocus()
+    if !ok { fail(onCurrentDesktop() ? "no_elements" : "ypt_hidden") }
+}
+
 func collectAwake() -> (window: CGRect, els: [El]) {
     for i in 0..<12 {
         if let c = collect(), c.els.filter({ $0.frame.minY > c.window.minY + 40 && !$0.label.isEmpty }).count >= 3 { return c }
