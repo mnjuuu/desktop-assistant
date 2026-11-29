@@ -77,6 +77,10 @@
     }
     label.switch { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; }
     input[type=checkbox] { width: 16px; height: 16px; }
+    select { font: inherit; font-size: 12px; padding: 5px 6px; border-radius: 7px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+    .tag-item { display: flex; align-items: center; gap: 7px; min-width: 0; }
+    .tag-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tag-item.off span { color: var(--sub); }
     .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; min-height: 20px; }
     .chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 4px 3px 9px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); font-size: 12px; }
     .chip button { border: none; background: none; padding: 0 4px; font-size: 11px; color: var(--sub); cursor: pointer; }
@@ -113,6 +117,31 @@
     <div class="row">
       <div class="grow path" id="mailbox-path">-</div>
       <button id="btn-mailbox">폴더 바꾸기</button>
+    </div>
+    <div class="sub-title">고르지 않고 닫은 알림을 다시 알려 주는 때</div>
+    <div class="row" style="margin-top:4px">
+      <select id="remind" class="grow">
+        <option value="1h">1시간 뒤</option>
+        <option value="21">오늘 밤 9시 (지났으면 내일 밤 9시)</option>
+        <option value="24h">24시간 뒤</option>
+        <option value="custom">기타 (직접 정하기)</option>
+      </select>
+      <span id="remind-custom" style="display:none"><input type="number" id="remind-hours" min="0.25" max="168" step="0.25"> 시간 뒤</span>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <span class="grow muted">예시로 띄워 보기 (우편함에는 기록 안 함)</span>
+      <button id="btn-preview-mail">알림 카드</button>
+      <button id="btn-preview-brief">오늘 브리핑</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>🏷 알림 태그</h2>
+    <p class="desc">맥 캘린더(구글 캘린더 연결)의 캘린더를 알림 태그로 써요. 체크한 캘린더만 색 태그로 보이고, 나머지는 회색 "기타"로 보여요. 캘린더를 추가하거나 이름을 바꾸면 자동으로 반영돼요. 일정 내용은 읽지 않아요.</p>
+    <div class="colors" id="tag-list"></div>
+    <div class="row" style="margin-top:10px">
+      <div class="grow status" id="tag-status" style="margin:0"></div>
+      <button id="btn-tags-load">맥 캘린더에서 불러오기</button>
     </div>
   </section>
 
@@ -210,6 +239,67 @@
       btn.disabled = false
       if (r.success) { showNotionSubjects(r.subjects); setStatus($('notion-status'), '과목 목록을 새로 불러왔어요.', 'ok') }
       else setStatus($('notion-status'), r.error === 'no_token' ? '토큰을 먼저 저장해 주세요.' : `실패: ${r.error}`, 'err')
+    })
+
+    // 우편함 알림
+    async function loadMail() {
+      const m = await ipcRenderer.invoke('mail-settings-get')
+      $('remind').value = m.remind
+      $('remind-hours').value = m.remindHours
+      $('remind-custom').style.display = m.remind === 'custom' ? '' : 'none'
+    }
+    async function saveMail() {
+      await ipcRenderer.invoke('mail-settings-set', { remind: $('remind').value, remindHours: $('remind-hours').value })
+      loadMail()
+    }
+    loadMail()
+    $('remind').addEventListener('change', saveMail)
+    $('remind-hours').addEventListener('change', saveMail)
+    $('btn-preview-mail').addEventListener('click', () => ipcRenderer.send('mail-preview', 'notify'))
+    $('btn-preview-brief').addEventListener('click', () => ipcRenderer.send('mail-preview', 'briefing'))
+
+    // 알림 태그 (맥 캘린더)
+    const TAG_STATUS = {
+      notDetermined: '아직 캘린더를 불러오지 않았어요. 버튼을 누르면 macOS가 캘린더 접근을 물어봐요.',
+      denied: '캘린더 접근이 꺼져 있어요. 시스템 설정 → 개인정보 보호 및 보안 → 캘린더에서 두기를 켜 주세요.',
+      restricted: '이 맥에서는 캘린더 접근이 제한돼 있어요.',
+      writeOnly: '캘린더 접근이 "추가만"으로 돼 있어요. 시스템 설정에서 "전체 접근"으로 바꿔 주세요.'
+    }
+    function renderTags(t) {
+      const box = $('tag-list')
+      box.innerHTML = ''
+      const names = Object.keys(t.map || {})
+      if (!names.length) {
+        box.innerHTML = '<span class="muted" style="grid-column: 1 / -1">불러온 캘린더가 없어요.</span>'
+      }
+      for (const name of names) {
+        const v = t.map[name]
+        const item = document.createElement('label')
+        item.className = 'tag-item' + (v.enabled ? '' : ' off')
+        const chk = document.createElement('input')
+        chk.type = 'checkbox'
+        chk.checked = v.enabled
+        chk.addEventListener('change', async () => renderTags({ ...(await ipcRenderer.invoke('tags-set', { name, enabled: chk.checked })), status: t.status }))
+        const col = document.createElement('input')
+        col.type = 'color'
+        col.value = v.color
+        col.addEventListener('change', async () => renderTags({ ...(await ipcRenderer.invoke('tags-set', { name, color: col.value })), status: t.status }))
+        const label = document.createElement('span')
+        label.textContent = name
+        label.title = v.account ? `${name} (${v.account})` : name
+        item.append(chk, col, label)
+        box.appendChild(item)
+      }
+      setStatus($('tag-status'), TAG_STATUS[t.status] || (names.length ? `캘린더 ${names.length}개` : ''), t.status === 'denied' ? 'err' : '')
+    }
+    ipcRenderer.invoke('tags-get').then(renderTags)
+    $('btn-tags-load').addEventListener('click', async () => {
+      const btn = $('btn-tags-load')
+      btn.disabled = true
+      setStatus($('tag-status'), '맥 캘린더를 읽는 중… (처음이면 macOS가 허용할지 물어봐요)')
+      const r = await ipcRenderer.invoke('tags-load')
+      btn.disabled = false
+      renderTags({ ...r, status: r.ok ? 'granted' : r.error })
     })
 
     // 집중 모드

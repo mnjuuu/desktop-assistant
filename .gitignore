@@ -7,6 +7,7 @@ out/
 scripts/ypt
 scripts/brightness
 scripts/focusguard
+scripts/calendars
 build/
 
 # 이 컴퓨터 전용 설정

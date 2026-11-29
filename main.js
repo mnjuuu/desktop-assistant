@@ -1,7 +1,7 @@
 // Electron에서 필요한 도구 두 개를 가져온다
 // app: 앱 전체의 생명주기 관리 (켜기/끄기)
 // BrowserWindow: 창을 만드는 도구
-const { app, BrowserWindow, ipcMain, Menu, MenuItem, dialog, shell, screen } = require('electron')
+const { app, BrowserWindow, ipcMain, Menu, MenuItem, dialog, shell, screen, powerMonitor } = require('electron')
 const { execFile, exec, spawn } = require('child_process')
 const path = require('path')
 const fs = require('fs')
@@ -31,37 +31,118 @@ let mainWin = null
 let mailboxWatcher = null
 let pollTimer = null
 
+const PRIORITIES = new Set(['P1', 'P2', 'P3'])
+const str = (v, max = 300) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
+const safeUrl = (u) => (/^https?:\/\//i.test(str(u, 2000)) ? str(u, 2000) : '')
+const validDate = (v) => (v && !Number.isNaN(new Date(v).getTime()) ? v : null)
+
+// 우편함 알림 한 건 → 화면에 쓸 모양으로 정리 (v1: 글 한 줄, v2: 우선순위·할 일·태그·출처·마감·링크)
+function normalizeNotification(d) {
+  if (!d || d.kind !== 'notification' || ![1, 2].includes(d.schemaVersion)) return null
+  const notificationId = str(d.notificationId, 120), taskId = str(d.taskId, 120)
+  if (!notificationId || !taskId) return null
+  const title = str(d.title) || str(d.text, 500)
+  if (!title) return null
+  return {
+    notificationId, taskId, test: d.test === true,
+    priority: PRIORITIES.has(d.priority) ? d.priority : null,
+    title, detail: str(d.detail, 500), tag: str(d.tag, 40), source: str(d.source, 40),
+    dueAt: validDate(d.dueAt), url: safeUrl(d.url),
+    createdAt: validDate(d.createdAt) || new Date(0).toISOString()
+  }
+}
+
 function checkInbox(inboxPath) {
   if (!mainWin) return
   const state = loadState()
+  state.deferred = state.deferred || {}
   const now = new Date()
   let files
   try { files = fs.readdirSync(inboxPath) } catch { return }
 
-  const pending = []
+  const byTask = new Map()
   for (const file of files) {
     if (!file.startsWith('notification--') || !file.endsWith('.json')) continue
     try {
-      const data = JSON.parse(fs.readFileSync(path.join(inboxPath, file), 'utf8'))
-      if (data.schemaVersion !== 1 || data.kind !== 'notification') continue
-      if (data.expiresAt && new Date(data.expiresAt) < now) continue
-      if (state.completed.includes(data.taskId)) continue
-      if (state.snoozed[data.taskId] && new Date(state.snoozed[data.taskId]) > now) continue
-      if (state.seen[data.notificationId]) continue
-      pending.push(data)
+      const raw = JSON.parse(fs.readFileSync(path.join(inboxPath, file), 'utf8'))
+      if (raw.expiresAt && new Date(raw.expiresAt) < now) continue
+      const n = normalizeNotification(raw)
+      if (!n) continue
+      if (state.completed.includes(n.taskId)) continue
+      if (state.snoozed[n.taskId] && new Date(state.snoozed[n.taskId]) > now) continue
+      if (state.seen[n.notificationId]) continue
+      if (state.deferred[n.notificationId] && new Date(state.deferred[n.notificationId]) > now) continue
+      const prev = byTask.get(n.taskId)
+      if (!prev || new Date(n.createdAt) > new Date(prev.createdAt)) byTask.set(n.taskId, n)   // 같은 할 일은 최신 하나만
     } catch { continue }
   }
-  if (pending.length > 0) mainWin.webContents.send('mailbox-notifications', pending)
+  if (byTask.size > 0) sendToRenderer('mailbox-notifications', [...byTask.values()])
+  checkBriefing(inboxPath)
 }
 
+// ── 오늘 브리핑 — 로그인·잠금 해제 때 오늘 날짜 것이 있으면 하루 한 번. 아직 없으면 도착할 때까지 지켜봄 ──
+function localDate(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+function readBriefing(inboxPath, date) {
+  try {
+    const d = JSON.parse(fs.readFileSync(path.join(inboxPath, `briefing--${date}.json`), 'utf8'))
+    if (d.kind !== 'briefing' || d.schemaVersion !== 1 || d.date !== date) return null
+    const items = (Array.isArray(d.items) ? d.items : []).map(it => ({
+      priority: PRIORITIES.has(it.priority) ? it.priority : null,
+      title: str(it.title), detail: str(it.detail, 500), tag: str(it.tag, 40), source: str(it.source, 40),
+      dueAt: validDate(it.dueAt), url: safeUrl(it.url)
+    })).filter(it => it.title)
+    return { date, test: d.test === true, text: str(d.text, 300), items }
+  } catch { return null }
+}
+let briefingWantedDate = null
+function inboxDir() {
+  const folder = loadConfig().mailboxFolder
+  return folder ? path.join(folder, 'inbox') : null
+}
+function checkBriefing(inboxPath = inboxDir()) {
+  const today = localDate()
+  if (!inboxPath || briefingWantedDate !== today) return
+  const b = readBriefing(inboxPath, today)
+  if (!b) return
+  const st = loadState()
+  st.briefingShownDate = today
+  saveState(st)
+  briefingWantedDate = null
+  sendToRenderer('mailbox-briefing', { briefing: b, auto: true })
+}
+function wantBriefing() {
+  const today = localDate()
+  if (loadState().briefingShownDate === today) return
+  briefingWantedDate = today
+  checkBriefing()
+}
+function showTodayBriefing() {
+  const dir = inboxDir()
+  const b = dir ? readBriefing(dir, localDate()) : null
+  if (b) sendToRenderer('mailbox-briefing', { briefing: b, auto: false })
+  else sendToRenderer('mailbox-no-briefing')
+}
+
+// Drive가 아직 안 열렸으면 우편함 폴더가 생길 때까지 1분마다 다시 확인
+let mailboxRetry = null
 function startMailboxWatcher(mailboxFolder) {
   if (mailboxWatcher) { mailboxWatcher.close(); mailboxWatcher = null }
   if (pollTimer) { clearInterval(pollTimer); pollTimer = null }
+  if (mailboxRetry) { clearTimeout(mailboxRetry); mailboxRetry = null }
   const inboxPath = path.join(mailboxFolder, 'inbox')
-  if (!fs.existsSync(inboxPath)) return
+  if (!fs.existsSync(inboxPath)) {
+    mailboxRetry = setTimeout(() => startMailboxWatcher(mailboxFolder), 60 * 1000)
+    return
+  }
   checkInbox(inboxPath)
-  mailboxWatcher = fs.watch(inboxPath, () => checkInbox(inboxPath))
+  try { mailboxWatcher = fs.watch(inboxPath, () => checkInbox(inboxPath)) } catch {}
   pollTimer = setInterval(() => checkInbox(inboxPath), 5 * 60 * 1000)
+}
+function recheckInbox() {
+  const dir = inboxDir()
+  if (dir && fs.existsSync(dir)) checkInbox(dir)
 }
 
 // 창을 만드는 함수
@@ -152,6 +233,11 @@ app.whenReady().then(() => {
   screen.on('display-removed', rescueIfOffscreen)
   screen.on('display-metrics-changed', rescueIfOffscreen)
   const config = loadConfig()
+  mainWin.webContents.once('did-finish-load', () => { wantBriefing(); recheckInbox() })
+  powerMonitor.on('unlock-screen', () => { wantBriefing(); recheckInbox() })
+  powerMonitor.on('resume', () => recheckInbox())
+  refreshCalendars(false)
+  setInterval(() => refreshCalendars(false), 30 * 60 * 1000)
   // 로그인 시 자동 시작 (설정 창에서 끌 수 있음) — 개발용 실행(npm start)은 등록하지 않음
   if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: config.openAtLogin !== false })
   if (config.mailboxFolder) startMailboxWatcher(config.mailboxFolder)
@@ -200,6 +286,7 @@ ipcMain.on('show-context-menu', (event, opts = {}) => {
   menu.append(new MenuItem({ label: '🧧 액막이 두기', click: () => event.sender.send('play-dugi-motion', 'A5') }))
   menu.append(new MenuItem({ label: '🍠 고구마 두기', click: () => event.sender.send('play-dugi-motion', 'A4') }))
   menu.append(new MenuItem({ type: 'separator' }))
+  menu.append(new MenuItem({ label: '📋 오늘 브리핑', click: showTodayBriefing }))
   menu.append(new MenuItem({ label: '⚙️ 설정…', click: openSettings }))
   menu.append(new MenuItem({ type: 'separator' }))
   menu.append(new MenuItem({ label: '종료', click: () => app.quit() }))
@@ -320,7 +407,7 @@ ipcMain.on('write-receipt', (event, { notificationId, taskId, action, snoozeUnti
   }
 
   const state = loadState()
-  state.seen[notificationId] = true
+  if (action !== 'snoozed') state.seen[notificationId] = true
   if (action === 'completed') {
     if (!state.completed.includes(taskId)) state.completed.push(taskId)
     delete state.snoozed[taskId]
@@ -328,6 +415,127 @@ ipcMain.on('write-receipt', (event, { notificationId, taskId, action, snoozeUnti
     state.snoozed[taskId] = receipt.snoozeUntil
   }
   saveState(state)
+})
+
+// 고르지 않고 카드를 닫은 알림 → 설정한 간격 뒤에 다시 알려 줌
+const MAIL_DEFAULTS = { remind: '1h', remindHours: 3 }
+function mailSettings() { return { ...MAIL_DEFAULTS, ...(loadConfig().mail || {}) } }
+function remindUntil(cfg = mailSettings(), now = new Date()) {
+  if (cfg.remind === '21') {
+    const t = new Date(now); t.setHours(21, 0, 0, 0)
+    if (t <= now) t.setDate(t.getDate() + 1)
+    return t
+  }
+  const hours = cfg.remind === '24h' ? 24 : cfg.remind === 'custom' ? Math.max(0.25, Number(cfg.remindHours) || 3) : 1
+  return new Date(now.getTime() + hours * 3600 * 1000)
+}
+ipcMain.on('mailbox-defer', (event, { notificationIds = [] }) => {
+  const state = loadState()
+  state.deferred = state.deferred || {}
+  const until = remindUntil().toISOString()
+  for (const id of notificationIds) if (typeof id === 'string') state.deferred[id] = until
+  const cutoff = Date.now() - 7 * 24 * 3600 * 1000   // 오래된 기록 정리
+  for (const [id, t] of Object.entries(state.deferred)) if (new Date(t).getTime() < cutoff) delete state.deferred[id]
+  saveState(state)
+})
+ipcMain.handle('mail-settings-get', () => mailSettings())
+ipcMain.handle('mail-settings-set', (event, next) => {
+  const c = loadConfig()
+  const remind = ['1h', '21', '24h', 'custom'].includes(next.remind) ? next.remind : '1h'
+  c.mail = { remind, remindHours: Math.min(168, Math.max(0.25, Number(next.remindHours) || 3)) }
+  saveConfig(c)
+  broadcast('mail-settings-changed', c.mail)
+  return c.mail
+})
+
+// ── 알림 태그 — 맥 캘린더(구글 캘린더 연결됨)의 캘린더 이름·색. 체크한 것만 색 태그, 나머지는 회색 "기타" ──
+function calendarTool() {
+  const bin = path.join(__dirname, 'scripts', 'calendars')
+  if (fs.existsSync(bin)) return Promise.resolve(bin)
+  return new Promise(resolve => {
+    execFile('swiftc', ['-O', path.join(__dirname, 'scripts', 'calendars.swift'), '-o', bin], { timeout: 180000 }, (err, so, se) => {
+      if (err) { console.error('[calendar] 컴파일 실패:', se); resolve(null) } else resolve(bin)
+    })
+  })
+}
+async function runCalendars(cmd) {
+  const bin = await calendarTool()
+  if (!bin) return { ok: false, error: 'helper_missing' }
+  return new Promise(resolve => {
+    execFile(bin, [cmd], { timeout: 130000 }, (err, stdout) => {
+      try { resolve(JSON.parse(String(stdout || '').trim().split('\n').pop())) } catch { resolve({ ok: false, error: 'helper_failed' }) }
+    })
+  })
+}
+// prompt=false면 이미 허용된 경우에만 읽음 (권한 창은 설정에서 직접 누를 때만)
+async function refreshCalendars(prompt = false) {
+  if (!prompt) {
+    const st = await runCalendars('status')
+    if (!st.ok || st.status !== 'granted') return { ok: false, error: st.status || st.error }
+  }
+  const res = await runCalendars('list')
+  if (res.ok) {
+    const c = loadConfig()
+    c.tagCalendars = res.calendars
+    saveConfig(c)
+    broadcast('tags-changed', tagMap())
+  }
+  return res
+}
+// 화면에 쓰는 태그 표: { loaded, map: { 캘린더이름: { enabled, color } } } — 새로 생긴 캘린더는 기본 체크
+function tagMap() {
+  const c = loadConfig()
+  const prefs = c.tagPrefs || {}
+  const map = {}
+  for (const cal of c.tagCalendars || []) {
+    const p = prefs[cal.name] || {}
+    map[cal.name] = { enabled: p.enabled !== false, color: p.color || cal.color, account: cal.account }
+  }
+  return { loaded: Array.isArray(c.tagCalendars) && c.tagCalendars.length > 0, map }
+}
+ipcMain.handle('tags-get', async () => ({ ...tagMap(), status: (await runCalendars('status')).status || 'unknown' }))
+ipcMain.handle('tags-load', async () => { const r = await refreshCalendars(true); return { ...r, ...tagMap() } })
+ipcMain.handle('tags-set', (event, { name, enabled, color }) => {
+  const c = loadConfig()
+  c.tagPrefs = c.tagPrefs || {}
+  const p = c.tagPrefs[name] || {}
+  if (typeof enabled === 'boolean') p.enabled = enabled
+  if (typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color)) p.color = color
+  c.tagPrefs[name] = p
+  saveConfig(c)
+  const m = tagMap()
+  broadcast('tags-changed', m)
+  return m
+})
+
+// ── 미리보기 — 예시 데이터로 카드만 띄움 (Drive 우편함에는 쓰지 않음, 버튼을 눌러도 기록 안 함) ──
+function previewTags() {
+  const names = Object.entries(tagMap().map).filter(([, v]) => v.enabled).map(([k]) => k)
+  return names.length >= 3 ? names : ['학교', '수업', '근로', '개인']
+}
+ipcMain.on('mail-preview', (event, kind) => {
+  const t = previewTags()
+  const at = (h, m = 0, addDays = 0) => { const d = new Date(); d.setDate(d.getDate() + addDays); d.setHours(h, m, 0, 0); return d.toISOString() }
+  if (kind === 'briefing') {
+    sendToRenderer('mailbox-briefing', { auto: false, briefing: { date: localDate(), preview: true,
+      text: '오늘 할 일이 많네요... 급한 것만 8개예요. 하나씩 같이 해 봐요',
+      items: [
+        { priority: 'P1', tag: t[1], title: '인공지능개론 과제 3 제출', source: 'I-Class', dueAt: at(23, 59), url: 'https://example.com' },
+        { priority: 'P1', tag: t[1], title: '논리회로 7주차 강의 시청', source: 'I-Class', dueAt: at(23, 59, 1) },
+        { priority: 'P1', tag: t[3] || t[0], title: '병원 예약 — 13:20 출발', source: 'calendar', dueAt: at(14, 0) },
+        { priority: 'P2', tag: t[2] || t[0], title: '근로 시간표 제출', source: 'mail', dueAt: at(18, 0, 2) },
+        { priority: 'P2', tag: t[0], title: 'I-Class 새 공지: 기말 범위', source: 'I-Class', url: 'https://example.com' },
+        { priority: 'P2', tag: '동아리', title: '동아리 회비 입금', source: 'kakao' },
+        { priority: 'P3', tag: t[3] || t[0], title: '택배 수령', source: 'mail' },
+        { priority: 'P3', tag: t[0], title: '도서관 책 반납', source: 'calendar', dueAt: at(18, 0, 4) }
+      ] } })
+  } else {
+    sendToRenderer('mailbox-notifications', [
+      { notificationId: 'preview-1', taskId: 'preview-1', preview: true, priority: 'P1', tag: t[1], title: '인공지능개론 과제 3 제출', detail: 'I-Class 과제 — 아직 제출 안 함, 오늘 마감이에요', source: 'I-Class', dueAt: at(23, 59), url: 'https://example.com', createdAt: new Date().toISOString() },
+      { notificationId: 'preview-2', taskId: 'preview-2', preview: true, priority: 'P2', tag: t[2] || t[0], title: '근로 시간표 제출', detail: '학생지원팀 메일 — 다음 학기 근로 가능 시간 회신', source: 'mail', dueAt: at(18, 0, 2), createdAt: new Date().toISOString() },
+      { notificationId: 'preview-3', taskId: 'preview-3', preview: true, priority: 'P2', tag: t[0], title: 'I-Class 새 공지: 기말고사 범위 안내', source: 'I-Class', url: 'https://example.com', createdAt: new Date().toISOString() }
+    ])
+  }
 })
 
 // 확인만 누른 경우 (말풍선 닫기, 완료 아님)

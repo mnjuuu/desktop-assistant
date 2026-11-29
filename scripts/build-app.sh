@@ -22,6 +22,7 @@ echo "1/6 도우미 프로그램 컴파일 (열품타, 밝기, 집중 모드)"
 swiftc -O scripts/ypt.swift -o scripts/ypt
 swiftc -O scripts/brightness.swift -o scripts/brightness
 swiftc -O scripts/focusguard.swift -o scripts/focusguard
+swiftc -O scripts/calendars.swift -o scripts/calendars
 
 echo "2/6 Electron 복사"
 rm -rf "$OUT"
@@ -35,7 +36,7 @@ cp main.js index.html settings.html package.json "$RES/app/"
 ditto assets "$RES/app/assets"
 ditto focus-pile "$RES/app/focus-pile"
 ditto docs "$RES/app/docs"
-cp scripts/ypt scripts/brightness scripts/focusguard scripts/ypt.swift scripts/brightness.swift scripts/focusguard.swift "$RES/app/scripts/"
+cp scripts/ypt scripts/brightness scripts/focusguard scripts/calendars scripts/ypt.swift scripts/brightness.swift scripts/focusguard.swift scripts/calendars.swift "$RES/app/scripts/"
 ditto node_modules/marked "$RES/app/node_modules/marked"
 find "$RES/app" -name .DS_Store -delete
 
@@ -58,6 +59,12 @@ for s in 16 32 128 256 512; do
   sips -z $s $s "$SRC" --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
   d=$((s * 2))
   [ $d -le 512 ] && sips -z $d $d "$SRC" --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
+done
+# 캘린더 권한 창에 보일 설명 (캘린더 이름·색만 읽음)
+CAL_MSG="캘린더 이름과 색을 우편함 알림 태그로 쓰기 위해 읽어요. 일정 내용은 읽지 않아요."
+for key in NSCalendarsUsageDescription NSCalendarsFullAccessUsageDescription; do
+  /usr/libexec/PlistBuddy -c "Delete :$key" "$PLIST" 2>/dev/null || true
+  /usr/libexec/PlistBuddy -c "Add :$key string $CAL_MSG" "$PLIST"
 done
 iconutil -c icns "$ICONSET" -o "$RES/dugi.icns"
 rm -rf "$ICONSET" "$RES/electron.icns"

@@ -21,6 +21,8 @@
     }
 
     /* 가장자리 숨기기: 창 전체 캔버스 (숨었을 때만 표시) */
+    /* 숨어 있는 동안엔 캔버스 말고 전부 가림 (하던 일은 계속, 꺼내면 그대로 다시 보임) */
+    body.docked > *:not(#edge-canvas) { visibility: hidden !important; }
     #edge-canvas {
       position: fixed;
       left: 0;
@@ -226,29 +228,29 @@
     }
 
     /* 메일박스 알림 말풍선 */
-    #notif-bubble {
+    /* 우편함 카드 — 새 알림·오늘 브리핑 겸용. 접힌 목록, 줄을 눌러야 펼쳐짐 */
+    #mail-card {
       position: absolute;
       bottom: 168px;
-      z-index: 20;
       left: 50%;
-      width: 158px;
-      margin-left: -79px;
+      width: 300px;
+      margin-left: -150px;
+      box-sizing: border-box;
+      padding: 10px 10px 8px 12px;
       background: var(--glass);
       border: 0.5px solid rgba(255, 255, 255, 0.85);
-      border-radius: 12px;
-      padding: 8px 10px 6px;
-      font-size: 11px;
+      border-radius: 14px;
+      box-shadow: 0 6px 22px rgba(0, 0, 0, 0.14);
       font-family: var(--font);
-      line-height: 1.5;
+      font-size: 12px;
       color: #222;
-      box-shadow: 0 4px 16px rgba(0,0,0,0.12);
-      pointer-events: auto;
-      -webkit-app-region: no-drag;
-      transform-origin: bottom center;
+      z-index: 24;
       display: none;
+      transform-origin: bottom center;
+      -webkit-app-region: no-drag;
     }
-
-    #notif-bubble::after {
+    #mail-card.show { display: block; animation: balloon-in 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) forwards; }
+    #mail-card::after {
       content: '';
       position: absolute;
       bottom: -7px;
@@ -258,37 +260,47 @@
       border-bottom: none;
       border-top-color: var(--glass);
     }
-
-    #notif-bubble.show {
-      display: block;
-      animation: balloon-in 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    #mail-close { position: absolute; top: 6px; right: 7px; width: 20px; height: 20px; border: none; border-radius: 50%; background: none; color: #999; font-size: 11px; cursor: pointer; }
+    #mail-close:hover { background: rgba(0, 0, 0, 0.06); color: #555; }
+    #mail-head { display: flex; gap: 6px; align-items: flex-start; padding-right: 18px; margin-bottom: 5px; font-size: 12.5px; line-height: 1.45; word-break: keep-all; }
+    #mail-head::before { content: ''; flex: none; width: 6px; height: 6px; margin-top: 6px; border-radius: 50%; background: #e8833a; }
+    #mail-list { max-height: 300px; overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
+    .mrow { padding: 6px 4px; border-top: 0.5px solid var(--glass-line); border-radius: 8px; cursor: pointer; transition: opacity .22s, transform .22s; }
+    .mrow:hover { background: rgba(255, 255, 255, 0.45); }
+    .mrow.open { background: rgba(255, 255, 255, 0.62); border-top-color: transparent; cursor: default; }
+    .mrow.leaving { opacity: 0; transform: translateX(14px); }
+    .ml1 { display: flex; align-items: center; gap: 5px; min-width: 0; }
+    .mp { flex: none; padding: 1px 5px; border-radius: 5px; font-size: 10.5px; font-weight: 700; }
+    .mp.P1 { background: rgba(226, 75, 74, 0.16); color: #a32d2d; }
+    .mp.P2 { background: rgba(239, 159, 39, 0.2); color: #854f0b; }
+    .mp.P3 { background: rgba(0, 0, 0, 0.06); color: #5f5e5a; }
+    .mtag {
+      flex: none; max-width: 64px; padding: 1px 6px; border-radius: 9px; font-size: 10.5px;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      background: color-mix(in srgb, var(--tag, #8a8a8a) 20%, transparent);
+      color: color-mix(in srgb, var(--tag, #8a8a8a) 62%, #000);
     }
-
-    #notif-text {
-      margin-bottom: 6px;
-      word-break: keep-all;
+    .mtitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mrow.open .mtitle { white-space: normal; word-break: keep-all; }
+    .mchev { flex: none; color: #aaa; font-size: 12px; transition: transform .15s; }
+    .mrow.open .mchev { transform: rotate(90deg); }
+    .mmeta { margin-top: 2px; padding-left: 1px; font-size: 10.5px; color: #888; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mrow.open .mmeta { white-space: normal; }
+    .mmeta .due { color: #c0392b; }
+    .mmeta .lnk { color: #2f6db3; cursor: pointer; }
+    .mdetail { margin-top: 5px; font-size: 11px; line-height: 1.45; color: #555; white-space: pre-wrap; word-break: keep-all; }
+    .macts { display: flex; gap: 5px; margin-top: 7px; }
+    .macts button, .msnz button {
+      flex: 1; padding: 4px 0; border: 0.5px solid rgba(0, 0, 0, 0.14); border-radius: 7px;
+      background: rgba(255, 255, 255, 0.72); color: #333; font-family: var(--font); font-size: 11px; cursor: pointer;
     }
-
-    #notif-buttons {
-      display: flex;
-      gap: 4px;
-      justify-content: center;
-    }
-
-    #notif-buttons button {
-      flex: 1;
-      padding: 3px 0;
-      border: 1px solid #ddd;
-      border-radius: 6px;
-      background: #f5f5f5;
-      font-size: 10px;
-      cursor: pointer;
-      -webkit-app-region: no-drag;
-    }
-
-    #notif-buttons button:hover { background: #e8e8e8; }
-    #notif-buttons .btn-done { background: #222; color: #fff; border-color: #222; }
-    #notif-buttons .btn-done:hover { background: #444; }
+    .macts button:hover, .msnz button:hover { background: #fff; }
+    .macts button.primary { background: #222; color: #fff; border-color: #222; }
+    .msnz { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-top: 6px; }
+    .msnz .custom { grid-column: 1 / -1; display: flex; gap: 5px; }
+    .msnz input { flex: 1; min-width: 0; padding: 3px 5px; border: 0.5px solid rgba(0, 0, 0, 0.18); border-radius: 6px; background: rgba(255, 255, 255, 0.85); font-family: var(--font); font-size: 11px; }
+    #mail-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 2px; padding-top: 6px; border-top: 0.5px solid var(--glass-line); font-size: 10.5px; color: #888; }
+    #mail-more { padding: 0; border: none; background: none; color: #666; font-family: var(--font); font-size: 10.5px; text-decoration: underline; cursor: pointer; }
 
     #timer {
       font-variant-numeric: tabular-nums;
@@ -512,7 +524,7 @@
     #study-widget.show { display: flex; }
     #study-time {
       font-variant-numeric: tabular-nums; font-family: var(--font); font-size: 12px; font-weight: 600; }
-    body.studying #bubble, body.studying #action-bubble, body.studying #notif-bubble, body.studying #ypt-picker { bottom: 194px; }
+    body.studying #bubble, body.studying #action-bubble, body.studying #mail-card, body.studying #ypt-picker { bottom: 194px; }
 
     #ypt-picker {
       position: absolute;
@@ -670,13 +682,11 @@
     </div>
   </div>
   <div id="bubble"></div>
-  <div id="notif-bubble">
-    <div id="notif-text"></div>
-    <div id="notif-buttons">
-      <button id="btn-seen">확인</button>
-      <button id="btn-snooze">나중에</button>
-      <button id="btn-done" class="btn-done">완료</button>
-    </div>
+  <div id="mail-card">
+    <button id="mail-close" aria-label="닫기">✕</button>
+    <div id="mail-head"></div>
+    <div id="mail-list"></div>
+    <div id="mail-foot"><span id="mail-foot-text"></span><button id="mail-more"></button></div>
   </div>
   <div id="timer">00:00</div>
   <div id="notif-badge"></div>
@@ -973,11 +983,11 @@
 
     // 액막이: 30분마다, 고구마: 60분마다 (유휴 상태일 때만)
     setInterval(() => {
-      if (isIdle && !yptStudy) playMotion('A3', () => { isIdle = true; playMotion(getIdleMotion()) })
+      if (isIdle && !yptStudy && !edge) playMotion('A3', () => { isIdle = true; playMotion(getIdleMotion()) })
     }, 30 * 60 * 1000)
 
     setInterval(() => {
-      if (isIdle && !yptStudy) playMotion('A4', () => { isIdle = true; playMotion(getIdleMotion()) })
+      if (isIdle && !yptStudy && !edge) playMotion('A4', () => { isIdle = true; playMotion(getIdleMotion()) })
     }, 60 * 60 * 1000)
 
     // 우클릭 → 네이티브 메뉴 (main.js에서 처리)
@@ -1091,72 +1101,268 @@
       })
     }
 
-    // ── 메일박스 알림 ──────────────────────────────────
-    const notifBubble = document.getElementById('notif-bubble')
-    const notifText   = document.getElementById('notif-text')
-    const notifBadge  = document.getElementById('notif-badge')
-    let notifQueue = []
-    let currentNotif = null
-    let notifAutoTimer = null
+    // ── 우편함 카드 (새 알림·오늘 브리핑) ──────────────────────
+    // 닷이 보낸 알림을 접힌 목록으로 보여 주고, 줄을 눌러야 읽음·미루기·완료가 펼쳐짐. 고른 줄만 사라지고
+    // 고르지 않고 닫으면 설정한 간격 뒤 다시 알림. 공부 중엔 바로(전화 모션 → 공부 복귀), PDF·블로그 작업 중엔 끝난 뒤
+    const mailCard = document.getElementById('mail-card')
+    const mailHead = document.getElementById('mail-head')
+    const mailList = document.getElementById('mail-list')
+    const mailFootText = document.getElementById('mail-foot-text')
+    const mailMore = document.getElementById('mail-more')
+    const notifBadge = document.getElementById('notif-badge')
+    const mailWaiting = new Map()   // 아직 못 보여 준 알림 (notificationId → 알림)
+    let mailItems = []              // 카드에 떠 있는 알림
+    let mailMode = null             // 'notify' | 'briefing'
+    let currentBriefing = null
+    let briefingWaiting = null
+    let briefingAll = false
+    let mailOpenId = null           // 펼친 줄
+    let snoozeOpenFor = null        // 미루기 시간 고르는 줄
+    let phoneBusy = false
+    let currentNotif = null         // 카드가 떠 있으면 truthy (숨기기·메뉴 등 다른 동작을 막는 데 씀)
+    let mailCfg = { remind: '1h', remindHours: 3 }
+    let tagCfg = { loaded: false, map: {} }
+    ipcRenderer.invoke('mail-settings-get').then(c => { mailCfg = c })
+    ipcRenderer.on('mail-settings-changed', (e, c) => { mailCfg = c; if (mailMode) renderMail() })
+    ipcRenderer.invoke('tags-get').then(t => { tagCfg = t; if (mailMode) renderMail() })
+    ipcRenderer.on('tags-changed', (e, t) => { tagCfg = { ...tagCfg, ...t }; if (mailMode) renderMail() })
 
-    function showNextNotif() {
-      if (edge) return   // 숨어 있는 동안은 미루고, 나오면 다시 보여 줌
-      if (currentNotif || notifQueue.length === 0) return
-      if (bubbleEl.classList.contains('show')) {
-        setTimeout(showNextNotif, 1000)
-        return
-      }
-      currentNotif = notifQueue.shift()
-      updateBadge()
+    const PRIO = { P1: 0, P2: 1, P3: 2 }
+    const dueMs = (x) => (x.dueAt ? new Date(x.dueAt).getTime() : 9e15)
+    const byPriority = (a, b) => ((PRIO[a.priority] ?? 3) - (PRIO[b.priority] ?? 3)) || (dueMs(a) - dueMs(b))
+    const WEEK = ['일', '월', '화', '수', '목', '금', '토']
 
-      // E1(1.6배 느리게) → E2 → 말풍선 표시 → 10초 후 자동닫기
-      characterEl.classList.add('notif-active')
-      playMotion('E1', () => {
-        playMotion('E2', null, 1.6)
-        notifText.textContent = currentNotif.text
-        notifBubble.classList.remove('show')
-        void notifBubble.offsetWidth
-        notifBubble.classList.add('show')
-        notifAutoTimer = setTimeout(() => dismissNotif('seen'), 10000)
-      }, 1.6)
+    function at9pm(now = new Date()) {
+      const t = new Date(now); t.setHours(21, 0, 0, 0)
+      if (t <= now) t.setDate(t.getDate() + 1)
+      return t
+    }
+    const nineLabel = () => (new Date().getHours() >= 21 ? '내일 밤 9시' : '오늘 밤 9시')
+    function remindLabel() {
+      if (mailCfg.remind === '21') return nineLabel()
+      if (mailCfg.remind === '24h') return '24시간 뒤'
+      if (mailCfg.remind === 'custom') return `${mailCfg.remindHours}시간 뒤`
+      return '1시간 뒤'
+    }
+    function dueText(iso) {
+      const d = new Date(iso), now = new Date()
+      if (d < now) return { text: '마감 지남', urgent: true }
+      const day0 = new Date(now); day0.setHours(0, 0, 0, 0)
+      const days = Math.floor((d - day0) / 86400000)
+      const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+      const when = days === 0 ? '오늘' : days === 1 ? '내일' : days < 7 ? WEEK[d.getDay()] + '요일' : `${d.getMonth() + 1}/${d.getDate()}`
+      return { text: `${when} ${hm} 마감`, urgent: d - now < 24 * 3600000 }
+    }
+    // 태그: 캘린더를 불러오기 전엔 이름 그대로 회색, 불러온 뒤엔 체크한 캘린더만 색 태그·나머지는 "기타"
+    function tagChip(tag) {
+      if (!tag) return null
+      const el = document.createElement('span')
+      el.className = 'mtag'
+      const t = tagCfg.map && tagCfg.map[tag]
+      if (!tagCfg.loaded) el.textContent = tag
+      else if (t && t.enabled) { el.textContent = tag; el.style.setProperty('--tag', t.color) }
+      else el.textContent = '기타'
+      el.title = tag
+      return el
     }
 
-    function dismissNotif(action) {
-      if (!currentNotif) return
-      clearTimeout(notifAutoTimer)
-      const n = currentNotif
-      currentNotif = null
-      notifBubble.classList.remove('show')
-
-      if (action === 'seen') {
-        ipcRenderer.send('mark-seen', { notificationId: n.notificationId })
-      } else {
-        ipcRenderer.send('write-receipt', {
-          notificationId: n.notificationId,
-          taskId: n.taskId,
-          action,
-          test: n.test || false
-        })
+    function buildRow(it, id, interactive) {
+      const row = document.createElement('div')
+      row.className = 'mrow' + (mailOpenId === id ? ' open' : '')
+      row.dataset.id = id
+      const l1 = document.createElement('div')
+      l1.className = 'ml1'
+      if (it.priority) { const p = document.createElement('span'); p.className = 'mp ' + it.priority; p.textContent = it.priority; l1.appendChild(p) }
+      const chip = tagChip(it.tag)
+      if (chip) l1.appendChild(chip)
+      const title = document.createElement('span')
+      title.className = 'mtitle'
+      title.textContent = it.title
+      const chev = document.createElement('span')
+      chev.className = 'mchev'
+      chev.textContent = '›'
+      l1.append(title, chev)
+      row.appendChild(l1)
+      const meta = document.createElement('div')
+      meta.className = 'mmeta'
+      const add = (node) => { if (meta.childNodes.length) meta.append(' · '); meta.append(node) }
+      if (it.source) add(it.source)
+      if (it.dueAt) {
+        const d = dueText(it.dueAt)
+        const sp = document.createElement('span')
+        if (d.urgent) sp.className = 'due'
+        sp.textContent = d.text
+        add(sp)
       }
-      characterEl.classList.remove('notif-active')
-      // E3: 1.6배 느리게, 수화기 내리고 A2 복귀
-      playMotion('E3', () => { isIdle = true; playMotion(getIdleMotion()) }, 1.6)
-      setTimeout(showNextNotif, 800)
+      if (it.url) {
+        const a = document.createElement('span')
+        a.className = 'lnk'
+        a.textContent = '원문 ↗'
+        a.addEventListener('click', (e) => { e.stopPropagation(); if (/^https?:\/\//i.test(it.url)) ipcRenderer.invoke('open-url', it.url) })
+        add(a)
+      }
+      if (meta.childNodes.length) row.appendChild(meta)
+      if (mailOpenId === id) {
+        if (it.detail) { const d = document.createElement('div'); d.className = 'mdetail'; d.textContent = it.detail; row.appendChild(d) }
+        if (interactive) row.appendChild(buildActions(it))
+      }
+      row.addEventListener('click', () => { mailOpenId = mailOpenId === id ? null : id; snoozeOpenFor = null; renderMail() })
+      return row
+    }
+
+    function buildActions(it) {
+      const wrap = document.createElement('div')
+      wrap.addEventListener('click', (e) => e.stopPropagation())
+      const btn = (label, fn, cls) => { const x = document.createElement('button'); x.textContent = label; if (cls) x.className = cls; x.addEventListener('click', fn); return x }
+      const acts = document.createElement('div')
+      acts.className = 'macts'
+      acts.append(
+        btn('읽음', () => resolveMail(it, 'seen')),
+        btn('미루기', () => { snoozeOpenFor = snoozeOpenFor === it.notificationId ? null : it.notificationId; renderMail() }),
+        btn('완료', () => resolveMail(it, 'completed'), 'primary'))
+      wrap.appendChild(acts)
+      if (snoozeOpenFor === it.notificationId) {
+        const g = document.createElement('div')
+        g.className = 'msnz'
+        const later = (ms) => new Date(Date.now() + ms).toISOString()
+        g.append(
+          btn('1시간 뒤', () => resolveMail(it, 'snoozed', later(3600000))),
+          btn(nineLabel(), () => resolveMail(it, 'snoozed', at9pm().toISOString())),
+          btn('24시간 뒤', () => resolveMail(it, 'snoozed', later(86400000))))
+        const custom = document.createElement('div')
+        custom.className = 'custom'
+        const input = document.createElement('input')
+        input.type = 'datetime-local'
+        const d0 = new Date(Date.now() + 3 * 3600000)
+        input.value = new Date(d0.getTime() - d0.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+        custom.append(input, btn('기타 시간으로', () => {
+          const t = new Date(input.value)
+          if (!Number.isNaN(t.getTime()) && t > new Date()) resolveMail(it, 'snoozed', t.toISOString())
+          else input.style.borderColor = '#e74c3c'
+        }))
+        g.appendChild(custom)
+        wrap.appendChild(g)
+      }
+      return wrap
+    }
+
+    function resolveMail(it, action, snoozeUntil) {
+      if (!it.preview) {   // 미리보기는 기록하지 않음
+        if (action === 'seen') ipcRenderer.send('mark-seen', { notificationId: it.notificationId })
+        else ipcRenderer.send('write-receipt', { notificationId: it.notificationId, taskId: it.taskId, action, snoozeUntil, test: it.test || false })
+      }
+      const done = () => {
+        mailItems = mailItems.filter(x => x.notificationId !== it.notificationId)
+        mailOpenId = null
+        snoozeOpenFor = null
+        if (!mailItems.length) closeMailCard(false)
+        else renderMail()
+      }
+      const row = [...mailList.children].find(r => r.dataset.id === it.notificationId)
+      if (row) { row.classList.add('leaving'); setTimeout(done, 220) } else done()
+    }
+
+    function renderMail() {
+      mailList.innerHTML = ''
+      mailMore.style.display = 'none'
+      if (mailMode === 'notify') {
+        mailHead.textContent = `아씨, 새 할 일이 ${mailItems.length}개 있어욥~`
+        mailItems.sort(byPriority).forEach(it => mailList.appendChild(buildRow(it, it.notificationId, true)))
+        mailFootText.textContent = `닫아도 ${remindLabel()}에 다시 알려줘욥`
+      } else if (mailMode === 'briefing' && currentBriefing) {
+        mailHead.textContent = currentBriefing.text || '아씨, 오늘 브리핑이에욥'
+        const items = [...currentBriefing.items].sort(byPriority)
+        ;(briefingAll ? items : items.slice(0, 6)).forEach((it, i) => mailList.appendChild(buildRow(it, 'b' + i, false)))
+        const rest = items.length - 6
+        mailFootText.textContent = rest > 0 && !briefingAll ? `...외 ${rest}개` : (currentBriefing.preview ? '미리보기예요' : '')
+        if (rest > 0) { mailMore.style.display = ''; mailMore.textContent = briefingAll ? '접기' : '전체 보기' }
+      }
     }
 
     function updateBadge() {
-      const count = notifQueue.length + (currentNotif ? 0 : 0)
-      if (notifQueue.length > 0) {
-        notifBadge.style.display = 'block'
-        notifBadge.textContent = notifQueue.length
-      } else {
-        notifBadge.style.display = 'none'
+      const n = mailWaiting.size
+      notifBadge.style.display = n && !mailCard.classList.contains('show') ? 'block' : 'none'
+      notifBadge.textContent = n
+    }
+
+    // 지금 카드를 띄워도 되는지 — 공부 중은 OK, PDF·블로그 작업·메뉴·숨기기 중이면 기다림
+    function canShowMail() {
+      if (phoneBusy || edge || menuOpen || menuAnimating || isBlogWaiting || yptBusy) return false
+      if (blogFormEl.style.display === 'block' || blogChatOpen || yptPickerEl.style.display === 'block') return false
+      return isIdle || !!yptStudy
+    }
+
+    // (이름은 예전 그대로 — 숨기기에서 나올 때 등 여러 곳에서 부름)
+    function showNextNotif() {
+      updateBadge()
+      if (!canShowMail()) return
+      if (mailMode === 'notify' && mailWaiting.size) {   // 이미 떠 있는 알림 카드엔 줄만 추가
+        mailItems.push(...mailWaiting.values())
+        mailWaiting.clear()
+        renderMail()
+        updateBadge()
+        return
+      }
+      if (mailMode) return
+      if (mailWaiting.size) {
+        const items = [...mailWaiting.values()]
+        mailWaiting.clear()
+        openMailCard('notify', items, true)
+      } else if (briefingWaiting) {
+        currentBriefing = briefingWaiting
+        briefingWaiting = null
+        briefingAll = false
+        openMailCard('briefing', null, false)
       }
     }
 
-    document.getElementById('btn-seen').addEventListener('click', () => dismissNotif('seen'))
-    document.getElementById('btn-snooze').addEventListener('click', () => dismissNotif('snoozed'))
-    document.getElementById('btn-done').addEventListener('click', () => dismissNotif('completed'))
+    function openMailCard(mode, items, withPhone) {
+      mailMode = mode
+      mailOpenId = null
+      snoozeOpenFor = null
+      if (items) mailItems = items
+      currentNotif = { mode }
+      hideBubble()
+      const reveal = () => {
+        renderMail()
+        mailCard.classList.remove('show')
+        void mailCard.offsetWidth
+        mailCard.classList.add('show')
+        updateBadge()
+      }
+      if (!withPhone) { reveal(); return }
+      // 전화 받기(E1) → 귀에 대면 카드 → 말하고(E2) → 내려놓고(E3) 하던 상태로 (공부 중이면 공부 모션)
+      const wasIdle = isIdle
+      isIdle = false
+      phoneBusy = true
+      playMotion('E1', () => {
+        reveal()
+        playMotion('E2', () => {
+          playMotion('E3', () => {
+            phoneBusy = false
+            if (wasIdle && !yptStudy) isIdle = true
+            playMotion(getIdleMotion())
+          }, 1.6)
+        }, 1.6)
+      }, 1.6)
+    }
+
+    function closeMailCard(deferRest) {
+      if (deferRest && mailMode === 'notify') {
+        const ids = mailItems.filter(x => !x.preview).map(x => x.notificationId)
+        if (ids.length) ipcRenderer.send('mailbox-defer', { notificationIds: ids })
+      }
+      mailCard.classList.remove('show')
+      mailMode = null
+      mailItems = []
+      mailOpenId = null
+      snoozeOpenFor = null
+      currentNotif = null
+      setTimeout(showNextNotif, 400)
+    }
+    document.getElementById('mail-close').addEventListener('click', (e) => { e.stopPropagation(); closeMailCard(true) })
+    mailMore.addEventListener('click', (e) => { e.stopPropagation(); briefingAll = !briefingAll; renderMail() })
+    setInterval(showNextNotif, 2000)   // 작업이 끝나 한가해지면 기다리던 알림을 보여 줌
 
     // ── 클릭 메뉴 & 잠자기 방지 ──────────────────────────
     const actionBubble = document.getElementById('action-bubble')
@@ -1330,7 +1536,7 @@
     let imagePickerOpen = false
     let clickTimer = null
     async function handleCharacterClick() {
-      if (currentNotif) { dismissNotif('seen'); return }
+      if (currentNotif) return   // 우편함 카드는 줄마다 골라야 닫힘
       if (menuAnimating) return
       if (yptStudy) {
         showBubble(`아씨, 지금 ${yptStudy.subject} 공부 중이에욥!\n더블클릭하면 그만할 수 있고, 우클릭엔 과목 변경도 있어욥`, 4000)
@@ -1395,6 +1601,7 @@
     })
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && menuOpen) closeMenu()
+      if (e.key === 'Escape' && mailMode) closeMailCard(true)
       if (actionBubble.style.display !== 'none' && document.getElementById('action-btns').style.display !== 'none') {
         if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); document.getElementById('btn-action-yes').click() }
         else if (e.key === 'Escape') document.getElementById('btn-action-no').click()
@@ -1402,16 +1609,24 @@
     })
     // ────────────────────────────────────────────────────────
 
-    ipcRenderer.on('mailbox-notifications', (event, notifications) => {
-      for (const n of notifications) {
-        if (!notifQueue.find(q => q.notificationId === n.notificationId) &&
-            (!currentNotif || currentNotif.notificationId !== n.notificationId)) {
-          notifQueue.push(n)
-        }
+    ipcRenderer.on('mailbox-notifications', (event, list) => {
+      for (const n of list) {
+        if (mailItems.some(x => x.notificationId === n.notificationId) || mailWaiting.has(n.notificationId)) continue
+        // 같은 할 일의 예전 알림은 새 것으로 바꿈
+        for (const [k, w] of mailWaiting) if (w.taskId === n.taskId) mailWaiting.delete(k)
+        const i = mailItems.findIndex(x => x.taskId === n.taskId)
+        if (i >= 0) { mailItems[i] = n; renderMail(); continue }
+        mailWaiting.set(n.notificationId, n)
       }
-      updateBadge()
       showNextNotif()
     })
+    ipcRenderer.on('mailbox-briefing', (event, { briefing, auto }) => {
+      if (mailMode === 'briefing') { currentBriefing = briefing; briefingAll = false; renderMail(); return }
+      briefingWaiting = briefing
+      if (!auto && mailMode === 'notify') showBubble('아씨, 알림부터 확인하면\n브리핑 보여줄게욥', 3000)
+      showNextNotif()
+    })
+    ipcRenderer.on('mailbox-no-briefing', () => showBubble('아씨, 오늘 브리핑은\n아직 안 왔어욥', 3000))
 
 
     // 앱 시작 시 폴더 확인
@@ -1500,7 +1715,7 @@
     })
 
     ipcRenderer.on('play-dugi-motion', (event, motionId) => {
-      if (!isIdle || menuOpen || menuAnimating) return
+      if (!isIdle || menuOpen || menuAnimating || edge) return
       isIdle = false
       playMotion(motionId, () => { isIdle = true; playMotion(getIdleMotion()) })
     })
@@ -1607,11 +1822,17 @@
     }
 
     // 끌어서 놓았을 때: 대기 상태일 때만, 두기 중심이 가장자리 가까이면 숨기
+    // 공부·작업 중에도 언제든 숨을 수 있음 — 하던 일은 계속되고, 숨어 있는 동안 말풍선·창들만 가림
     async function tryEdgeDock(px, py) {
-      if (edge || !isIdle || yptStudy || currentNotif || isBlogWaiting || menuOpen || menuAnimating) return
+      if (edge || menuAnimating) return
       const p = idlePoint()
       const res = await ipcRenderer.invoke('edge-check', { px, py, cx: screenX + p.x, cy: screenY + p.y })
-      if (!res || !res.side || !isIdle || edge) return
+      if (!res || !res.side || edge) return
+      if (menuOpen) {   // 메뉴 아이콘은 숨기 전에 치움
+        menuOpen = false
+        if (menuIconBtn) { menuIconBtn.remove(); menuIconBtn = null }
+        if (blogIconBtn) { blogIconBtn.remove(); blogIconBtn = null }
+      }
       const side = res.side, wa = res.workArea
       const layout = edgeLayout(side)
       const W = innerWidth, H = innerHeight
@@ -1620,12 +1841,9 @@
         : side === 'left' ? wa.x - layout.inset.left : wx
       const ny = side === 'bottom' ? wa.y + wa.height - H
         : side === 'top' ? wa.y - layout.inset.top : wy
-      isIdle = false
-      hideBubble()
-      if (motionTimer) clearTimeout(motionTimer)
-      stopStudyLoop()
       // 창을 옮기는 순간 한 프레임 튀지 않게 잠깐 숨겼다가 캔버스로 이어 그림
       characterEl.style.visibility = 'hidden'
+      document.body.classList.add('docked')
       await ipcRenderer.invoke('set-window-pos', { x: nx, y: ny })
       edge = {
         side, mode: 'dock', t0: performance.now(), stretch: 0,
@@ -1643,14 +1861,14 @@
       const dx = fin.x - p.x, dy = fin.y - p.y
       cancelAnimationFrame(edgeRaf)
       edge = null
-      playMotion(getIdleMotion())
+      if (isIdle && !yptStudy) playMotion(getIdleMotion())   // 하던 일이 있으면 그 모션 그대로
       if (Math.abs(dx) >= 1 || Math.abs(dy) >= 1) {
         edgeCanvas.style.display = 'none'
         await ipcRenderer.invoke('set-window-pos', { x: screenX + dx, y: screenY + dy })
       }
       edgeCanvas.style.display = 'none'
       characterEl.style.visibility = ''
-      isIdle = true
+      document.body.classList.remove('docked')
       showNextNotif()
     }
 
@@ -1699,8 +1917,8 @@
       edge = null
       edgeCanvas.style.display = 'none'
       characterEl.style.visibility = ''
-      isIdle = true
-      playMotion(getIdleMotion())
+      document.body.classList.remove('docked')
+      if (isIdle && !yptStudy) playMotion(getIdleMotion())
       showNextNotif()
     })
 
@@ -2076,7 +2294,7 @@
     })
 
     async function handleCharacterDoubleClick() {
-      if (currentNotif || menuAnimating || yptBusy) return
+      if (menuAnimating || yptBusy) return
       hideStudySummary()
       if (yptStudy) { confirmStopStudy(); return }
       if (menuOpen) closeMenu()
