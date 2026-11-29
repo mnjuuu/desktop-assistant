@@ -154,6 +154,24 @@
   </section>
 
   <section>
+    <h2>📅 주간 계획</h2>
+    <p class="desc">일요일 밤 닷의 초안 알림에서 [웅]을 누르면 아래 링크를 브라우저 탭으로 열어요. 닷 대화 링크가 없으면 노션만 열어요. 하루 계획에서 체크하면 노션 체크박스도 같이 체크돼요 (아래 노션 토큰을 쓰고, 계획표 페이지에 두기 연결을 추가해야 해요).</p>
+    <div class="sub-title">닷 대화 링크</div>
+    <input type="text" id="plan-dot" placeholder="https://chatgpt.com/c/...">
+    <div class="sub-title">노션 계획표 링크</div>
+    <input type="text" id="plan-notion" placeholder="https://app.notion.com/p/...">
+    <div class="row" style="margin-top:8px">
+      <div class="grow status" id="plan-status" style="margin:0"></div>
+      <button id="btn-plan-save">저장</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <span class="grow muted">테스트로 띄워 보기 (노션·우편함엔 안 씀)</span>
+      <button id="btn-preview-draft">초안 알림</button>
+      <button id="btn-preview-plan">하루 계획</button>
+    </div>
+  </section>
+
+  <section>
     <h2>📝 노션</h2>
     <p class="desc">강의노트를 올릴 때 쓰는 Internal Integration 토큰이에요. 이 맥의 설정 파일에만 저장돼요.</p>
     <div class="row">
@@ -265,6 +283,17 @@
     $('remind-hours').addEventListener('change', saveMail)
     $('btn-preview-mail').addEventListener('click', () => ipcRenderer.send('mail-preview', 'notify'))
     $('btn-preview-brief').addEventListener('click', () => ipcRenderer.send('mail-preview', 'briefing'))
+
+    // 주간 계획 링크
+    ipcRenderer.invoke('plan-settings-get').then(p => { $('plan-dot').value = p.dotUrl || ''; $('plan-notion').value = p.notionUrl || p.notionDefault })
+    $('btn-plan-save').addEventListener('click', async () => {
+      const p = await ipcRenderer.invoke('plan-settings-set', { dotUrl: $('plan-dot').value.trim(), notionUrl: $('plan-notion').value.trim() })
+      $('plan-dot').value = p.dotUrl || ''
+      $('plan-notion').value = p.notionUrl
+      setStatus($('plan-status'), p.badDot ? '닷 대화 링크는 https://chatgpt.com/… 만 받아요' : p.badNotion ? '노션 링크가 아니라서 기본 계획표로 둘게요' : '저장했어요', p.badDot || p.badNotion ? 'err' : '')
+    })
+    $('btn-preview-draft').addEventListener('click', () => ipcRenderer.send('plan-preview', 'draft'))
+    $('btn-preview-plan').addEventListener('click', () => ipcRenderer.send('plan-preview', 'plan'))
 
     // 알림 태그 (맥 캘린더)
     const TAG_STATUS = {

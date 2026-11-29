@@ -112,7 +112,238 @@ function checkInbox(inboxPath) {
   }
   if (byTask.size > 0) sendToRenderer('mailbox-notifications', [...byTask.values()])
   checkBriefing(inboxPath)
+  checkWeeklyDraft(inboxPath)
 }
+
+// ── 주간 계획 — 닷이 노션 초안을 만들면 일요일 밤(showAt)에 알려 주고, 확정본(weekly--)은 하루 계획 카드로 보여 줌 ──
+// 두기는 노션에 로그인·수정하지 않음. 링크를 브라우저로 열기만 하고, 체크는 receipts(plan-done)로 닷에게 넘김
+const PLAN_NOTION_DEFAULT = ''
+const WEEK_RE = /^\d{4}-W\d{2}$/
+function notionUrl(u) {
+  try { const x = new URL(str(u, 2000)); return x.protocol === 'https:' && /(^|\.)notion\.(so|site|com)$/.test(x.hostname) ? x.href : '' } catch { return '' }
+}
+function dotUrl(u) {
+  try { const x = new URL(str(u, 2000)); return x.protocol === 'https:' && ['chatgpt.com', 'chat.openai.com'].includes(x.hostname) ? x.href : '' } catch { return '' }
+}
+function planSettings() {
+  const c = loadConfig().plan || {}
+  return { dotUrl: dotUrl(c.dotUrl), notionUrl: notionUrl(c.notionUrl) || PLAN_NOTION_DEFAULT }
+}
+function readWeeklyDraft(file) {
+  const d = JSON.parse(fs.readFileSync(file, 'utf8'))
+  if (d.kind !== 'weekly-draft' || d.schemaVersion !== 1 || !WEEK_RE.test(d.weekId || '')) return null
+  return { weekId: d.weekId, weekStart: str(d.weekStart, 10), showAt: validDate(d.showAt) || new Date(0).toISOString(),
+    notionUrl: notionUrl(d.notionUrl), dotUrl: dotUrl(d.dotUrl), text: str(d.text, 200), test: d.test === true }
+}
+function checkWeeklyDraft(inboxPath = inboxDir()) {
+  if (!mainWin || !inboxPath) return
+  let files
+  try { files = fs.readdirSync(inboxPath).filter(f => f.startsWith('weekly-draft--') && f.endsWith('.json')) } catch { return }
+  const state = loadState()
+  const wd = state.weeklyDraft || {}
+  const now = Date.now()
+  for (const f of files.sort().reverse()) {
+    let d
+    try { d = readWeeklyDraft(path.join(inboxPath, f)) } catch { continue }
+    if (!d || new Date(d.showAt).getTime() > now) continue
+    const st = wd[d.weekId]
+    if (st && (st.opened || (st.snoozeUntil && new Date(st.snoozeUntil).getTime() > now) || st.shownAt && !st.snoozeUntil)) continue
+    wd[d.weekId] = { ...(st || {}), shownAt: new Date().toISOString(), snoozeUntil: null }
+    state.weeklyDraft = wd
+    saveState(state)
+    sendToRenderer('weekly-draft', withPlanLinks(d))
+    return
+  }
+}
+function withPlanLinks(d) {
+  const ps = planSettings()
+  return { ...d, openNotion: d.notionUrl || ps.notionUrl, openDot: ps.dotUrl || d.dotUrl || '' }   // 닷 대화: 설정 링크 → 닷이 보낸 링크
+}
+setInterval(() => checkWeeklyDraft(), 60 * 1000)   // showAt(일요일 21시)이 지났는지 1분마다
+ipcMain.handle('weekly-draft-open', (event, d) => {
+  const notion = notionUrl(d && d.openNotion) || planSettings().notionUrl
+  const dot = dotUrl(d && d.openDot)
+  if (dot) shell.openExternal(dot)
+  shell.openExternal(notion)
+  if (d && WEEK_RE.test(d.weekId || '') && !d.preview) {
+    const state = loadState()
+    state.weeklyDraft = state.weeklyDraft || {}
+    state.weeklyDraft[d.weekId] = { ...(state.weeklyDraft[d.weekId] || {}), opened: new Date().toISOString(), snoozeUntil: null }
+    saveState(state)
+  }
+  return { ok: true, openedDot: !!dot }
+})
+ipcMain.on('weekly-draft-snooze', (event, { weekId, until }) => {
+  if (!WEEK_RE.test(weekId || '') || !validDate(until)) return
+  const state = loadState()
+  state.weeklyDraft = state.weeklyDraft || {}
+  state.weeklyDraft[weekId] = { ...(state.weeklyDraft[weekId] || {}), snoozeUntil: validDate(until) }
+  saveState(state)
+})
+// 다시 열기 (우클릭 메뉴) — 가장 최근 초안
+function reopenWeeklyDraft() {
+  const dir = inboxDir()
+  let files = []
+  try { files = fs.readdirSync(dir).filter(f => f.startsWith('weekly-draft--') && f.endsWith('.json')).sort().reverse() } catch {}
+  for (const f of files) {
+    try { const d = readWeeklyDraft(path.join(dir, f)); if (d) { sendToRenderer('weekly-draft', withPlanLinks(d)); return } } catch {}
+  }
+  sendToRenderer('weekly-draft', withPlanLinks({ weekId: '', notionUrl: '', dotUrl: '', none: true }))
+}
+
+// 확정본: weekly--YYYY-Www.json → 날짜별 오전(12시 전)·낮(12–18시)·저녁(18시 이후)
+function slotOf(iso) { const h = new Date(iso).getHours(); return h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening' }
+function normalizePlanDay(weekId, date, raw, done, test) {
+  const out = { morning: [], afternoon: [], evening: [] }
+  const mk = (x, kind, i, slot) => {
+    const title = str(x && x.title, 200)
+    if (!title) return null
+    const id = str(x.id, 120) || `${date}-${slot}-${i}-${title.slice(0, 30)}`
+    const nb = str(x.notionBlockId, 40).replace(/-/g, '')
+    return { id, kind, title, tag: str(x.tag, 40), location: str(x.location, 80), start: validDate(x.start), end: validDate(x.end), at: validDate(x.at),
+      done: !!done[`${weekId}:${id}`], weekId, date, test, notionBlockId: /^[0-9a-f]{32}$/i.test(nb) ? nb : '' }
+  }
+  ;(Array.isArray(raw.fixed) ? raw.fixed : []).forEach((x, i) => { const it = mk(x, 'fixed', i, 'f'); if (it && it.start) out[slotOf(it.start)].push(it) })
+  ;(Array.isArray(raw.deadlines) ? raw.deadlines : []).forEach((x, i) => { const it = mk(x, 'deadline', i, 'd'); if (it && it.at) out[slotOf(it.at)].push(it) })
+  for (const slot of ['morning', 'afternoon', 'evening']) {
+    ;(Array.isArray(raw[slot]) ? raw[slot] : []).forEach((x, i) => { const it = mk(typeof x === 'string' ? { title: x } : x, 'task', i, slot); if (it) out[slot].push(it) })
+  }
+  const t = (x) => new Date(x.start || x.at).getTime()
+  for (const slot of Object.keys(out)) {   // 시간 있는 것(고정·마감) 시간순 먼저, 할 일은 그 아래
+    const timed = out[slot].filter(x => x.kind !== 'task').sort((a, b) => t(a) - t(b))
+    out[slot] = [...timed, ...out[slot].filter(x => x.kind === 'task')]
+  }
+  return out
+}
+function readWeeklyPlan(raw, done) {
+  if (!raw || raw.kind !== 'weekly-plan' || raw.schemaVersion !== 1 || !WEEK_RE.test(raw.weekId || '') || !raw.days || typeof raw.days !== 'object') return null
+  return { weekId: raw.weekId, weekStart: str(raw.weekStart, 10), confirmedAt: validDate(raw.confirmedAt), notionUrl: notionUrl(raw.notionUrl), test: raw.test === true, days: raw.days, done }
+}
+let planPreview = null   // 설정의 미리보기 (우편함엔 안 씀)
+function findPlanFor(date) {
+  const done = loadState().planDone || {}
+  if (planPreview && planPreview.days[date]) return readWeeklyPlan(planPreview, done)
+  const dir = inboxDir()
+  let best = null
+  try {
+    for (const f of fs.readdirSync(dir)) {
+      if (!f.startsWith('weekly--') || !f.endsWith('.json')) continue
+      try {
+        const p = readWeeklyPlan(JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')), done)
+        if (p && p.days[date] && (!best || (p.confirmedAt || '') > (best.confirmedAt || ''))) best = p
+      } catch {}
+    }
+  } catch {}
+  return best
+}
+ipcMain.handle('plan-day', async (event, date) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) return { ok: false }
+  const p = findPlanFor(date)
+  if (!p) return { ok: true, date, plan: null }
+  const preview = !!(planPreview && planPreview.weekId === p.weekId && planPreview.days[date])
+  const done = preview ? Object.fromEntries(Object.keys(planPreview._done || {}).map(k => [`${p.weekId}:${k}`, true])) : p.done
+  const slots = normalizePlanDay(p.weekId, date, p.days[date] || {}, done, p.test)
+  let notion = null
+  if (!preview) notion = await syncNotionChecks(Object.values(slots).flat())
+  return { ok: true, date, plan: { weekId: p.weekId, notionUrl: p.notionUrl, test: p.test, preview, slots, notion } }
+})
+// 노션 체크박스(to_do 블록) — 닷이 확정본에 notionBlockId를 넣어 주면 두기가 직접 읽고 체크 (Internal Integration, 무료)
+function notionTimeout(pr, ms = 5000) { return Promise.race([pr, new Promise(r => setTimeout(() => r({ object: 'error', code: 'timeout' }), ms))]) }
+function notionErr(r) { return r && r.object === 'error' ? (r.code === 'object_not_found' ? 'not_shared' : r.code === 'unauthorized' ? 'bad_token' : r.code || 'error') : null }
+async function syncNotionChecks(items) {
+  const token = loadConfig().notionToken
+  const linked = items.filter(it => it.notionBlockId)
+  if (!linked.length) return null
+  if (!token) return 'no_token'
+  let err = null
+  await Promise.all(linked.map(async it => {
+    try {
+      const r = await notionTimeout(notionRequest('GET', `blocks/${it.notionBlockId}`, null, token))
+      const e = notionErr(r)
+      if (e) { err = err || e; return }
+      if (r.type === 'to_do' && r.to_do) it.done = !!r.to_do.checked   // 노션에서 체크/해제한 것도 그대로
+    } catch { err = err || 'network' }
+  }))
+  return err
+}
+// 하루 계획 체크 → receipts에 plan-done (닷이 노션 해당 칸에 반영)
+ipcMain.handle('plan-check', async (event, it) => {
+  if (!it || !WEEK_RE.test(it.weekId || '') || typeof it.id !== 'string') return { ok: false }
+  if (planPreview && planPreview.weekId === it.weekId) { (planPreview._done = planPreview._done || {})[it.id] = true; return { ok: true, notion: 'preview' } }
+  // 1) 노션 체크박스 직접 체크
+  let notion = 'no_block'
+  const nb = String(it.notionBlockId || '').replace(/-/g, '')
+  if (/^[0-9a-f]{32}$/i.test(nb)) {
+    const token = loadConfig().notionToken
+    if (!token) notion = 'no_token'
+    else {
+      try {
+        const r = await notionTimeout(notionRequest('PATCH', `blocks/${nb}`, { to_do: { checked: true } }, token))
+        notion = notionErr(r) || (r.to_do && r.to_do.checked ? 'checked' : 'error')
+      } catch { notion = 'network' }
+    }
+  }
+  // 2) 두기 기록 + receipts (노션 반영 결과도 같이 — 실패했으면 닷이 대신 반영)
+  const state = loadState()
+  state.planDone = state.planDone || {}
+  state.planDone[`${it.weekId}:${it.id}`] = new Date().toISOString()
+  saveState(state)
+  const config = loadConfig()
+  if (!config.mailboxFolder) return { ok: true, notion }
+  const dir = path.join(config.mailboxFolder, 'receipts')
+  try { fs.mkdirSync(dir, { recursive: true }) } catch {}
+  const receiptId = `plan-${it.weekId}-${String(it.id).replace(/[^\w-]/g, '_').slice(0, 60)}-${Date.now()}`
+  const r = { schemaVersion: 1, kind: 'receipt', receiptId, action: 'plan-done', weekId: it.weekId, planItemId: it.id, date: str(it.date, 10), title: str(it.title, 200),
+    notionBlockId: nb || null, notionUpdated: notion === 'checked', test: !!it.test, actedAt: new Date().toISOString() }
+  const fp = path.join(dir, `receipt--${receiptId}.json`)
+  try { fs.writeFileSync(fp + '.tmp', JSON.stringify(r, null, 2)); fs.renameSync(fp + '.tmp', fp) } catch (err) { console.error('계획 영수증 실패:', err) }
+  return { ok: true, notion }
+})
+ipcMain.handle('plan-settings-get', () => ({ ...planSettings(), notionDefault: PLAN_NOTION_DEFAULT }))
+ipcMain.handle('plan-settings-set', (event, next) => {
+  const c = loadConfig()
+  const d = dotUrl(next && next.dotUrl), n = notionUrl(next && next.notionUrl)
+  c.plan = { dotUrl: d, notionUrl: n }
+  saveConfig(c)
+  return { ...planSettings(), notionDefault: PLAN_NOTION_DEFAULT, badDot: !!(next && next.dotUrl) && !d, badNotion: !!(next && next.notionUrl) && !n }
+})
+// 테스트 데이터 (우편함엔 안 씀): 초안 알림 / 확정본
+function planSample() {
+  const mon = new Date(); mon.setHours(0, 0, 0, 0); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7))
+  const day = (k) => { const d = new Date(mon); d.setDate(d.getDate() + k); return d }
+  const iso = (k, h, m = 0) => { const d = day(k); d.setHours(h, m, 0, 0); return d.toISOString() }
+  const ds = (k) => localDate(day(k))
+  const days = {}
+  for (let k = 0; k < 7; k++) days[ds(k)] = { fixed: [], deadlines: [], morning: [], afternoon: [], evening: [] }
+  for (const k of [0, 2]) days[ds(k)].fixed.push({ id: `logic-${k}`, start: iso(k, 9), end: iso(k, 10, 15), title: '논리회로', tag: '수업', location: '공학관 301' })
+  for (const k of [0, 1, 3]) days[ds(k)].fixed.push({ id: `work-${k}`, start: iso(k, 13), end: iso(k, 15), title: '학생지원팀 근로', tag: '근로' })
+  days[ds(0)].fixed.push({ id: 'gym-0', start: iso(0, 19, 30), end: iso(0, 20, 30), title: '헬스', tag: '개인 일정' })
+  days[ds(0)].deadlines.push({ id: 'ai-hw3', at: iso(0, 23, 59), title: '인공지능개론 과제 3 제출', tag: '수업' })
+  days[ds(0)].morning.push({ id: 'nlp-review', title: '자연어처리 복습', tag: '공부' })
+  days[ds(0)].afternoon.push({ id: 'ai-hw3-work', title: '인공지능개론 과제 3', tag: '공부' }, { id: 'lab-fig', title: '랩미팅 그림 정리', tag: '학교' })
+  days[ds(0)].evening.push({ id: 'oss-2', title: '오픈소스 특강 Part 2', tag: '공부' })
+  days[ds(1)].morning.push({ id: 'logic-hw', title: '논리회로 과제 풀기', tag: '공부' })
+  days[ds(1)].evening.push({ id: 'lab-prep', title: '랩미팅 발표 연습', tag: '학교' })
+  days[ds(5)].morning.push({ id: 'library', title: '도서관 책 반납', tag: '개인 일정' })
+  days[ds(5)].deadlines.push({ id: 'mosazain', at: iso(5, 23, 59), title: '모사재인 지원서', tag: '개인 일정' })
+  days[ds(6)].afternoon.push({ id: 'weekly-review', title: '다음 주 계획 검토', tag: '계획' })
+  const y = mon.getFullYear(), wk = isoWeek(mon)
+  return { schemaVersion: 1, kind: 'weekly-plan', weekId: `${y}-W${String(wk).padStart(2, '0')}`, weekStart: ds(0), test: true, confirmedAt: new Date().toISOString(), days }
+}
+function isoWeek(d) {
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()))
+  const dn = t.getUTCDay() || 7
+  t.setUTCDate(t.getUTCDate() + 4 - dn)
+  return Math.ceil(((t - new Date(Date.UTC(t.getUTCFullYear(), 0, 1))) / 86400000 + 1) / 7)
+}
+ipcMain.on('plan-preview', (event, kind) => {
+  if (kind === 'draft') {
+    sendToRenderer('weekly-draft', withPlanLinks({ weekId: '2026-W49', weekStart: '2026-11-30', notionUrl: '', dotUrl: '', preview: true, test: true }))
+  } else {
+    planPreview = planSample()
+    sendToRenderer('plan-open', localDate())
+  }
+})
 
 // ── 오늘 브리핑 — 로그인·잠금 해제 때 오늘 날짜 것이 있으면 하루 한 번. 아직 없으면 도착할 때까지 지켜봄 ──
 function localDate(d = new Date()) {
@@ -356,6 +587,7 @@ ipcMain.on('show-context-menu', (event, opts = {}) => {
   menu.append(new MenuItem({ type: 'separator' }))
   if (!opts.studying) menu.append(new MenuItem({ label: '📋 오늘 브리핑', click: showTodayBriefing }))
   if (!opts.studying) menu.append(new MenuItem({ label: `🗂 보관함${archiveCount()}`, click: showArchive }))
+  if (!opts.studying) menu.append(new MenuItem({ label: '📅 다음 주 초안 열기', click: reopenWeeklyDraft }))
   menu.append(new MenuItem({ label: '⚙️ 설정…', click: openSettings }))
   menu.append(new MenuItem({ type: 'separator' }))
   menu.append(new MenuItem({ label: '종료', click: () => app.quit() }))

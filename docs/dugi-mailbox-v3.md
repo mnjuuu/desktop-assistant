@@ -124,3 +124,78 @@ I-Class·메일에 직접 접속하지 않아. 응답(`receipts/`) 규칙과 파
 ## 4. 표시 규칙 (참고)
 - 공부 중엔 전화 모션으로 바로 알리고 공부로 돌아가. PDF·블로그 작업 중이거나 두기가 화면 가장자리에 숨어 있으면 끝나거나 꺼낸 뒤 알려.
 - 테스트할 땐 `"test": true`로 보내. receipts에도 `test: true`가 그대로 붙어.
+
+## 5. 주간 계획 — 일요일 초안 알림 + 확정본
+
+노션 주간 양식은 **2026 계획표의 기존 버튼으로 다음 주차를 만들어서** 써 (새 양식 만들기·기존 주차 덮어쓰기 금지). 월~일 실제 날짜를 넣고 토요일 날짜는 파랑, 일요일은 빨강, 레이아웃은 그대로.
+고정 일정은 정확한 시간, 공부·할 일은 시작 시각 없이 **오전(12시 전) / 낮(12~18시) / 저녁(18시 이후)** 칸에. 초안 작성·노션 반영은 닷이 해. 버튼 자동 실행이 안 되면 사용자에게 눌러 달라고 해.
+
+### 5-1. 초안 알림 — `inbox/weekly-draft--2026-W49.json`
+
+```json
+{
+  "schemaVersion": 1,
+  "kind": "weekly-draft",
+  "weekId": "2026-W49",
+  "weekStart": "2026-11-30",
+  "showAt": "2026-11-29T21:00:00+09:00",
+  "notionUrl": "https://app.notion.com/p/<ê³íí íì´ì§>#<49주차 토글 블록 id>",
+  "dotUrl": "https://chatgpt.com/c/<이 대화 id>",
+  "test": false,
+  "createdAt": "2026-11-29T20:40:00+09:00"
+}
+```
+- `weekId`: ISO 주차(`YYYY-Www`), `weekStart`: 그 주 **월요일** 날짜.
+- `showAt`: 두기가 띄울 시각(일요일 21:00). 일찍 넣어 둬도 그 전엔 안 띄우고, 두기가 꺼져 있었으면 켜질 때 띄워.
+- 링크 두 개 (없으면 빼도 됨, 형식이 안 맞으면 두기가 버림):
+  - `notionUrl`: **`https://` + `notion.so`/`notion.com`/`notion.site` 주소만**. 해당 주차 바로가기(블록 `#id` 붙인 것)가 제일 좋고, 없으면 두기가 2026 계획표 링크를 열어.
+  - `dotUrl`: **`https://chatgpt.com/…`(또는 `chat.openai.com`)만**. 사용자가 두기 설정에 등록한 닷 대화 링크가 있으면 그게 우선.
+- 두기 말: "아씨, 닷이 다음 주 일정 초안을 만들었대욥! 닷이랑 노션을 열어볼까요?" [웅] [지금은 안 열기]
+  - [웅]: 닷 대화·노션 탭만 열어. **메시지를 보내거나 확정하지 않아.**
+  - [지금은 안 열기]: 30분 뒤 / 1시간 뒤 / 직접 고른 시각에 다시 띄워. 우클릭 → "다음 주 초안 열기"로 언제든 다시 볼 수 있어.
+- **확정은 사용자가 닷에게 "이번 주 확정"이라고 말한 뒤에만** 아래 확정본을 넣어.
+
+### 5-2. 확정본 — `inbox/weekly--2026-W49.json`
+
+```json
+{
+  "schemaVersion": 1,
+  "kind": "weekly-plan",
+  "weekId": "2026-W49",
+  "weekStart": "2026-11-30",
+  "confirmedAt": "2026-11-29T22:10:00+09:00",
+  "notionUrl": "https://app.notion.com/p/<ê³íí íì´ì§>#<49주차 토글 블록 id>",
+  "test": false,
+  "days": {
+    "2026-11-30": {
+      "fixed": [
+        { "id": "w49-mon-digital", "start": "2026-11-30T12:00:00+09:00", "end": "2026-11-30T15:00:00+09:00", "title": "디지털자산 수업", "tag": "수업", "location": "", "notionBlockId": "<to_do 블록 id>" },
+        { "id": "w49-mon-lounge", "start": "2026-11-30T18:00:00+09:00", "end": "2026-11-30T21:00:00+09:00", "title": "라운지 근로", "tag": "근로", "notionBlockId": "<to_do 블록 id>" }
+      ],
+      "deadlines": [
+        { "id": "w49-mon-ai-hw3", "at": "2026-11-30T23:59:00+09:00", "title": "인공지능개론 과제 3 제출", "tag": "수업", "notionBlockId": "<to_do 블록 id>" }
+      ],
+      "morning":   [ { "id": "w49-mon-nlp-review", "title": "자연어처리 복습", "tag": "공부", "notionBlockId": "<to_do 블록 id>" } ],
+      "afternoon": [ { "id": "w49-mon-lab-fig", "title": "랩미팅 그림 정리", "tag": "학교", "notionBlockId": "<to_do 블록 id>" } ],
+      "evening":   []
+    },
+    "2026-12-01": { "fixed": [], "deadlines": [], "morning": [], "afternoon": [], "evening": [] }
+  }
+}
+```
+- `days`: 월~일 7일, 키는 `YYYY-MM-DD`(한국 시간). 칸이 비면 빈 배열.
+- `fixed`(고정 일정): `start`·`end` 필수(ISO `+09:00`). 두기가 시작 시각으로 오전/낮/저녁에 넣고 시간을 보여 줘. 체크 없음.
+- `deadlines`(실제 마감): `at` 필수. 시간과 함께 "23:59 마감"으로 보이고 체크 가능.
+- `morning`/`afternoon`/`evening`(할 일): **시각 없이** 칸에만. 체크 가능.
+- `id`: 그 주 안에서 안 바뀌는 고유 값 (다시 보내도 같은 일은 같은 id).
+- `notionBlockId`: 노션에서 그 항목의 **체크박스(to_do) 블록 id**. 있으면 두기가 노션 API(Internal Integration)로 직접 체크하고, 카드를 열 때 노션의 체크 상태도 읽어 와. 사용자는 계획표 페이지에 두기 통합을 연결해 둬야 해.
+- 같은 주를 다시 보내면 `confirmedAt`이 최신인 걸 써. 추천 공고·보관함·브리핑과는 섞지 않아.
+
+### 5-3. 하루 계획 체크 receipts
+
+```json
+{ "schemaVersion": 1, "kind": "receipt", "receiptId": "...", "action": "plan-done",
+  "weekId": "2026-W49", "planItemId": "w49-mon-nlp-review", "date": "2026-11-30", "title": "자연어처리 복습",
+  "notionBlockId": "...", "notionUpdated": true, "test": false, "actedAt": "..." }
+```
+- `notionUpdated: false`면 (블록 id 없음·연결 안 됨·실패) **닷이 노션에 대신 체크**해 줘.

@@ -306,6 +306,32 @@
     .msnz .custom { grid-column: 1 / -1; display: flex; gap: 5px; }
     .msnz input { flex: 1; min-width: 0; padding: 3px 5px; border: 0.5px solid rgba(0, 0, 0, 0.18); border-radius: 6px; background: rgba(255, 255, 255, 0.85); font-family: var(--font); font-size: 11px; }
     .msec { margin: 6px 0 1px; font-size: 10.5px; font-weight: 600; color: #999; }
+    /* 하루 계획 */
+    body.menu-open #study-widget { visibility: hidden; }   /* 메뉴의 달력 아이콘과 겹치지 않게 */
+    #mail-head.phead::before { display: none; }
+    #mail-head.phead { align-items: center; gap: 6px; padding-right: 22px; }
+    .pnav { width: 22px; height: 22px; flex: none; padding: 0; border-radius: 50%; border: 0.5px solid rgba(0,0,0,.12); background: rgba(255,255,255,.5); color: #666; font-size: 12px; cursor: pointer; font-family: var(--font); }
+    .pnav:hover { background: #fff; }
+    .pdate { min-width: 70px; text-align: center; font-size: 13.5px; font-weight: 600; }
+    .pdate.sat { color: #3b6fc4; } .pdate.sun { color: #c94a43; }
+    .ptoday { margin-left: auto; padding: 2px 9px; border-radius: 99px; border: 0.5px solid rgba(0,0,0,.14); background: rgba(255,255,255,.5); color: #555; font-size: 11px; cursor: pointer; font-family: var(--font); }
+    .ptoday:disabled { opacity: .4; cursor: default; }
+    .pslot { padding: 6px 2px 5px; border-top: 0.5px solid var(--glass-line); }
+    .pslot.past { opacity: .45; }
+    .psh { display: flex; align-items: baseline; gap: 6px; margin-bottom: 3px; font-size: 10.5px; color: #999; }
+    .pnow { padding: 0 6px; border-radius: 99px; border: 0.5px solid rgba(0,0,0,.2); background: #fff; color: #333; font-size: 10px; }
+    .pit { display: flex; align-items: baseline; gap: 8px; padding: 2px 0; font-size: 12px; }
+    .ptm { flex: none; width: 70px; font-size: 11px; color: #555; font-variant-numeric: tabular-nums; }
+    .ptm.dl { color: #b5443a; }
+    .pck { flex: none; width: 13px; height: 13px; padding: 0; border-radius: 50%; border: 1.3px solid #b4b2a9; background: none; color: #fff; font-size: 8px; line-height: 10px; cursor: pointer; align-self: center; }
+    .pck.on { background: #639922; border-color: #639922; }
+    .pdot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: #c8c6bf; align-self: center; margin: 0 3.5px; }
+    .ptitle { flex: 1; min-width: 0; }
+    .pit.done .ptitle { color: #aaa; text-decoration: line-through; }
+    .pundo { flex: none; font-size: 10.5px; color: #888; text-decoration: underline; cursor: pointer; }
+    .pempty { color: #aaa; font-size: 11.5px; }
+    .pnone { padding: 18px 0 12px; text-align: center; color: #999; font-size: 11.5px; }
+    .wkbtns { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 8px; }
     .erow { display: flex; gap: 7px; padding: 5px 4px; border-top: 0.5px solid var(--glass-line); }
     .erow.past { opacity: 0.45; }
     .etime { flex: none; width: 74px; font-size: 11px; color: #555; font-variant-numeric: tabular-nums; padding-top: 1px; }
@@ -1137,6 +1163,7 @@
         menuOpen = false
         if (menuIconBtn) { menuIconBtn.remove(); menuIconBtn = null }
         if (blogIconBtn) { blogIconBtn.remove(); blogIconBtn = null }
+      if (planIconBtn) { planIconBtn.remove(); planIconBtn = null }
       }
       if (isBlogWaiting) hideBlogWaitingBubble()
       showBlogForm(imagePaths)
@@ -1680,6 +1707,169 @@
       if (row) { row.classList.add('leaving'); setTimeout(done, 220) } else done()
     }
 
+    // ── 주간 계획 ──────────────────────────────────────────
+    // 일요일 21시 초안 알림: [웅] = 닷 대화·노션 탭 열기만 (메시지 보내기·확정 없음), [지금은 안 열기] = 30분/1시간/직접 고른 시각에 다시
+    let weeklyDraft = null, weeklyWaiting = null, weeklySnoozeOpen = false
+    const ymd = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
+    function weekRange(start) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(start || '')) return ''
+      const a = new Date(start + 'T00:00:00'), b = new Date(a); b.setDate(b.getDate() + 6)
+      return `${a.getMonth() + 1}/${a.getDate()} – ${b.getMonth() + 1}/${b.getDate()}`
+    }
+    ipcRenderer.on('weekly-draft', (e, d) => {
+      if (d.none) { showBubble('아씨, 아직 다음 주 초안이 안 왔어욥', 3000); return }
+      if (mailMode === 'weekly') { weeklyDraft = d; renderMail(); return }
+      weeklyWaiting = d
+      showNextNotif()
+    })
+    function renderWeeklyDraft() {
+      const d = weeklyDraft
+      setMailHead(d.text || '아씨, 닷이 다음 주 일정 초안을 만들었대욥! 닷이랑 노션을 열어볼까요?')
+      const info = document.createElement('div')
+      info.className = 'mline'
+      info.textContent = [weekRange(d.weekStart), d.notionUrl ? '노션 주차 초안' : '노션 계획표', d.openDot ? '닷 대화' : '닷 대화 링크 없음 — 노션만 열어요'].filter(Boolean).join(' · ')
+      info.style.paddingLeft = '12px'
+      mailList.appendChild(info)
+      const btns = document.createElement('div')
+      btns.className = 'wkbtns'
+      const later = document.createElement('button'); later.className = 'acancel'; later.textContent = '지금은 안 열기'
+      const yes = document.createElement('button'); yes.className = 'asave'; yes.textContent = '웅'
+      later.addEventListener('click', (e) => { e.stopPropagation(); weeklySnoozeOpen = !weeklySnoozeOpen; renderMail() })
+      yes.addEventListener('click', async (e) => {
+        e.stopPropagation()
+        const r = await ipcRenderer.invoke('weekly-draft-open', d)
+        closeMailCard(false)
+        showBubble(r && r.openedDot ? '아씨, 닷이랑 노션 열어뒀어욥!' : '아씨, 노션 열어뒀어욥!\n닷 대화 링크는 설정에서 등록해줘욥', 3200)
+      })
+      btns.append(later, yes)
+      mailList.appendChild(btns)
+      if (weeklySnoozeOpen) {
+        const g = document.createElement('div')
+        g.className = 'msnz'
+        g.addEventListener('click', (e) => e.stopPropagation())
+        const snooze = (until) => {
+          if (!d.preview) ipcRenderer.send('weekly-draft-snooze', { weekId: d.weekId, until: until.toISOString() })
+          closeMailCard(false)
+          showBubble(`아씨, ${until.getMonth() + 1}/${until.getDate()} ${pad2(until.getHours())}:${pad2(until.getMinutes())}에 다시 알려줄게욥`, 3000)
+        }
+        const b = (label, fn) => { const x = document.createElement('button'); x.textContent = label; x.addEventListener('click', fn); return x }
+        g.append(b('30분 뒤', () => snooze(new Date(Date.now() + 30 * 60000))), b('1시간 뒤', () => snooze(new Date(Date.now() + 3600000))))
+        const custom = document.createElement('div')
+        custom.className = 'custom'
+        const input = document.createElement('input')
+        input.type = 'datetime-local'
+        const d0 = new Date(Date.now() + 2 * 3600000)
+        input.value = new Date(d0.getTime() - d0.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+        custom.append(input, b('기타 시간으로', () => {
+          const t = new Date(input.value)
+          if (!Number.isNaN(t.getTime()) && t > new Date()) snooze(t)
+          else input.style.borderColor = '#e74c3c'
+        }))
+        g.appendChild(custom)
+        mailList.appendChild(g)
+      }
+    }
+
+    // 하루 계획 카드: ‹ 12/1 화 › 오늘 · 오전(12시 전)/낮(12–18시)/저녁(18시 이후). 확정본(weekly--)만 보여 줌
+    let planDate = null, planData = null, planChecks = new Map()
+    const SLOTS = [['morning', '오전 · 12시 전', 0, 12], ['afternoon', '낮 · 12–18시', 12, 18], ['evening', '저녁 · 18시 이후', 18, 24]]
+    async function loadPlan(date) {
+      planDate = date
+      const r = await ipcRenderer.invoke('plan-day', date)
+      if (planDate !== date) return
+      planData = r && r.ok ? r.plan : null
+      if (mailMode === 'plan') renderMail()
+      if (planData && planData.notion && planData.notion !== 'no_token') {
+        const msg = { not_shared: '아씨, 노션 계획표에 두기 연결이 아직 없어욥\n(페이지 ··· → 연결 → 두기 통합 추가)', bad_token: '아씨, 노션 토큰이 안 맞아욥\n설정에서 다시 넣어줘욥' }[planData.notion]
+        if (msg) showBubble(msg, 5000)
+      }
+    }
+    function openPlan(date = ymd(new Date())) {
+      if (mailMode === 'notify') { showBubble('아씨, 알림부터 확인하면\n계획 보여줄게욥', 3000); return }
+      planData = null
+      if (mailMode) { mailMode = 'plan'; mailOpenId = null; addOpenFor = null; renderMail() }
+      else openMailCard('plan', null, false)
+      loadPlan(date)
+    }
+    ipcRenderer.on('plan-open', (e, date) => openPlan(date))
+    function shiftPlan(days) { const d = new Date(planDate + 'T00:00:00'); d.setDate(d.getDate() + days); loadPlan(ymd(d)) }
+    function renderPlan() {
+      const today = ymd(new Date())
+      const d = new Date((planDate || today) + 'T00:00:00')
+      mailHead.innerHTML = ''
+      mailHead.classList.add('phead')
+      const btn = (cls, text, fn) => { const x = document.createElement('button'); x.className = cls; x.textContent = text; x.addEventListener('click', (e) => { e.stopPropagation(); fn() }); return x }
+      const dt = document.createElement('span')
+      dt.className = 'pdate' + (d.getDay() === 6 ? ' sat' : d.getDay() === 0 ? ' sun' : '')
+      dt.textContent = `${d.getMonth() + 1}/${d.getDate()} ${WEEK[d.getDay()]}`
+      const tb = btn('ptoday', '오늘', () => loadPlan(today))
+      tb.disabled = planDate === today
+      mailHead.append(btn('pnav', '‹', () => shiftPlan(-1)), dt, btn('pnav', '›', () => shiftPlan(1)), tb)
+      if (!planData) {
+        const n = document.createElement('div'); n.className = 'pnone'; n.textContent = '아직 확정된 계획이 없어욥'
+        mailList.appendChild(n)
+        return
+      }
+      const nowH = new Date().getHours() + new Date().getMinutes() / 60
+      for (const [key, label, h0, h1] of SLOTS) {
+        const box = document.createElement('div')
+        const isToday = planDate === today
+        box.className = 'pslot' + ((isToday && nowH >= h1) || planDate < today ? ' past' : '')
+        const sh = document.createElement('div'); sh.className = 'psh'; sh.append(label)
+        if (isToday && nowH >= h0 && nowH < h1) { const n = document.createElement('span'); n.className = 'pnow'; n.textContent = '지금'; sh.appendChild(n) }
+        box.appendChild(sh)
+        const items = planData.slots[key] || []
+        if (!items.length) { const e = document.createElement('div'); e.className = 'pit'; e.innerHTML = '<span class="ptm"></span><span class="pempty">비어 있어요</span>'; box.appendChild(e) }
+        for (const it of items) box.appendChild(planRow(it))
+        mailList.appendChild(box)
+      }
+      if (planData.preview) mailFootText.textContent = '미리보기예요 (노션·우편함엔 안 써요)'
+    }
+    function planRow(it) {
+      const row = document.createElement('div')
+      const checking = planChecks.has(it.id)
+      row.className = 'pit' + (it.done ? ' done' : '')
+      const tm = document.createElement('span')
+      tm.className = 'ptm' + (it.kind === 'deadline' ? ' dl' : '')
+      if (it.kind === 'fixed') tm.textContent = it.end ? `${hm(new Date(it.start))}–${hm(new Date(it.end))}` : hm(new Date(it.start))
+      else if (it.kind === 'deadline') tm.textContent = `${hm(new Date(it.at))} 마감`
+      row.appendChild(tm)
+      if (it.kind === 'fixed') {
+        const dot = document.createElement('span'); dot.className = 'pdot'
+        const info = tagInfo(it.tag); if (info && info.color) dot.style.background = info.color
+        row.appendChild(dot)
+      } else {
+        const ck = document.createElement('button')
+        ck.className = 'pck' + (it.done || checking ? ' on' : '')
+        ck.textContent = it.done || checking ? '✓' : ''
+        ck.setAttribute('aria-label', '완료 체크')
+        ck.addEventListener('click', (e) => { e.stopPropagation(); if (!it.done && !checking) startPlanCheck(it) })
+        row.appendChild(ck)
+      }
+      const t = document.createElement('span'); t.className = 'ptitle'; t.textContent = it.title
+      row.appendChild(t)
+      if (checking) {
+        const u = document.createElement('span'); u.className = 'pundo'; u.textContent = '되돌리기'
+        u.addEventListener('click', (e) => { e.stopPropagation(); clearTimeout(planChecks.get(it.id)); planChecks.delete(it.id); renderMail() })
+        row.appendChild(u)
+      }
+      return row
+    }
+    // 체크 → 3초 되돌리기 → 노션 체크박스 체크 + receipts(plan-done)
+    function startPlanCheck(it) {
+      planChecks.set(it.id, setTimeout(async () => {
+        planChecks.delete(it.id)
+        it.done = true
+        renderMail()
+        const r = await ipcRenderer.invoke('plan-check', it)
+        const n = r && r.notion
+        if (n === 'not_shared') showBubble('아씨, 노션 계획표에 두기 연결이 아직 없어욥\n닷이 대신 반영할게욥', 4000)
+        else if (n === 'no_token') showBubble('아씨, 노션 토큰이 없어서\n닷이 대신 반영할게욥', 3500)
+        else if (n && !['checked', 'no_block', 'preview'].includes(n)) showBubble('아씨, 노션 체크는 실패했어욥\n닷이 대신 반영할게욥', 3500)
+      }, 3000))
+      renderMail()
+    }
+
     // 보관: 알림 카드에서 빼서 보관함으로 (내 일정 아님 — 브리핑·캘린더엔 안 들어감)
     function dropRow(it, rowId) {
       const done = () => {
@@ -1732,6 +1922,7 @@
     // 두기 한마디는 2줄까지, 넘치면 "더보기"
     function setMailHead(text) {
       mailHead.innerHTML = ''
+      mailHead.classList.remove('phead')
       mailHead.classList.toggle('expanded', headExpanded)
       const t = document.createElement('span')
       t.className = 'mhtext'
@@ -1795,6 +1986,10 @@
           a.addEventListener('click', (e) => { e.stopPropagation(); openArchive(archiveItems) })
           mailList.appendChild(a)
         }
+      } else if (mailMode === 'weekly' && weeklyDraft) {
+        renderWeeklyDraft()
+      } else if (mailMode === 'plan') {
+        renderPlan()
       } else if (mailMode === 'archive') {
         const list = archiveItems.filter(x => !x.added)
         setMailHead(list.length ? `아씨, 보관함이에욥 · ${list.length}개` : '아씨, 보관함이 비었어욥 알림에서 [보관]을 눌러주세요')
@@ -1843,6 +2038,11 @@
         const items = [...mailWaiting.values()]
         mailWaiting.clear()
         openMailCard('notify', items, true)
+      } else if (weeklyWaiting) {
+        weeklyDraft = weeklyWaiting
+        weeklyWaiting = null
+        weeklySnoozeOpen = false
+        openMailCard('weekly', null, false)
       } else if (briefingWaiting) {
         currentBriefing = briefingWaiting
         briefingWaiting = null
@@ -1943,6 +2143,36 @@
 
     let menuIconBtn = null
     let blogIconBtn = null
+    let planIconBtn = null
+
+    // 📅 하루 계획 아이콘: 두기 정수리 정중앙 위, 수첩과 같은 크기(높이 84), 두기와의 간격은 노트북·수첩과 같은 18px
+    const PLAN_ICON = 84, MENU_GAP = 18
+    let headTopCache = null   // 대기 첫 프레임에서 그림이 시작되는 줄(정수리)과 그 줄의 가운데 — 512 캔버스 기준
+    ;(() => {
+      const idle = manifest && manifest.motions.find(m => m.id === 'A2')
+      const src = idle && idle.frames && idle.frames[0] ? path.join(ASSETS_DIR, idle.folder || 'motions/A2_idle', idle.frames[0]) : path.join(ASSETS_DIR, 'motions', 'A2_idle', 'A2_idle_01.png')
+      const im = new Image()
+      im.onload = () => {
+        const c = document.createElement('canvas'); c.width = c.height = 512
+        const g = c.getContext('2d'); g.drawImage(im, 0, 0, 512, 512)
+        const px = g.getImageData(0, 0, 512, 512).data
+        for (let y = 0; y < 512; y++) {
+          let l = -1, r = -1
+          for (let x = 0; x < 512; x++) if (px[(y * 512 + x) * 4 + 3] > 40) { if (l < 0) l = x; r = x }
+          if (l >= 0) { headTopCache = { y, x: 256 }; break }
+        }
+      }
+      im.src = src
+    })()
+    setInterval(() => document.body.classList.toggle('menu-open', !!planIconBtn), 150)
+    function computePlanIconPosition() {
+      const scale = characterEl.offsetWidth / 512
+      const top = headTopCache ? headTopCache.y : 60
+      return {
+        left: characterEl.offsetLeft + 256 * scale - PLAN_ICON / 2,   // 정수리 정중앙 (캔버스 가운데)
+        top: characterEl.offsetTop + top * scale - MENU_GAP - PLAN_ICON
+      }
+    }
 
     function openMenu() {
       if (menuAnimating) return
@@ -1978,6 +2208,21 @@
         document.body.appendChild(blogIconBtn)
         blogIconBtn.addEventListener('click', onBlogMenuClick)
 
+        // 달력(정수리 위) — 하루 계획
+        planIconBtn = document.createElement('button')
+        planIconBtn.id = 'menu-icon-btn'
+        planIconBtn.style.cssText = `position:fixed; width:${PLAN_ICON}px; height:${PLAN_ICON}px; background:transparent; border:none; padding:0; cursor:pointer; -webkit-app-region:no-drag;`
+        const planImg = document.createElement('img')
+        planImg.src = 'assets/icons/plan-calendar.svg'
+        planImg.draggable = false
+        planImg.style.cssText = `width:${PLAN_ICON}px; height:${PLAN_ICON}px; object-fit:contain; display:block;`
+        planIconBtn.appendChild(planImg)
+        const ppos = computePlanIconPosition()
+        planIconBtn.style.left = `${ppos.left}px`
+        planIconBtn.style.top = `${ppos.top}px`
+        document.body.appendChild(planIconBtn)
+        planIconBtn.addEventListener('click', (e) => { e.stopPropagation(); closeMenu(); openPlan() })
+
         menuAnimating = false
         playMotion('F2')
       })
@@ -1988,6 +2233,7 @@
       menuOpen = false
       if (menuIconBtn) { menuIconBtn.remove(); menuIconBtn = null }
       if (blogIconBtn) { blogIconBtn.remove(); blogIconBtn = null }
+      if (planIconBtn) { planIconBtn.remove(); planIconBtn = null }
       playMotion('F3', () => {
         playMotion(getIdleMotion())
       })
@@ -2002,6 +2248,7 @@
       const menuPos = computeMenuIconPosition()
       if (menuIconBtn) { menuIconBtn.remove(); menuIconBtn = null }
       if (blogIconBtn) { blogIconBtn.remove(); blogIconBtn = null }
+      if (planIconBtn) { planIconBtn.remove(); planIconBtn = null }
 
       const grabMotion = manifest.motions.find(m => m.id === 'G0')
       const pickup = grabMotion && grabMotion.pickup
@@ -2157,7 +2404,7 @@
 
     // 외부 클릭/ESC로 메뉴 닫기
     document.addEventListener('click', (e) => {
-      if (menuOpen && e.target !== characterEl && (!menuIconBtn || !menuIconBtn.contains(e.target)) && (!blogIconBtn || !blogIconBtn.contains(e.target))) closeMenu()
+      if (menuOpen && e.target !== characterEl && (!menuIconBtn || !menuIconBtn.contains(e.target)) && (!blogIconBtn || !blogIconBtn.contains(e.target)) && (!planIconBtn || !planIconBtn.contains(e.target))) closeMenu()
       if (actionBubble.style.display !== 'none' && !actionBubble.contains(e.target) && e.target !== characterEl) closeActionBubble()
     })
     document.addEventListener('keydown', (e) => {
@@ -2394,6 +2641,7 @@
         menuOpen = false
         if (menuIconBtn) { menuIconBtn.remove(); menuIconBtn = null }
         if (blogIconBtn) { blogIconBtn.remove(); blogIconBtn = null }
+      if (planIconBtn) { planIconBtn.remove(); planIconBtn = null }
       }
       const side = res.side, wa = res.workArea
       const layout = edgeLayout(side)
@@ -2676,6 +2924,7 @@
       const restPos = computeBlogIconPosition()
       if (menuIconBtn) { menuIconBtn.remove(); menuIconBtn = null }
       if (blogIconBtn) { blogIconBtn.remove(); blogIconBtn = null }
+      if (planIconBtn) { planIconBtn.remove(); planIconBtn = null }
       isIdle = false
       pickUpNotebook(restPos, () => {
         menuAnimating = false
