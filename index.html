@@ -22,7 +22,13 @@
 
     /* 가장자리 숨기기: 창 전체 캔버스 (숨었을 때만 표시) */
     /* 숨어 있는 동안엔 캔버스 말고 전부 가림 (하던 일은 계속, 꺼내면 그대로 다시 보임) */
-    body.docked > *:not(#edge-canvas) { visibility: hidden !important; }
+    body.docked > *:not(#edge-canvas):not(#mail-card):not(#bubble):not(#action-bubble) { visibility: hidden !important; }
+    /* 숨어 있을 때: 말풍선은 화면 안쪽으로, 꼬리는 두기 쪽 (--tail-x), 천장에 매달리면 아래로(tail-up) */
+    #mail-card::after, #bubble::after, #action-bubble::after { left: var(--tail-x, 50%) !important; }
+    #mail-card.tail-up::after, #bubble.tail-up::after, #action-bubble.tail-up::after {
+      top: -7px; bottom: auto; border-top: none; border-bottom: 7px solid var(--glass);
+    }
+    #mail-card.tail-up, #bubble.tail-up, #action-bubble.tail-up { transform-origin: top center; }
     #edge-canvas {
       position: fixed;
       left: 0;
@@ -840,6 +846,7 @@
       bubbleEl.classList.remove('show', 'hide')
       setBubbleText(text, false)
       void bubbleEl.offsetWidth // reflow
+      if (edge) placePopups()
       bubbleEl.classList.add('show')
       bubbleTimer = setTimeout(() => {
         // 사진 대기 중이었으면 대기 말풍선으로 복귀
@@ -1717,6 +1724,12 @@
     function fitMailCard() {
       const card = document.getElementById('mail-card')
       if (!card.classList.contains('show')) return
+      if (card.classList.contains('tail-up')) {   // 천장에 매달린 두기 아래로 펼칠 때
+        const top = parseFloat(card.style.top) || 0
+        const screenBottom = Math.max(0, window.screenY + innerHeight - ((screen.availTop || 0) + screen.availHeight))
+        card.style.maxHeight = Math.max(160, innerHeight - top - screenBottom - 10) + 'px'
+        return
+      }
       const bottom = parseFloat(getComputedStyle(card).bottom) || 168
       const screenTop = Math.max(0, (screen.availTop || 0) - window.screenY)   // 창 위쪽이 화면 밖이면 그만큼 뺌
       card.style.maxHeight = Math.max(160, innerHeight - bottom - screenTop - 10) + 'px'
@@ -1781,7 +1794,7 @@
 
     // 지금 카드를 띄워도 되는지 — 공부 중은 OK, PDF·블로그 작업·메뉴·숨기기 중이면 기다림
     function canShowMail() {
-      if (phoneBusy || edge || menuOpen || menuAnimating || isBlogWaiting || yptBusy) return false
+      if (phoneBusy || (edge && (edge.drag || !['side', 'top'].includes(edge.mode))) || menuOpen || menuAnimating || isBlogWaiting || yptBusy) return false
       if (blogFormEl.style.display === 'block' || blogChatOpen || yptPickerEl.style.display === 'block') return false
       return isIdle || !!yptStudy
     }
@@ -1822,6 +1835,7 @@
       if (mode === 'briefing') ipcRenderer.invoke('archive-get').then(l => { archiveItems = l; if (mailMode === 'briefing') renderMail() })
       const reveal = () => {
         renderMail()
+        if (edge) placePopups()
         syncReminders()
         mailCard.classList.remove('show')
         void mailCard.offsetWidth
@@ -1888,6 +1902,7 @@
 
     function showActionBubble() {
       actionBubble.style.display = 'block'
+      if (edge) placePopups()
     }
     function closeActionBubble() {
       actionBubble.style.display = 'none'
@@ -2326,6 +2341,7 @@
       let t = now - edge.t0
       if (edge.mode === 'dock' && t >= cfg.dockMs) {
         edge.mode = edge.side === 'top' ? 'top' : 'side'
+        setTimeout(() => reframeDock().then(() => { placePopups(); showNextNotif() }), 0)   // 자리 잡으면 기다리던 알림·브리핑을 옆으로 띄움
         edge.t0 = now
         t = 0
       }
@@ -2353,6 +2369,10 @@
       }
       const side = res.side, wa = res.workArea
       const layout = edgeLayout(side)
+      // 창을 벽에 딱 붙여 화면 안에 다 들어오게 (빠져나올 때 finishEdgeRelease가 평소 자리로 맞춰 줌)
+      if (side === 'right') layout.inset.right = 0
+      else if (side === 'left') layout.inset.left = 0
+      else if (side === 'top') layout.inset.top = 0
       const W = innerWidth, H = innerHeight
       const wx = screenX, wy = screenY
       const nx = side === 'right' ? wa.x + wa.width - (W - layout.inset.right)
@@ -2371,6 +2391,48 @@
       }
       edgeCanvas.style.display = 'block'
       edgeRaf = requestAnimationFrame(edgeLoop)
+      placePopups()
+    }
+
+    // 말풍선·카드 위치: 평소엔 두기 머리 위 가운데, 숨어 있으면 보이는 두기 옆 화면 안쪽
+    function dockHead() {
+      const W = innerWidth, H = innerHeight, S = EDGE_S, i = edge.inset
+      const l = i.left ?? 0, r = W - (i.right ?? 0), u = i.top ?? 0, b = H - (i.bottom ?? 0)
+      const ax = clampNum(edge.anchor, l + 100 * S, r - 100 * S)
+      const ay = clampNum(edge.anchor, u + 90 * S, b - 90 * S)
+      if (edge.side === 'right') return ay < H / 2 ? { x: r - 34 * S, y: ay + 72 * S, below: true } : { x: r - 34 * S, y: ay - 46 * S }
+      if (edge.side === 'left') return ay < H / 2 ? { x: l + 34 * S, y: ay + 72 * S, below: true } : { x: l + 34 * S, y: ay - 46 * S }
+      if (edge.side === 'top') return { x: ax, y: u + 84 * S, below: true }   // 매달린 몸 바로 아래
+      return { x: ax, y: b - 76 * S }
+    }
+    // 좌우 벽: 두기가 화면 위쪽 절반에 있으면 창을 위로 올려 말풍선이 아래로 펼쳐질 자리를, 아래쪽이면 위로 펼칠 자리를 만듦
+    async function reframeDock() {
+      if (!edge || (edge.side !== 'left' && edge.side !== 'right')) return
+      const sy = screenY + edge.anchor, wa = edge.wa
+      const target = sy < wa.y + wa.height / 2 ? 130 : idlePoint().y - 37 * EDGE_S
+      if (Math.abs(target - edge.anchor) < 2) return
+      const ny = Math.round(sy - target)
+      edge.anchor = target
+      await ipcRenderer.invoke('set-window-pos', { x: screenX, y: ny })
+    }
+    function placePopups() {
+      const els = [mailCard, bubbleEl, actionBubble]
+      if (!edge) {
+        for (const el of els) { el.classList.remove('tail-up'); for (const k of ['left', 'top', 'bottom', 'marginLeft']) el.style[k] = ''; el.style.removeProperty('--tail-x') }
+        return
+      }
+      const h = dockHead(), W = innerWidth, H = innerHeight
+      for (const el of els) {
+        const w = el.offsetWidth || (el === mailCard ? 300 : 158)
+        const left = clampNum(h.x - w / 2, 6, W - w - 6)
+        el.style.marginLeft = '0'
+        el.style.left = left + 'px'
+        el.style.setProperty('--tail-x', clampNum(h.x - left, 16, w - 16) + 'px')
+        el.classList.toggle('tail-up', !!h.below)
+        if (h.below) { el.style.top = (h.y + 10) + 'px'; el.style.bottom = 'auto' }
+        else { el.style.bottom = (H - h.y + 10) + 'px'; el.style.top = 'auto' }
+      }
+      requestAnimationFrame(fitMailCard)
     }
 
     async function finishEdgeRelease() {
@@ -2387,6 +2449,7 @@
       edgeCanvas.style.display = 'none'
       characterEl.style.visibility = ''
       document.body.classList.remove('docked')
+      placePopups()
       showNextNotif()
     }
 
@@ -2405,6 +2468,34 @@
       edge.reseat = null
       edge.drag = { sx: e.screenX, sy: e.screenY, wx: screenX, wy: screenY, kind: null, samples: [{ d: 0, t: performance.now() }] }
     })
+    // 모서리 넘기: 지금 보이는 두기 자리에서 옆 벽으로 휙 붙음 (붙는 모션 재사용), 끄는 건 여기서 끝
+    async function cornerHop(side) {
+      const S = EDGE_S, wa = edge.wa, h = dockHead()
+      const cur = { x: screenX + h.x, y: screenY + (h.below ? h.y - 72 * S : h.y + 46 * S) }   // 지금 두기 몸 중심(화면 좌표)
+      const layout = edgeLayout(side)
+      const W = innerWidth, H = innerHeight
+      let nx, ny
+      if (side === 'top' || side === 'bottom') {
+        if (side === 'top') layout.inset.top = 0
+        const cx = clampNum(cur.x, wa.x + 110, wa.x + wa.width - 110)
+        nx = cx - layout.anchor
+        ny = side === 'top' ? wa.y : wa.y + wa.height - H
+      } else {
+        layout.inset[side] = 0
+        const cy = clampNum(cur.y, wa.y + 110, wa.y + wa.height - 110)
+        nx = side === 'right' ? wa.x + wa.width - W : wa.x
+        ny = cy - layout.anchor
+      }
+      nx = Math.round(nx); ny = Math.round(ny)
+      edge.drag = null
+      if (slideRaf) { cancelAnimationFrame(slideRaf); slideRaf = null; slideTo = null }
+      edgeCanvas.style.visibility = 'hidden'   // 창 옮기는 순간 한 프레임 튀지 않게
+      await ipcRenderer.invoke('set-window-pos', { x: nx, y: ny })
+      Object.assign(edge, { side, mode: 'dock', t0: performance.now(), stretch: 0, reseat: null,
+        inset: layout.inset, anchor: layout.anchor, point: { x: cur.x - nx, y: cur.y - ny } })
+      drawEdge(0)
+      edgeCanvas.style.visibility = ''
+    }
     // 벽을 따라 끌면 붙은 채로 미끄러져 이동, 벽에서 떼는 쪽으로 끌면 빠져나옴 (처음 6px 방향으로 정함)
     let slideRaf = null, slideTo = null
     function slideWindow() {
@@ -2424,13 +2515,18 @@
         dr.kind = Math.abs(along) > inward ? 'slide' : 'pull'
       }
       if (dr.kind === 'slide') {
+        if (edge.mode !== 'side' && edge.mode !== 'top') return   // 모서리 넘어가는 중
         const wa = edge.wa, p = idlePoint()
         if (vertical) {   // 몸(앵커)이 화면 위·아래 밖으로 안 나가게
           const ay = edge.anchor
-          const y = clampNum(dr.wy + along, wa.y + 70 - ay, wa.y + wa.height - 70 - ay)
+          const want = dr.wy + along
+          const y = clampNum(want, wa.y + 70 - ay, wa.y + wa.height - 70 - ay)
+          if (Math.abs(want - y) > 36) { cornerHop(want < y ? 'top' : 'bottom'); return }   // 모서리 너머로 끌면 옆 벽으로 착
           slideTo = { x: dr.wx, y }
         } else {
-          const x = clampNum(dr.wx + along, wa.x + 80 - p.x, wa.x + wa.width - 80 - p.x)
+          const want = dr.wx + along
+          const x = clampNum(want, wa.x + 80 - p.x, wa.x + wa.width - 80 - p.x)
+          if (Math.abs(want - x) > 36) { cornerHop(want < x ? 'left' : 'right'); return }
           slideTo = { x, y: dr.wy }
         }
         if (!slideRaf) slideRaf = requestAnimationFrame(slideWindow)
@@ -2443,7 +2539,7 @@
     })
     document.addEventListener('mouseup', (e) => {
       if (!edge || !edge.drag) return
-      if (edge.drag.kind === 'slide') { edge.drag = null; edge.stretch = 0; return }
+      if (edge.drag.kind === 'slide') { edge.drag = null; edge.stretch = 0; setTimeout(() => reframeDock().then(placePopups), 60); return }
       const d = Math.max(0, inwardDistance(e))
       const sm = edge.drag.samples
       const first = sm[0], last = { d, t: performance.now() }
@@ -2466,6 +2562,7 @@
       edgeCanvas.style.display = 'none'
       characterEl.style.visibility = ''
       document.body.classList.remove('docked')
+      placePopups()
       if (isIdle && !yptStudy) playMotion(getIdleMotion())
       showNextNotif()
     })
