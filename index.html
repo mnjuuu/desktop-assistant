@@ -20,6 +20,18 @@
       overflow: hidden;
     }
 
+    /* 가장자리 숨기기: 창 전체 캔버스 (숨었을 때만 표시) */
+    #edge-canvas {
+      position: fixed;
+      left: 0;
+      top: 0;
+      width: 100vw;
+      height: 100vh;
+      display: none;
+      z-index: 5;
+      -webkit-app-region: no-drag;
+    }
+
     #character {
       position: absolute;
       bottom: 0;
@@ -669,6 +681,7 @@
   <div id="timer">00:00</div>
   <div id="notif-badge"></div>
   <img id="character" src="" alt="" draggable="false">
+  <canvas id="edge-canvas"></canvas>
 
   <script>
     const { ipcRenderer, webUtils } = require('electron')
@@ -996,6 +1009,7 @@
 
     document.addEventListener('drop', (e) => {
       e.preventDefault()
+      if (edge) return
       const paths = droppedPaths(e.dataTransfer)
       const pdfPaths   = paths.filter(p => p.toLowerCase().endsWith('.pdf'))
       const imagePaths = paths.filter(p => IMAGE_RE.test(p))
@@ -1086,6 +1100,7 @@
     let notifAutoTimer = null
 
     function showNextNotif() {
+      if (edge) return   // 숨어 있는 동안은 미루고, 나오면 다시 보여 줌
       if (currentNotif || notifQueue.length === 0) return
       if (bubbleEl.classList.contains('show')) {
         setTimeout(showNextNotif, 1000)
@@ -1350,7 +1365,7 @@
     document.addEventListener('mousemove', (e) => {
       if (!charMouseStart) return
       const dist = Math.hypot(e.clientX - charMouseStart.x, e.clientY - charMouseStart.y)
-      if (dist > 4) {
+      if (dist >= 6) {
         isCharDragging = true
         ipcRenderer.send('drag-window', { dx: e.movementX, dy: e.movementY })
       }
@@ -1361,7 +1376,8 @@
       const wasClick = !isCharDragging
       charMouseStart = null
       isCharDragging = false
-      if (!wasClick || e.button !== 0) return
+      if (!wasClick) { tryEdgeDock(e.screenX, e.screenY); return }
+      if (e.button !== 0) return
       // 두 번째 클릭이 0.26초 안에 오면 더블클릭(열품타), 아니면 한 번 클릭(메뉴)
       if (clickTimer) {
         clearTimeout(clickTimer)
@@ -1492,15 +1508,201 @@
     // 커서 아래가 투명 배경이면 클릭·드롭을 뒤 앱으로 넘기도록 main에 알림 (두기를 끄는 중엔 계속 받음)
     let lastHitSolid = null
     ipcRenderer.on('hit-test', (event, { x, y }) => {
-      let solid = !!charMouseStart
+      let solid = !!charMouseStart || !!(edge && edge.drag)
       if (!solid) {
         const el = document.elementFromPoint(x, y)
-        solid = !!el && el !== document.body && el !== document.documentElement
+        if (el === edgeCanvas) solid = edgeHit(x, y)
+        else solid = !!el && el !== document.body && el !== document.documentElement
       }
       if (solid !== lastHitSolid) {
         lastHitSolid = solid
         ipcRenderer.send('hit-result', solid)
       }
+    })
+
+    // ── 가장자리 숨기기 (assets/edge — edge-motion.js v2) ──
+    // 대기 중인 두기를 화면 가장자리에 끌어다 놓으면 붙음: 좌우 = 벽 붙잡고 엿보기, 아래 = 몸 잘림, 위 = 포대기에 매달림.
+    // 안쪽으로 충분히 끌어 놓으면 빠져나와 대기로, 짧게 당기면 제자리로.
+    // 창은 고정 크기 그대로 두고 가장자리 쪽으로 옮겨서, 빠져나온 마지막 자세가 평소 두기 자리와 겹치게 배치
+    const DugiEdge = require(path.join(ASSETS_DIR, 'edge', 'edge-motion.js'))
+    const edgeCanvas = document.getElementById('edge-canvas')
+    const edgeCtx = edgeCanvas.getContext('2d', { willReadFrequently: true })
+    const EDGE_S = 160 / 188   // 앱의 두기 표시 크기(160px) ÷ 그리기 기준(188)
+    const edgeImgs = {}
+    for (const [key, file] of Object.entries({ idle: 'A2-idle.png', head: 'A2-face.png', body: 'A2-body-only.png', peek: 'A2-peek-angle.png', wrap: 'wrapped-body.png' })) {
+      const im = new Image()
+      im.src = path.join(ASSETS_DIR, 'edge', file)
+      edgeImgs[key] = im
+    }
+    let edge = null   // { side, mode, t0, stretch, inset, anchor, point, drag, reseat }
+    let edgeRaf = null
+    const clampNum = (v, a, b) => Math.min(b, Math.max(a, v))
+
+    // 평소 두기의 그리기 기준점 (창 안 좌표)
+    function idlePoint() { return { x: innerWidth / 2, y: innerHeight - 74 } }
+
+    // 빠져나온 마지막 자세가 평소 두기 자리(idlePoint)에 오도록 화면 경계(inset)와 앵커를 정함
+    function edgeLayout(side) {
+      const W = innerWidth, H = innerHeight, S = EDGE_S, p = idlePoint()
+      if (side === 'right') return { inset: { right: W - (p.x + 96 * S) }, anchor: p.y - 37 * S }
+      if (side === 'left') return { inset: { left: p.x - 96 * S }, anchor: p.y - 37 * S }
+      if (side === 'bottom') return { inset: {}, anchor: p.x }
+      return { inset: { top: p.y - 216 * S, bottom: -20 }, anchor: p.x }   // top
+    }
+
+    // edge-motion.js가 빠져나온 뒤 두기를 그리는 위치 (같은 계산)
+    function edgeFinalPoint() {
+      const W = innerWidth, H = innerHeight, S = EDGE_S, i = edge.inset
+      const l = i.left ?? 0, r = W - (i.right ?? 0), u = i.top ?? 0, b = H - (i.bottom ?? 0)
+      const ax = clampNum(edge.anchor, l + 100 * S, r - 100 * S)
+      const ay = clampNum(edge.anchor, u + 90 * S, b - 90 * S)
+      if (edge.side === 'top') return { x: ax, y: Math.min(b - 90 * S, u + 216 * S) }
+      if (edge.side === 'bottom') return { x: ax, y: b - 106 * S }
+      return { x: edge.side === 'right' ? r - 96 * S : l + 96 * S, y: ay + 37 * S }
+    }
+
+    function drawEdge(t) {
+      const dpr = window.devicePixelRatio || 1
+      const W = innerWidth, H = innerHeight
+      if (edgeCanvas.width !== Math.round(W * dpr) || edgeCanvas.height !== Math.round(H * dpr)) {
+        edgeCanvas.width = Math.round(W * dpr)
+        edgeCanvas.height = Math.round(H * dpr)
+      }
+      edgeCtx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      edgeCtx.clearRect(0, 0, W, H)
+      const stretch = edge.reseat
+        ? edge.reseat.from * (1 - Math.min((performance.now() - edge.reseat.t0) / 145, 1)) ** 2
+        : edge.stretch
+      DugiEdge.paint(edgeCtx, edgeImgs, {
+        mode: edge.mode, side: edge.side, t, w: W, h: H,
+        inset: edge.inset, anchor: edge.anchor, point: edge.point, stretch, unit: EDGE_S
+      })
+    }
+
+    // 숨은 두기의 보이는 얼굴·손 픽셀만 클릭 대상
+    function edgeHit(x, y) {
+      if (!edge) return false
+      const dpr = window.devicePixelRatio || 1
+      try {
+        return edgeCtx.getImageData(Math.floor(x * dpr), Math.floor(y * dpr), 1, 1).data[3] > 24
+      } catch { return false }
+    }
+
+    function edgeLoop(now) {
+      if (!edge) return
+      const cfg = DugiEdge.config
+      let t = now - edge.t0
+      if (edge.mode === 'dock' && t >= cfg.dockMs) {
+        edge.mode = edge.side === 'top' ? 'top' : 'side'
+        edge.t0 = now
+        t = 0
+      }
+      if (edge.reseat && now - edge.reseat.t0 >= 145) { edge.reseat = null; edge.stretch = 0 }
+      if ((edge.mode === 'side-release' && t >= cfg.sideRestoreMs) ||
+          (edge.mode === 'top-release' && t >= cfg.topBounceMs + cfg.topUnwindMs)) {
+        finishEdgeRelease()
+        return
+      }
+      drawEdge(t)
+      edgeRaf = requestAnimationFrame(edgeLoop)
+    }
+
+    // 끌어서 놓았을 때: 대기 상태일 때만, 두기 중심이 가장자리 가까이면 숨기
+    async function tryEdgeDock(px, py) {
+      if (edge || !isIdle || yptStudy || currentNotif || isBlogWaiting || menuOpen || menuAnimating) return
+      const p = idlePoint()
+      const res = await ipcRenderer.invoke('edge-check', { px, py, cx: screenX + p.x, cy: screenY + p.y })
+      if (!res || !res.side || !isIdle || edge) return
+      const side = res.side, wa = res.workArea
+      const layout = edgeLayout(side)
+      const W = innerWidth, H = innerHeight
+      const wx = screenX, wy = screenY
+      const nx = side === 'right' ? wa.x + wa.width - (W - layout.inset.right)
+        : side === 'left' ? wa.x - layout.inset.left : wx
+      const ny = side === 'bottom' ? wa.y + wa.height - H
+        : side === 'top' ? wa.y - layout.inset.top : wy
+      isIdle = false
+      hideBubble()
+      if (motionTimer) clearTimeout(motionTimer)
+      stopStudyLoop()
+      // 창을 옮기는 순간 한 프레임 튀지 않게 잠깐 숨겼다가 캔버스로 이어 그림
+      characterEl.style.visibility = 'hidden'
+      await ipcRenderer.invoke('set-window-pos', { x: nx, y: ny })
+      edge = {
+        side, mode: 'dock', t0: performance.now(), stretch: 0,
+        inset: layout.inset, anchor: layout.anchor,
+        point: { x: p.x + (wx - Math.round(nx)), y: p.y + (wy - Math.round(ny)) },
+        drag: null, reseat: null
+      }
+      edgeCanvas.style.display = 'block'
+      edgeRaf = requestAnimationFrame(edgeLoop)
+    }
+
+    async function finishEdgeRelease() {
+      const fin = edgeFinalPoint()
+      const p = idlePoint()
+      const dx = fin.x - p.x, dy = fin.y - p.y
+      cancelAnimationFrame(edgeRaf)
+      edge = null
+      playMotion(getIdleMotion())
+      if (Math.abs(dx) >= 1 || Math.abs(dy) >= 1) {
+        edgeCanvas.style.display = 'none'
+        await ipcRenderer.invoke('set-window-pos', { x: screenX + dx, y: screenY + dy })
+      }
+      edgeCanvas.style.display = 'none'
+      characterEl.style.visibility = ''
+      isIdle = true
+      showNextNotif()
+    }
+
+    // 숨은 두기 당기기: 안쪽으로 끈 거리 → 당김(0.48배), 놓을 때 충분하면 빠져나옴, 아니면 제자리
+    function inwardDistance(e) {
+      const d = edge.drag
+      if (edge.side === 'right') return d.sx - e.screenX
+      if (edge.side === 'left') return e.screenX - d.sx
+      if (edge.side === 'bottom') return d.sy - e.screenY
+      return e.screenY - d.sy
+    }
+    edgeCanvas.addEventListener('mousedown', (e) => {
+      if (!edge || e.button !== 0 || (edge.mode !== 'side' && edge.mode !== 'top')) return
+      if (!edgeHit(e.clientX, e.clientY)) return
+      e.preventDefault()
+      edge.reseat = null
+      edge.drag = { sx: e.screenX, sy: e.screenY, samples: [{ d: 0, t: performance.now() }] }
+    })
+    document.addEventListener('mousemove', (e) => {
+      if (!edge || !edge.drag) return
+      const d = Math.max(0, inwardDistance(e))
+      edge.stretch = d * 0.48
+      edge.drag.samples.push({ d, t: performance.now() })
+      if (edge.drag.samples.length > 8) edge.drag.samples.shift()
+    })
+    document.addEventListener('mouseup', (e) => {
+      if (!edge || !edge.drag) return
+      const d = Math.max(0, inwardDistance(e))
+      const sm = edge.drag.samples
+      const first = sm[0], last = { d, t: performance.now() }
+      const velocity = last.t > first.t ? (last.d - first.d) / (last.t - first.t) : 0
+      edge.drag = null
+      const result = DugiEdge.release(edge.side, d, velocity)
+      if (result === 'reseat') {
+        edge.reseat = { from: edge.stretch, t0: performance.now() }
+      } else {
+        edge.mode = result
+        edge.t0 = performance.now()
+      }
+    })
+
+    // 모니터가 빠져서 기본 화면으로 옮겨졌을 때: 숨기기 풀고 평소 두기로
+    ipcRenderer.on('edge-reset', () => {
+      if (!edge) return
+      cancelAnimationFrame(edgeRaf)
+      edge = null
+      edgeCanvas.style.display = 'none'
+      characterEl.style.visibility = ''
+      isIdle = true
+      playMotion(getIdleMotion())
+      showNextNotif()
     })
 
     // ── 블로그 ──────────────────────────────────────

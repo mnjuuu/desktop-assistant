@@ -77,7 +77,6 @@ if (!app.requestSingleInstanceLock()) app.exit(0)
 const WIN_WIDTH = 320
 const WIN_HEIGHT = 560
 const CHAR_HEIGHT = 160
-const CHAR_TOP_MARGIN = 25   // 두기 그림 위쪽 투명 여백
 
 function savedWindowPosition() {
   const pos = loadConfig().winPos
@@ -145,6 +144,8 @@ function createWindow() {
 app.whenReady().then(() => {
   createWindow()
   startHitTestLoop()
+  screen.on('display-removed', rescueIfOffscreen)
+  screen.on('display-metrics-changed', rescueIfOffscreen)
   const config = loadConfig()
   // 로그인 시 자동 시작 (설정 창에서 끌 수 있음) — 개발용 실행(npm start)은 등록하지 않음
   if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: config.openAtLogin !== false })
@@ -160,8 +161,8 @@ ipcMain.on('drag-window', (event, { dx, dy }) => {
   // 창 위쪽은 화면 밖일 수 있어서 두기 몸 위치로 화면을 고름
   const display = screen.getDisplayNearestPoint({ x: x + Math.round(w / 2), y: y + h - CHAR_HEIGHT / 2 })
   const sb = display.bounds
-  // 머리 끝(그림 위 투명 여백 25px 아래)이 화면 맨 위 메뉴 막대까지 올라갈 수 있고, 아래로는 머리 40px은 보이게
-  const minY = sb.y - CHAR_TOP_MARGIN - (h - CHAR_HEIGHT)
+  // 위로는 두기 몸 중심이 화면 맨 위에 닿을 때까지(위쪽 숨기기에 붙일 수 있게), 아래로는 머리 40px은 보이게
+  const minY = sb.y - CHAR_HEIGHT / 2 - (h - CHAR_HEIGHT)
   const maxY = sb.y + sb.height - 40 - (h - CHAR_HEIGHT)
   const newX = Math.round(x + dx)
   const newY = Math.min(Math.max(Math.round(y + dy), minY), maxY)
@@ -216,6 +217,33 @@ function openSettings() {
   settingsWin.loadFile('settings.html')
   settingsWin.on('closed', () => { settingsWin = null })
   app.focus({ steal: true })
+}
+
+// ── 가장자리 숨기기 — 놓은 두기 중심이 사용 가능 영역(메뉴 막대·Dock 제외) 가장자리 22 안쪽이면 그 변 ──
+const DugiEdge = require(path.join(__dirname, 'assets', 'edge', 'edge-motion.js'))
+ipcMain.handle('edge-check', (event, { px, py, cx, cy }) => {
+  const d = screen.getDisplayNearestPoint({ x: Math.round(px), y: Math.round(py) })
+  const wa = d.workArea
+  const side = DugiEdge.edgeAt(cx - wa.x, cy - wa.y, wa.width, wa.height)
+  return { side, workArea: wa }
+})
+ipcMain.handle('set-window-pos', (event, { x, y }) => {
+  if (!mainWin || mainWin.isDestroyed()) return
+  mainWin.setBounds({ x: Math.round(x), y: Math.round(y), width: WIN_WIDTH, height: WIN_HEIGHT })
+})
+// 두기가 있던 모니터가 빠지면 기본 화면 안쪽으로 데려오고 숨기기를 풂
+function rescueIfOffscreen() {
+  if (!mainWin || mainWin.isDestroyed()) return
+  const b = mainWin.getBounds()
+  const body = { x: b.x + b.width / 2, y: b.y + b.height - CHAR_HEIGHT / 2 }
+  const onScreen = screen.getAllDisplays().some(d => {
+    const r = d.bounds
+    return body.x >= r.x && body.x < r.x + r.width && body.y >= r.y && body.y < r.y + r.height
+  })
+  if (onScreen) return
+  const wa = screen.getPrimaryDisplay().workArea
+  mainWin.setBounds({ x: Math.round(wa.x + wa.width - WIN_WIDTH - 40), y: Math.round(wa.y + wa.height - WIN_HEIGHT - 40), width: WIN_WIDTH, height: WIN_HEIGHT })
+  sendToRenderer('edge-reset')
 }
 
 ipcMain.on('open-settings', openSettings)
