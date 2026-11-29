@@ -215,7 +215,7 @@ if (!app.requestSingleInstanceLock()) app.exit(0)
 // 창 크기는 고정 — 두기는 가운데 아래, 좌우엔 수첩/노트북, 위쪽엔 말풍선·입력창이 들어갈 자리.
 // 크기를 바꾸면 다시 그려지기 전 한 프레임 동안 두기가 튀어서 아예 바꾸지 않음
 const WIN_WIDTH = 320
-const WIN_HEIGHT = 560
+const WIN_HEIGHT = 720   // 위쪽은 클릭 통과 — 브리핑 카드가 잘리지 않게 넉넉히
 const CHAR_HEIGHT = 160
 
 function savedWindowPosition() {
