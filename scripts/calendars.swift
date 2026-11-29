@@ -8,6 +8,8 @@ import AppKit
 //   calendars reminder-add '<json>'  → 미리알림 추가 {title, dueAt?, notes?, listId?, url?} (같은 제목·시각이 있으면 duplicate)
 //   calendars reminder-status '<json 배열>' → 두기가 넣은 미리알림들의 완료 여부
 //   calendars reminder-complete <id> → 미리알림 완료 처리
+//   calendars event-add '<json>'     → 캘린더 일정 추가 {calendar(이름), title, start?, end?, notes?, url?}
+//                                      시각 없으면 종일, 끝 없으면 30분. 시작 시각에 알림. 같은 제목·시작이 있으면 duplicate
 let args = CommandLine.arguments
 let store = EKEventStore()
 
@@ -126,6 +128,31 @@ if cmd == "reminder-complete" {
     out(["ok": true])
 }
 
+if cmd == "event-add" {
+    if statusName() != "granted" { out(["ok": false, "error": "calendar_" + statusName()]) }
+    guard args.count > 2, let d = json(args[2]) as? [String: Any], let title = d["title"] as? String, !title.isEmpty,
+          let name = d["calendar"] as? String else { out(["ok": false, "error": "usage"]) }
+    guard let cal = store.calendars(for: .event).first(where: { $0.title == name && $0.allowsContentModifications }) else { out(["ok": false, "error": "no_calendar"]) }
+    let start = parseDate(d["start"])
+    let allDay = start == nil
+    let s0 = start ?? Calendar.current.startOfDay(for: Date())
+    let e0 = parseDate(d["end"]).flatMap { $0 > s0 ? $0 : nil } ?? (allDay ? s0.addingTimeInterval(86400) : s0.addingTimeInterval(30 * 60))
+    let dup = store.events(matching: store.predicateForEvents(withStart: s0.addingTimeInterval(-60), end: e0.addingTimeInterval(60), calendars: [cal]))
+        .first { $0.title == title && abs($0.startDate.timeIntervalSince(s0)) < 60 }
+    if let dup { out(["ok": true, "duplicate": true, "id": dup.eventIdentifier ?? "", "list": cal.title]) }
+    let ev = EKEvent(eventStore: store)
+    ev.calendar = cal
+    ev.title = title
+    ev.isAllDay = allDay
+    ev.startDate = s0
+    ev.endDate = e0
+    if let notes = d["notes"] as? String, !notes.isEmpty { ev.notes = notes }
+    if let u = d["url"] as? String, let url = URL(string: u), ["http", "https"].contains(url.scheme ?? "") { ev.url = url }
+    if !allDay { ev.addAlarm(EKAlarm(relativeOffset: 0)) }
+    do { try store.save(ev, span: .thisEvent, commit: true) } catch { out(["ok": false, "error": "save_failed"]) }
+    out(["ok": true, "id": ev.eventIdentifier ?? "", "list": cal.title])
+}
+
 if statusName() == "notDetermined" {
     let sem = DispatchSemaphore(value: 0)
     store.requestFullAccessToEvents { _, _ in sem.signal() }
@@ -138,6 +165,6 @@ var list: [[String: String]] = []
 for cal in store.calendars(for: .event).sorted(by: { $0.title.localizedCompare($1.title) == .orderedAscending }) {
     guard !seen.contains(cal.title) else { continue }
     seen.insert(cal.title)
-    list.append(["name": cal.title, "color": hex(cal.cgColor), "account": cal.source.title])
+    list.append(["name": cal.title, "color": hex(cal.cgColor), "account": cal.source.title, "writable": cal.allowsContentModifications ? "1" : ""])
 }
 out(["ok": true, "calendars": list])

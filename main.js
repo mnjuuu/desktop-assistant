@@ -51,10 +51,16 @@ function normalizeNotification(d) {
     createdAt: validDate(d.createdAt) || new Date(0).toISOString()
   }
 }
-// 닷의 제안: 미리알림 제목·알릴 시각 (두기는 미리보기에 채워 넣기만 함)
+// 닷의 제안: 넣을 곳(미리알림/캘린더)·제목·시각 (두기는 미리보기에 채워 넣기만 함). 시각 이름이 조금 달라도 받음
 function normalizeSuggest(sg) {
   if (!sg || typeof sg !== 'object') return null
-  return { title: str(sg.title, 200), remindAt: validDate(sg.remindAt) }
+  return {
+    type: sg.type === 'calendar' ? 'calendar' : 'reminder',
+    title: str(sg.title, 200),
+    remindAt: validDate(sg.remindAt) || validDate(sg.at) || validDate(sg.time) || validDate(sg.start),
+    end: validDate(sg.end),
+    calendar: str(sg.calendar, 60)
+  }
 }
 
 function checkInbox(inboxPath) {
@@ -458,7 +464,7 @@ function writeReceipt({ notificationId, taskId, action, snoozeUntil, test, extra
     if (!state.completed.includes(taskId)) state.completed.push(taskId)
     delete state.snoozed[taskId]
     const linked = (state.added || {})[taskId]
-    if (linked && linked.id) runCalendars('reminder-complete', linked.id)   // 미리알림도 완료
+    if (linked && linked.id && linked.type !== 'event') runCalendars('reminder-complete', linked.id)   // 미리알림도 완료 (캘린더 일정은 체크가 없음)
   } else if (action === 'snoozed') {
     state.snoozed[taskId] = receipt.snoozeUntil
   }
@@ -537,7 +543,7 @@ function tagMap() {
   const map = {}
   for (const cal of c.tagCalendars || []) {
     const p = prefs[cal.name] || {}
-    map[cal.name] = { enabled: p.enabled !== false, color: p.color || cal.color, account: cal.account }
+    map[cal.name] = { enabled: p.enabled !== false, color: p.color || cal.color, account: cal.account, writable: cal.writable !== '' }
   }
   return { loaded: Array.isArray(c.tagCalendars) && c.tagCalendars.length > 0, map }
 }
@@ -570,16 +576,19 @@ ipcMain.on('briefing-check', (event, { date, title }) => {
   for (const d of Object.keys(state.briefingChecked)) if (d < cutoff) delete state.briefingChecked[d]
   saveState(state)
 })
-ipcMain.handle('reminder-add', async (event, { taskId, notificationId, test, title, dueAt, notes, url, listId, alsoNotify, preview }) => {
-  if (preview) return { ok: true, preview: true }
-  const res = await runCalendars('reminder-add', JSON.stringify({ title, dueAt: dueAt || null, notes: notes || '', url: url || '', listId: listId || null }))
+// target: 'reminder'(미리알림 목록 listId) | 'event'(설정에서 체크한 캘린더 이름 calendar, 끝 시각 endAt)
+ipcMain.handle('reminder-add', async (event, { target = 'reminder', taskId, notificationId, test, title, dueAt, endAt, notes, url, listId, calendar, alsoNotify, preview }) => {
+  if (preview) return { ok: true, preview: true, list: target === 'event' ? calendar : '미리알림' }
+  const res = target === 'event'
+    ? await runCalendars('event-add', JSON.stringify({ calendar, title, start: dueAt || null, end: endAt || null, notes: notes || '', url: url || '' }))
+    : await runCalendars('reminder-add', JSON.stringify({ title, dueAt: dueAt || null, notes: notes || '', url: url || '', listId: listId || null }))
   if (!res.ok) return res
   const state = loadState()
   state.added = state.added || {}
   if (taskId) {
-    state.added[taskId] = { type: 'reminder', id: res.id, list: res.list, dueAt: dueAt || null, alsoNotify: !!alsoNotify, at: new Date().toISOString() }
+    state.added[taskId] = { type: target, id: res.id, list: res.list, dueAt: dueAt || null, alsoNotify: !!alsoNotify, at: new Date().toISOString() }
     saveState(state)
-    if (notificationId) writeReceipt({ notificationId, taskId, action: 'added', test, extra: { addedTo: 'reminder', remindAt: dueAt || null, alsoNotify: !!alsoNotify } })
+    if (notificationId) writeReceipt({ notificationId, taskId, action: 'added', test, extra: { addedTo: target === 'event' ? 'calendar' : 'reminder', remindAt: dueAt || null, alsoNotify: !!alsoNotify } })
   }
   return { ...res, added: taskId ? state.added[taskId] : null }
 })

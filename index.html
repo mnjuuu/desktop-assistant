@@ -1325,7 +1325,7 @@
       if (it.added) {
         const a = it.added
         const when = a.dueAt ? ` · ${new Date(a.dueAt).getMonth() + 1}/${new Date(a.dueAt).getDate()} ${hm(new Date(a.dueAt))}` : ''
-        p.innerHTML = '<div class="ttl">미리알림에 있어욥</div>'
+        p.innerHTML = `<div class="ttl">${a.type === 'event' ? '캘린더에 있어욥' : '미리알림에 있어욥'}</div>`
         const info = document.createElement('div')
         info.className = 'mline'
         info.textContent = `${a.list || '미리알림'}${when}${a.alsoNotify ? ' · 닷·두기도 알림' : ''}`
@@ -1334,14 +1334,16 @@
       }
       const ttl = document.createElement('div')
       ttl.className = 'ttl'
-      ttl.textContent = '미리알림에 추가'
+      ttl.textContent = '미리알림·캘린더에 추가'
       const title = document.createElement('input')
       title.type = 'text'
       title.value = (it.suggest && it.suggest.title) || it.title
       const when = document.createElement('input')
       when.type = 'datetime-local'
-      const at = (it.suggest && it.suggest.remindAt) || it.dueAt
-      if (at) { const d = new Date(at); when.value = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16) }
+      const sg = it.suggest || {}
+      const fallback = () => { const t = at9pm(); if (t - Date.now() > 12 * 3600000) { const n = new Date(Date.now() + 3600000); n.setMinutes(0, 0, 0); return n } return t }
+      const d = new Date(sg.remindAt || it.dueAt || fallback())
+      when.value = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
       const list = document.createElement('select')
       list.innerHTML = '<option>미리알림 목록 불러오는 중…</option>'
       const also = document.createElement('label')
@@ -1364,31 +1366,57 @@
       const preview = it.preview || (currentBriefing && currentBriefing.preview && mailMode === 'briefing')
       const fill = (lists) => {
         list.innerHTML = ''
-        for (const l of lists) { const o = document.createElement('option'); o.value = l.id; o.textContent = l.name; if (l.default) o.selected = true; list.appendChild(o) }
+        const g1 = document.createElement('optgroup')
+        g1.label = '미리알림 (체크리스트)'
+        for (const l of lists) { const o = document.createElement('option'); o.value = 'r:' + l.id; o.textContent = l.name; if (l.default && sg.type !== 'calendar') o.selected = true; g1.appendChild(o) }
+        list.appendChild(g1)
+        const cals = Object.entries(tagCfg.map || {}).filter(([, v]) => v.enabled && v.writable !== false).map(([k]) => k)   // 읽기 전용(공휴일 등) 제외
+        if (cals.length) {
+          const g2 = document.createElement('optgroup')
+          g2.label = '캘린더 일정'
+          for (const name of cals) {
+            const o = document.createElement('option')
+            o.value = 'c:' + name
+            o.textContent = name
+            if (sg.type === 'calendar' && (sg.calendar === name || (!sg.calendar && it.tag === name))) o.selected = true
+            g2.appendChild(o)
+          }
+          list.appendChild(g2)
+        }
       }
       if (reminderLists) fill(reminderLists)
-      else if (preview) fill([{ id: '', name: '미리알림 (미리보기)', default: '1' }])
+      else if (preview) fill([{ id: '', name: '미리 알림 (미리보기)', default: '1' }])
       else ipcRenderer.invoke('reminder-lists').then(res => {
         if (res.ok) { reminderLists = res.lists; fill(res.lists) }
-        else { list.innerHTML = '<option>미리알림 권한이 필요해욥</option>'; msg.textContent = '시스템 설정 → 개인정보 보호 및 보안 → 미리 알림에서 두기를 켜 주세요.' }
+        else { fill([]); msg.textContent = '미리알림을 쓰려면 시스템 설정 → 개인정보 보호 및 보안 → 미리 알림에서 두기를 켜 주세요.' }
       })
 
       save.addEventListener('click', async () => {
         if (!title.value.trim()) { msg.textContent = '제목을 적어 주세요.'; return }
         const due = when.value ? new Date(when.value) : null
+        const choice = list.value || ''
+        if (!choice) { msg.textContent = '넣을 곳을 골라 주세요.'; return }
+        const target = choice.startsWith('c:') ? 'event' : 'reminder'
+        const where = target === 'event' ? '캘린더' : '미리알림'
         save.disabled = true
         const res = await ipcRenderer.invoke('reminder-add', {
-          taskId: it.taskId || '', notificationId: it.notificationId || '', test: it.test || false, preview,
-          title: title.value.trim(), dueAt: due ? due.toISOString() : null,
+          target, taskId: it.taskId || '', notificationId: it.notificationId || '', test: it.test || false, preview,
+          title: title.value.trim(), dueAt: due ? due.toISOString() : null, endAt: sg.end || null,
           notes: [it.detail, it.source].filter(Boolean).join('\n'), url: it.url || '',
-          listId: list.value || null, alsoNotify: alsoBox.checked
+          listId: target === 'reminder' ? (choice.slice(2) || null) : null, calendar: target === 'event' ? choice.slice(2) : null,
+          alsoNotify: alsoBox.checked
         })
         save.disabled = false
-        if (!res.ok) { msg.textContent = res.error && res.error.startsWith('reminders_') ? '미리알림 권한이 필요해욥.' : '저장하지 못했어욥.'; return }
-        it.added = res.added || { list: res.list || '미리알림', dueAt: due ? due.toISOString() : null, alsoNotify: alsoBox.checked }
+        if (!res.ok) {
+          msg.textContent = (res.error || '').startsWith('reminders_') ? '미리알림 권한이 필요해욥.'
+            : (res.error || '').startsWith('calendar_') ? '캘린더 권한이 필요해욥.'
+            : res.error === 'no_calendar' ? '그 캘린더엔 일정을 넣을 수 없어욥 (읽기 전용).' : '저장하지 못했어욥.'
+          return
+        }
+        it.added = res.added || { type: target, list: res.list || where, dueAt: due ? due.toISOString() : null, alsoNotify: alsoBox.checked }
         addOpenFor = null
         renderMail()
-        showBubble(res.preview ? '아씨, 미리보기라 저장은 안 했어욥' : res.duplicate ? '아씨, 이미 미리알림에 있어욥!' : '아씨, 미리알림에 넣었어욥!', 2500)
+        showBubble(res.preview ? '아씨, 미리보기라 저장은 안 했어욥' : res.duplicate ? `아씨, 이미 ${where}에 있어욥!` : `아씨, ${where}에 넣었어욥!`, 2500)
       })
       return p
     }
@@ -1533,7 +1561,7 @@
     // 카드를 열 때: 미리알림 쪽에서 이미 체크한 일은 두기에도 완료로
     async function syncReminders() {
       const list = mailMode === 'briefing' && currentBriefing ? currentBriefing.items : mailItems
-      const linked = list.filter(it => it.added && it.added.id && !it.done && !it.preview)
+      const linked = list.filter(it => it.added && it.added.id && it.added.type !== 'event' && !it.done && !it.preview)
       if (!linked.length) return
       const res = await ipcRenderer.invoke('reminder-sync', linked.map(it => it.added.id))
       if (!res || !res.ok) return
