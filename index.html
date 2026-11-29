@@ -320,6 +320,7 @@
       flex: none; width: 16px; height: 16px; padding: 0; box-sizing: border-box; border-radius: 50%;
       border: 1.5px solid var(--pc, #b4b2a9); background: transparent; color: #fff; font-size: 9px; line-height: 13px; cursor: pointer;
     }
+    .mck.rec { border: none; color: #b0aca2; font-size: 12px; line-height: 16px; background: none !important; }
     .mck:hover { background: color-mix(in srgb, var(--pc, #b4b2a9) 18%, transparent); }
     .mrow.done .mck, .mrow.checking .mck { background: #639922; border-color: #639922; }
     .mbody { flex: 1; min-width: 0; }
@@ -1290,7 +1291,9 @@
       ck.style.setProperty('--pc', PCOLOR[it.priority] || '#b4b2a9')
       ck.setAttribute('aria-label', '완료 체크')
       if (it.done || checking) ck.textContent = '✓'
-      ck.addEventListener('click', (e) => { e.stopPropagation(); if (!it.done && !checking) startCheck(it, id, kind) })
+      const rec = it.type === 'recommendation'
+      if (rec) { ck.className = 'mck rec'; ck.textContent = '✦'; ck.setAttribute('aria-label', '추천') }
+      ck.addEventListener('click', (e) => { e.stopPropagation(); if (rec) { row.click(); return } if (!it.done && !checking) startCheck(it, id, kind) })
 
       const body = document.createElement('div')
       body.className = 'mbody'
@@ -1614,8 +1617,14 @@
       const acts = document.createElement('div')
       acts.className = 'macts'
       if (kind === 'archive') { acts.append(btn('버리기', () => removeArchived(it, true))); wrap.appendChild(acts); return wrap }
+      if (it.type === 'recommendation') {   // 추천(대외활동·인턴): 보관 아니면 관심 없음
+        acts.append(btn('보관', () => archiveMail(it)), btn('관심 없음', () => dismissMail(it)))
+        wrap.appendChild(acts)
+        return wrap
+      }
       if (kind === 'notify') acts.append(btn('읽음', () => resolveMail(it, 'seen')))
       if (kind === 'notify') acts.append(btn('보관', () => archiveMail(it)))
+      if (kind === 'notify') acts.append(btn('관심 없음', () => dismissMail(it)))
       acts.append(btn('미루기', () => { snoozeOpenFor = snoozeOpenFor === it.notificationId ? null : it.notificationId; renderMail() }))
       wrap.appendChild(acts)
       if (snoozeOpenFor === it.notificationId) {
@@ -1672,11 +1681,30 @@
     }
 
     // 보관: 알림 카드에서 빼서 보관함으로 (내 일정 아님 — 브리핑·캘린더엔 안 들어감)
+    function dropRow(it, rowId) {
+      const done = () => {
+        if (mailMode === 'briefing' && currentBriefing) { currentBriefing.items = currentBriefing.items.filter(x => x !== it); mailOpenId = null; renderMail(); return }
+        mailItems = mailItems.filter(x => x.notificationId !== it.notificationId)
+        mailOpenId = null
+        if (!mailItems.length) closeMailCard(false)
+        else renderMail()
+      }
+      const row = [...mailList.children].find(r => r.dataset.id === rowId)
+      if (row) { row.classList.add('leaving'); setTimeout(done, 220) } else done()
+    }
+    // 관심 없음: 바로 사라지고 dot에게 dismissed (다시 안 옴, 어디에도 안 남음)
+    function dismissMail(it) {
+      const preview = it.preview || (mailMode === 'briefing' && currentBriefing && currentBriefing.preview)
+      for (const [k, w] of mailWaiting) if (w.taskId === it.taskId) mailWaiting.delete(k)
+      if (!preview && it.notificationId) ipcRenderer.send('write-receipt', { notificationId: it.notificationId, taskId: it.taskId, action: 'dismissed', test: it.test || false })
+      dropRow(it, mailMode === 'briefing' ? 'b' + (it.taskId || it.title) : it.notificationId)
+    }
     async function archiveMail(it) {
-      const preview = it.preview
+      const preview = it.preview || (mailMode === 'briefing' && currentBriefing && currentBriefing.preview)
       mailWaiting.delete(it.notificationId)
       if (!preview) archiveItems = await ipcRenderer.invoke('mail-archive', it)
       showBubble(preview ? '아씨, 미리보기라 보관은 안 했어욥' : '아씨, 보관함에 넣어뒀어욥\n우클릭 → 보관함에서 봐욥', 2600)
+      if (mailMode === 'briefing') { dropRow(it, 'b' + (it.taskId || it.title)); return }
       const done = () => {
         mailItems = mailItems.filter(x => x.notificationId !== it.notificationId)
         mailOpenId = null

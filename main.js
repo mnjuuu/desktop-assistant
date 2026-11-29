@@ -44,7 +44,7 @@ function normalizeNotification(d) {
   const title = str(d.title) || str(d.text, 500)
   if (!title) return null
   return {
-    notificationId, taskId, test: d.test === true,
+    notificationId, taskId, test: d.test === true, type: d.type === 'recommendation' ? 'recommendation' : 'task',
     priority: PRIORITIES.has(d.priority) ? d.priority : null,
     title, detail: str(d.detail, 500), tag: str(d.tag, 40), source: str(d.source, 40),
     dueAt: validDate(d.dueAt), url: safeUrl(d.url) || urlInText(d.text, d.detail, d.title), suggest: normalizeSuggest(d.suggest), ...planFields(d),
@@ -102,6 +102,7 @@ function checkInbox(inboxPath) {
         if (added.alsoNotify === false && added.dueAt && Math.abs(new Date(n.createdAt) - new Date(added.dueAt)) <= 15 * 60 * 1000) continue
       }
       if (state.completed.includes(n.taskId)) continue
+      if ((state.dismissed || []).includes(n.taskId)) continue   // 관심 없음·버린 것
       if (state.snoozed[n.taskId] && new Date(state.snoozed[n.taskId]) > now) continue
       if (state.seen[n.notificationId]) continue
       if (state.deferred[n.notificationId] && new Date(state.deferred[n.notificationId]) > now) continue
@@ -147,11 +148,12 @@ function readBriefing(inboxPath, date) {
         taskId, notificationId: n ? n.notificationId : '', test: n ? n.test : d.test === true,
         done: (!!taskId && state.completed.includes(taskId)) || ((state.briefingChecked || {})[date] || []).includes(str(it.title)), snoozedUntil,
         added: (state.added || {})[taskId || 'brief:' + str(it.title)] || null, suggest: normalizeSuggest(it.suggest),
+        type: it.type === 'recommendation' ? 'recommendation' : 'task',
         priority: PRIORITIES.has(it.priority) ? it.priority : null,
         title: str(it.title), detail: str(it.detail, 500), tag: str(it.tag, 40), source: str(it.source, 40),
         dueAt: validDate(it.dueAt), url: safeUrl(it.url) || urlInText(it.detail, it.title), ...planFields(it)
       }
-    }).filter(it => it.title)
+    }).filter(it => it.title && !(it.taskId && ((state.dismissed || []).includes(it.taskId) || (state.archived || {})[it.taskId])))   // 관심 없음·보관한 건 브리핑에서 뺌
     const events = (Array.isArray(d.events) ? d.events : []).map(ev => ({
       start: validDate(ev.start), end: validDate(ev.end), allDay: ev.allDay === true,
       title: str(ev.title), location: str(ev.location, 80), tag: str(ev.tag || ev.calendar, 40)
@@ -484,6 +486,12 @@ function writeReceipt({ notificationId, taskId, action, snoozeUntil, test, extra
     delete state.snoozed[taskId]
     const linked = (state.added || {})[taskId]
     if (linked && linked.id && linked.type !== 'event') runCalendars('reminder-complete', linked.id)   // 미리알림도 완료 (캘린더 일정은 체크가 없음)
+  } else if (action === 'dismissed') {
+    state.dismissed = state.dismissed || []
+    if (taskId && !state.dismissed.includes(taskId)) state.dismissed.push(taskId)
+    if (state.dismissed.length > 500) state.dismissed = state.dismissed.slice(-500)
+    if (state.archived) delete state.archived[taskId]
+    delete state.snoozed[taskId]
   } else if (action === 'snoozed') {
     state.snoozed[taskId] = receipt.snoozeUntil
   }
@@ -508,7 +516,7 @@ function archiveList() {
 ipcMain.handle('archive-get', () => archiveList())
 ipcMain.handle('mail-archive', (event, item) => {
   if (!item || typeof item.taskId !== 'string' || !item.taskId) return archiveList()
-  const keep = ['notificationId', 'taskId', 'test', 'priority', 'title', 'detail', 'tag', 'source', 'dueAt', 'url', 'suggest', 'suggestedStartAt', 'estimatedMinutes', 'createdAt']
+  const keep = ['notificationId', 'taskId', 'test', 'type', 'priority', 'title', 'detail', 'tag', 'source', 'dueAt', 'url', 'suggest', 'suggestedStartAt', 'estimatedMinutes', 'createdAt']
   const it = {}
   for (const k of keep) if (item[k] != null) it[k] = item[k]
   if (!it.dueAt && item.expiresAt) it.dueAt = item.expiresAt   // 공고는 보통 expiresAt이 마감
@@ -703,6 +711,7 @@ ipcMain.on('mail-preview', (event, kind) => {
   } else {
     sendToRenderer('mailbox-notifications', [
       { notificationId: 'preview-1', taskId: 'preview-1', preview: true, priority: 'P1', tag: t[1], title: '인공지능개론 과제 3 제출', suggest: { title: '인공지능개론 과제 3 제출하기' }, suggestedStartAt: at(21, 0), estimatedMinutes: 90, detail: 'I-Class 과제 — 아직 제출 안 함, 오늘 마감이에요', source: 'I-Class', dueAt: at(23, 59), url: 'https://example.com', createdAt: new Date().toISOString() },
+      { notificationId: 'preview-rec', taskId: 'preview-rec', preview: true, type: 'recommendation', priority: 'P3', title: '모사재인 AI 신사업 기획 인턴', detail: '서울 출근, 최소 한 달. ITGO 경험을 써볼 만해요', source: 'dot', dueAt: at(23, 59, 7), url: 'https://example.com', createdAt: new Date().toISOString() },
       { notificationId: 'preview-2', taskId: 'preview-2', preview: true, priority: 'P2', tag: t[2] || t[0], title: '근로 시간표 제출', detail: '학생지원팀 메일 — 다음 학기 근로 가능 시간 회신', source: 'mail', dueAt: at(18, 0, 2), createdAt: new Date().toISOString() },
       { notificationId: 'preview-3', taskId: 'preview-3', preview: true, priority: 'P2', tag: t[0], title: 'I-Class 새 공지: 기말고사 범위 안내', source: 'I-Class', url: 'https://example.com', createdAt: new Date().toISOString() }
     ])
