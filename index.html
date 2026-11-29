@@ -340,12 +340,12 @@
     .pslot.past { opacity: .45; }
     .psh { display: flex; align-items: baseline; gap: 6px; margin-bottom: 3px; font-size: 10.5px; color: #999; }
     .pnow { padding: 0 6px; border-radius: 99px; border: 0.5px solid rgba(0,0,0,.2); background: #fff; color: #333; font-size: 10px; }
-    .pit { display: flex; align-items: baseline; gap: 8px; padding: 2px 0; font-size: 12px; }
-    .ptm { flex: none; width: 70px; font-size: 11px; color: #555; font-variant-numeric: tabular-nums; }
+    .pit { display: flex; align-items: flex-start; gap: 8px; padding: 2px 0; font-size: 12px; }
+    .ptm { flex: none; width: 70px; padding-top: 2px; font-size: 11px; color: #555; font-variant-numeric: tabular-nums; }
     .ptm.dl { color: #b5443a; }
-    .pck { flex: none; width: 13px; height: 13px; padding: 0; border-radius: 50%; border: 1.3px solid #b4b2a9; background: none; color: #fff; font-size: 8px; line-height: 10px; cursor: pointer; align-self: center; }
+    .pck { flex: none; width: 13px; height: 13px; padding: 0; border-radius: 50%; border: 1.3px solid #b4b2a9; background: none; color: #fff; font-size: 8px; line-height: 10px; cursor: pointer; align-self: flex-start; margin-top: 3px; }   /* 펼쳐도 제목 첫 줄 옆 */
     .pck.on { background: #639922; border-color: #639922; }
-    .pdot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: #c8c6bf; align-self: center; margin: 0 3.5px; }
+    .pdot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: #c8c6bf; align-self: flex-start; margin: 7px 3.5px 0; }
     .ptitle { flex: 1; min-width: 0; }
     .pit.done .ptitle { color: #aaa; text-decoration: line-through; }
     .pundo { flex: none; font-size: 10.5px; color: #888; text-decoration: underline; cursor: pointer; }
@@ -356,7 +356,7 @@
     .pbody { flex: 1; min-width: 0; display: flex; flex-direction: column; }
     .ptitle { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .pdet { margin-top: 2px; font-size: 11px; line-height: 1.45; color: #888; white-space: pre-wrap; word-break: keep-all; }
-    .pst { flex: none; align-self: center; font-size: 10.5px; color: #999; white-space: nowrap; }
+    .pst { flex: none; align-self: flex-start; margin-top: 2px; font-size: 10.5px; color: #999; white-space: nowrap; }
     .pst.red { color: #b5443a; }
     .pit.moved .ptitle, .pit.past .ptitle { color: #aaa; }
     .pit.moved, .pit.past { opacity: .75; }
@@ -1947,18 +1947,14 @@
     })
 
     // 하루 계획 카드: ‹ 12/1 화 › 오늘 · 오전(12시 전)/낮(12–18시)/저녁(18시 이후). 확정본(weekly--)만 보여 줌
-    let planDate = null, planData = null, planChecks = new Map()
+    let planDate = null, planData = null, planChecks = new Map(), planNote = ''
     const SLOTS = [['morning', '오전 · 12시 전', 0, 12], ['afternoon', '낮 · 12–18시', 12, 18], ['evening', '저녁 · 18시 이후', 18, 24]]
     async function loadPlan(date) {
       planDate = date
       const r = await ipcRenderer.invoke('plan-day', date)
       if (planDate !== date) return
       planData = r && r.ok ? r.plan : null
-      if (mailMode === 'plan') renderMail()
-      if (planData && planData.notion && planData.notion !== 'no_token') {
-        const msg = { not_shared: '아씨, 노션 계획표에 두기 연결이 아직 없어욥\n(페이지 ··· → 연결 → 두기 통합 추가)', bad_token: '아씨, 노션 토큰이 안 맞아욥\n설정에서 다시 넣어줘욥' }[planData.notion]
-        if (msg) showBubble(msg, 5000)
-      }
+      if (mailMode === 'plan') renderMail()   // 노션 연결 안내는 카드 아래(renderPlan)에 — 말풍선은 카드 뒤에 겹쳐서 안 씀
     }
     function openPlan(date = ymd(new Date())) {
       if (mailMode === 'notify') { showBubble('아씨, 알림부터 확인하면\n계획 보여줄게욥', 3000); return }
@@ -1968,7 +1964,7 @@
       loadPlan(date)
     }
     ipcRenderer.on('plan-open', (e, date) => openPlan(date))
-    function shiftPlan(days) { planOpenId = null; leftPickFor = null; shiftPlan0(days) }
+    function shiftPlan(days) { planOpenId = null; leftPickFor = null; planNote = ''; shiftPlan0(days) }
     function shiftPlan0(days) { const d = new Date(planDate + 'T00:00:00'); d.setDate(d.getDate() + days); loadPlan(ymd(d)) }
     function renderPlan() {
       const today = ymd(new Date())
@@ -2001,7 +1997,10 @@
         mailList.appendChild(box)
       }
       if (planData.leftovers && planData.leftovers.length && planDate === today) mailList.appendChild(renderLeftovers(planData.leftovers))
-      if (planData.preview) mailFootText.textContent = '미리보기예요 (노션·우편함엔 안 써요)'
+      if (planNote) mailFootText.textContent = planNote
+      else if (planData.preview) mailFootText.textContent = '미리보기예요 (노션·우편함엔 안 써요)'
+      else if (planData.notion === 'not_shared') mailFootText.textContent = '노션 체크 연결 안 됨 — 계획표 ··· → 연결 → 두기 통합 추가'
+      else if (planData.notion === 'bad_token') mailFootText.textContent = '노션 토큰이 안 맞아요 — 설정에서 다시 넣어 주세요'
     }
     let planOpenId = null, leftOpen = false, leftPickFor = null
     const STATUS_LABEL = { missed: '미완료', past: '지난 일정', overdue: '마감 지남' }
@@ -2114,9 +2113,10 @@
         renderMail()
         const r = await ipcRenderer.invoke('plan-check', it)
         const n = r && r.notion
-        if (n === 'not_shared') showBubble('아씨, 노션 계획표에 두기 연결이 아직 없어욥\n닷이 대신 반영할게욥', 4000)
-        else if (n === 'no_token') showBubble('아씨, 노션 토큰이 없어서\n닷이 대신 반영할게욥', 3500)
-        else if (n && !['checked', 'no_block', 'preview'].includes(n)) showBubble('아씨, 노션 체크는 실패했어욥\n닷이 대신 반영할게욥', 3500)
+        planNote = n === 'not_shared' ? '노션 연결이 없어서 이 체크는 닷이 대신 반영해요'
+          : n === 'no_token' ? '노션 토큰이 없어서 이 체크는 닷이 대신 반영해요'
+          : n && !['checked', 'no_block', 'preview', 'test_skip'].includes(n) ? '노션 체크 실패 — 닷이 대신 반영해요' : ''
+        if (planNote && mailMode === 'plan') renderMail()
       }, 3000))
       renderMail()
     }
