@@ -13,12 +13,20 @@ let focusPile = null
 
 // ── 설정 및 메일박스 상태 ──────────────────────────────
 const CONFIG_PATH = path.join(app.getPath('userData'), 'config.json')
-const STATE_PATH  = path.join(app.getPath('userData'), 'mailbox-state.json')
+// 개발용 테스트: DUGI_TEST_DIR=<폴더>로 실행하면 우편함(<폴더>/mailbox)과 기록 파일을 그 폴더로 — 실제 Drive 우편함·기록은 안 건드림 (설치본엔 영향 없음)
+const TEST_DIR = !app.isPackaged && process.env.DUGI_TEST_DIR ? process.env.DUGI_TEST_DIR : ''
+const STATE_PATH  = TEST_DIR ? path.join(TEST_DIR, 'mailbox-state.json') : path.join(app.getPath('userData'), 'mailbox-state.json')
 
 function loadConfig() {
-  try { return JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8')) } catch { return {} }
+  let c = {}
+  try { c = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8')) } catch {}
+  if (TEST_DIR) c.mailboxFolder = path.join(TEST_DIR, 'mailbox')
+  return c
 }
-function saveConfig(c) { fs.writeFileSync(CONFIG_PATH, JSON.stringify(c, null, 2)) }
+function saveConfig(c) {
+  if (TEST_DIR) { const real = (() => { try { return JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8')) } catch { return {} } })(); c = { ...c, mailboxFolder: real.mailboxFolder } }
+  fs.writeFileSync(CONFIG_PATH, JSON.stringify(c, null, 2))
+}
 
 function loadState() {
   try { return JSON.parse(fs.readFileSync(STATE_PATH, 'utf8')) }
@@ -113,6 +121,7 @@ function checkInbox(inboxPath) {
   if (byTask.size > 0) sendToRenderer('mailbox-notifications', [...byTask.values()])
   checkBriefing(inboxPath)
   checkWeeklyDraft(inboxPath)
+  checkWeeklyPlanArrival(inboxPath)
 }
 
 // ── 주간 계획 — 닷이 노션 초안을 만들면 일요일 밤(showAt)에 알려 주고, 확정본(weekly--)은 하루 계획 카드로 보여 줌 ──
@@ -200,11 +209,12 @@ function normalizePlanDay(weekId, date, raw, done, test) {
     if (!title) return null
     const id = str(x.id, 120) || `${date}-${slot}-${i}-${title.slice(0, 30)}`
     const nb = str(x.notionBlockId, 40).replace(/-/g, '')
-    return { id, kind, title, tag: str(x.tag, 40), location: str(x.location, 80), start: validDate(x.start), end: validDate(x.end), at: validDate(x.at),
+    return { id, kind, title, tag: str(x.tag, 40), location: str(x.location, 80), detail: str(x.detail, 300), window: str(x.suggestedWindow, 60), slot,
+      start: validDate(x.start), end: validDate(x.end), at: validDate(x.at),
       done: !!done[`${weekId}:${id}`], weekId, date, test, notionBlockId: /^[0-9a-f]{32}$/i.test(nb) ? nb : '' }
   }
-  ;(Array.isArray(raw.fixed) ? raw.fixed : []).forEach((x, i) => { const it = mk(x, 'fixed', i, 'f'); if (it && it.start) out[slotOf(it.start)].push(it) })
-  ;(Array.isArray(raw.deadlines) ? raw.deadlines : []).forEach((x, i) => { const it = mk(x, 'deadline', i, 'd'); if (it && it.at) out[slotOf(it.at)].push(it) })
+  ;(Array.isArray(raw.fixed) ? raw.fixed : []).forEach((x, i) => { const it = mk(x, 'fixed', i, 'f'); if (it && it.start) { it.slot = slotOf(it.start); out[it.slot].push(it) } })
+  ;(Array.isArray(raw.deadlines) ? raw.deadlines : []).forEach((x, i) => { const it = mk(x, 'deadline', i, 'd'); if (it && it.at) { it.slot = slotOf(it.at); out[it.slot].push(it) } })
   for (const slot of ['morning', 'afternoon', 'evening']) {
     ;(Array.isArray(raw[slot]) ? raw[slot] : []).forEach((x, i) => { const it = mk(typeof x === 'string' ? { title: x } : x, 'task', i, slot); if (it) out[slot].push(it) })
   }
@@ -239,13 +249,112 @@ function findPlanFor(date) {
 ipcMain.handle('plan-day', async (event, date) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) return { ok: false }
   const p = findPlanFor(date)
-  if (!p) return { ok: true, date, plan: null }
+  if (!p) {   // 그날 계획표가 없어도 옮겨 온 할 일·지난날 남은 일은 보여 줌
+    const moved = movedInto(date)
+    const leftovers = date === localDate() ? await planLeftovers(date) : []
+    if (!moved.length && !leftovers.length) return { ok: true, date, plan: null }
+    await syncNotionChecks(moved)
+    const slots = { morning: [], afternoon: [], evening: [] }
+    for (const it of moved) slots[it.slot].push(it)
+    return { ok: true, date, plan: { weekId: '', slots, leftovers, notion: null, preview: false } }
+  }
   const preview = !!(planPreview && planPreview.weekId === p.weekId && planPreview.days[date])
   const done = preview ? Object.fromEntries(Object.keys(planPreview._done || {}).map(k => [`${p.weekId}:${k}`, true])) : p.done
   const slots = normalizePlanDay(p.weekId, date, p.days[date] || {}, done, p.test)
+  const moved = preview ? [] : movedInto(date)
   let notion = null
-  if (!preview) notion = await syncNotionChecks(Object.values(slots).flat())
-  return { ok: true, date, plan: { weekId: p.weekId, notionUrl: p.notionUrl, test: p.test, preview, slots, notion } }
+  if (!preview) notion = await syncNotionChecks([...Object.values(slots).flat(), ...moved])
+  applyPlanStatus(slots, date)
+  for (const it of moved) (slots[it.slot] || slots.morning).push(it)   // 다른 날에서 옮겨 온 할 일
+  const leftovers = !preview && date === localDate() ? await planLeftovers(date) : []
+  return { ok: true, date, plan: { weekId: p.weekId, notionUrl: p.notionUrl, test: p.test, preview, slots, notion, leftovers } }
+})
+// 지난날·이동 상태: 옮긴 건 원래 날짜에 "12/3으로 이동", 지난 날의 할 일은 미완료, 수업·근로는 지난 일정, 마감은 마감 지남
+function md(date) { const [, m, d] = date.split('-').map(Number); return `${m}/${d}` }
+function applyPlanStatus(slots, date) {
+  const moves = loadState().planMoves || {}
+  const today = localDate(), now = Date.now()
+  for (const it of Object.values(slots).flat()) {
+    const mv = moves[`${it.weekId}:${it.id}`]
+    if (mv && mv.from === date && mv.to !== date) { it.status = 'moved'; it.movedTo = md(mv.to); continue }
+    if (it.done) continue
+    if (it.kind === 'fixed') { if (date < today || (it.end && new Date(it.end).getTime() < now)) it.status = 'past' }
+    else if (it.kind === 'deadline') { if (new Date(it.at).getTime() < now) it.status = 'overdue' }
+    else if (date < today) it.status = 'missed'
+  }
+}
+function movedInto(date) {
+  const st = loadState(), moves = st.planMoves || {}, done = st.planDone || {}
+  return Object.entries(moves).filter(([, m]) => m.to === date && m.from !== date).map(([k, m]) => ({
+    ...m.item, slot: m.slot, window: m.window || '', movedFrom: md(m.from), done: !!done[k], status: null }))
+}
+// 오늘 기준 지난 7일의 못 한 할 일 (자동으로 옮기지 않음 — 골라서 옮김). 수업·근로·마감은 제외
+async function planLeftovers(today) {
+  const out = []
+  const moves = loadState().planMoves || {}
+  for (let k = 7; k >= 1; k--) {
+    const d = new Date(today + 'T00:00:00'); d.setDate(d.getDate() - k)
+    const date = localDate(d)
+    const p = findPlanFor(date)
+    if (!p) continue
+    const slots = normalizePlanDay(p.weekId, date, p.days[date] || {}, p.done, p.test)
+    for (const it of Object.values(slots).flat()) {
+      if (it.kind !== 'task' || it.done || moves[`${it.weekId}:${it.id}`]) continue
+      out.push({ ...it, fromLabel: md(date) })
+    }
+  }
+  if (out.length) await syncNotionChecks(out)   // 노션에서 이미 체크한 건 빼기
+  return out.filter(it => !it.done)
+}
+// 옮기기: 두기에 저장하고 receipts(plan-move)로 닷에게 — 노션 블록 위치는 닷이 옮김
+ipcMain.handle('plan-move', (event, it) => {
+  if (!it || !WEEK_RE.test(it.weekId || '') || typeof it.id !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(it.to || '') || !['morning', 'afternoon', 'evening'].includes(it.slot)) return { ok: false }
+  const state = loadState()
+  state.planMoves = state.planMoves || {}
+  const key = `${it.weekId}:${it.id}`
+  const from = state.planMoves[key]?.from || it.date
+  state.planMoves[key] = { from, fromSlot: it.fromSlot || '', to: it.to, slot: it.slot, window: str(it.window, 60), movedAt: new Date().toISOString(),
+    item: { id: it.id, weekId: it.weekId, kind: 'task', title: str(it.title, 200), detail: str(it.detail, 300), tag: str(it.tag, 40), notionBlockId: it.notionBlockId || '', date: from, test: !!it.test } }
+  saveState(state)
+  const config = loadConfig()
+  if (config.mailboxFolder) {
+    const dir = path.join(config.mailboxFolder, 'receipts')
+    try { fs.mkdirSync(dir, { recursive: true }) } catch {}
+    const receiptId = `move-${it.weekId}-${String(it.id).replace(/[^\w-]/g, '_').slice(0, 60)}-${Date.now()}`
+    const r = { schemaVersion: 1, kind: 'receipt', receiptId, action: 'plan-move', weekId: it.weekId, planItemId: it.id, title: str(it.title, 200),
+      from: { date: from, slot: it.fromSlot || '' }, to: { date: it.to, slot: it.slot }, suggestedWindow: str(it.window, 60) || null,
+      notionBlockId: it.notionBlockId || null, test: !!it.test, actedAt: new Date().toISOString() }
+    const fp = path.join(dir, `receipt--${receiptId}.json`)
+    try { fs.writeFileSync(fp + '.tmp', JSON.stringify(r, null, 2)); fs.renameSync(fp + '.tmp', fp) } catch (err) { console.error('이동 영수증 실패:', err) }
+  }
+  return { ok: true }
+})
+
+// 확정본 도착 알림 — "아씨! 다음주 계획표가 도착했어요" (웅/아니 고를 때까지 안 사라짐). 같은 주가 다시 오면(수정본) 한 번 더
+function checkWeeklyPlanArrival(inboxPath = inboxDir()) {
+  if (!mainWin || !inboxPath) return
+  let files
+  try { files = fs.readdirSync(inboxPath).filter(f => f.startsWith('weekly--') && f.endsWith('.json')) } catch { return }
+  const state = loadState()
+  const seen = state.planSeen || {}
+  const today = localDate()
+  for (const f of files.sort()) {
+    let p
+    try { p = readWeeklyPlan(JSON.parse(fs.readFileSync(path.join(inboxPath, f), 'utf8')), {}) } catch { continue }
+    if (!p || !p.confirmedAt || p.test) continue
+    const end = new Date(p.weekStart + 'T00:00:00'); end.setDate(end.getDate() + 7)
+    if (localDate(end) <= today) continue   // 지난 주는 안 알림
+    if (seen[p.weekId] && seen[p.weekId] >= p.confirmedAt) continue
+    sendToRenderer('weekly-plan-arrived', { weekId: p.weekId, weekStart: p.weekStart, confirmedAt: p.confirmedAt, revised: !!seen[p.weekId], started: p.weekStart <= today })
+    return
+  }
+}
+ipcMain.on('weekly-plan-ack', (event, { weekId, confirmedAt }) => {
+  if (!WEEK_RE.test(weekId || '') || !validDate(confirmedAt)) return
+  const state = loadState()
+  state.planSeen = state.planSeen || {}
+  state.planSeen[weekId] = confirmedAt
+  saveState(state)
 })
 // 노션 체크박스(to_do 블록) — 닷이 확정본에 notionBlockId를 넣어 주면 두기가 직접 읽고 체크 (Internal Integration, 무료)
 function notionTimeout(pr, ms = 5000) { return Promise.race([pr, new Promise(r => setTimeout(() => r({ object: 'error', code: 'timeout' }), ms))]) }
@@ -276,6 +385,7 @@ ipcMain.handle('plan-check', async (event, it) => {
   if (/^[0-9a-f]{32}$/i.test(nb)) {
     const token = loadConfig().notionToken
     if (!token) notion = 'no_token'
+    else if (TEST_DIR) notion = 'test_skip'   // 개발 테스트: 노션엔 안 씀
     else {
       try {
         const r = await notionTimeout(notionRequest('PATCH', `blocks/${nb}`, { to_do: { checked: true } }, token))

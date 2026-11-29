@@ -350,6 +350,29 @@
     .pit.done .ptitle { color: #aaa; text-decoration: line-through; }
     .pundo { flex: none; font-size: 10.5px; color: #888; text-decoration: underline; cursor: pointer; }
     .pempty { color: #aaa; font-size: 11.5px; }
+    .pit { cursor: default; }
+    .pit.tap { cursor: pointer; border-radius: 6px; }
+    .pit.tap:hover { background: rgba(255,255,255,.45); }
+    .pbody { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .ptitle { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .pdet { margin-top: 2px; font-size: 11px; line-height: 1.45; color: #888; white-space: pre-wrap; word-break: keep-all; }
+    .pst { flex: none; align-self: center; font-size: 10.5px; color: #999; white-space: nowrap; }
+    .pst.red { color: #b5443a; }
+    .pit.moved .ptitle, .pit.past .ptitle { color: #aaa; }
+    .pit.moved, .pit.past { opacity: .75; }
+    .pfrom { font-size: 10px; color: #999; margin-left: 4px; }
+    .pleft { border-top: 0.5px solid var(--glass-line); padding: 6px 2px 2px; }
+    .pleft-h { font-size: 11px; color: #777; cursor: pointer; }
+    .pleft-h:hover { color: #333; }
+    .plrow { display: flex; align-items: baseline; gap: 8px; padding: 3px 0; font-size: 12px; }
+    .plwhen { flex: none; width: 70px; font-size: 10.5px; color: #999; }
+    .plmove { flex: none; padding: 1px 8px; border-radius: 99px; border: 0.5px solid rgba(0,0,0,.18); background: rgba(255,255,255,.6); font-size: 10.5px; color: #444; cursor: pointer; font-family: var(--font); }
+    .plpick { margin: 4px 0 6px 78px; display: flex; flex-direction: column; gap: 5px; }
+    .plpick .row { display: flex; flex-wrap: wrap; gap: 4px; }
+    .plpick button { padding: 2px 8px; border-radius: 99px; border: 0.5px solid rgba(0,0,0,.14); background: rgba(255,255,255,.5); font-size: 10.5px; color: #444; cursor: pointer; font-family: var(--font); }
+    .plpick button.on { background: #fff; border-color: rgba(0,0,0,.4); color: #111; font-weight: 600; }
+    .plpick input { padding: 3px 8px; border-radius: 99px; border: 0.5px solid rgba(0,0,0,.18); font-family: var(--font); font-size: 11px; background: #fff; outline: none; }
+    #mail-card.locked #mail-close { display: none; }
     .pnone { padding: 18px 0 12px; text-align: center; color: #999; font-size: 11.5px; }
     .wkbtns { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 8px; }
     .erow { display: flex; gap: 7px; padding: 5px 4px; border-top: 0.5px solid var(--glass-line); }
@@ -1844,7 +1867,7 @@
       isIdle = true
       playMotion(getIdleMotion())
     }
-    async function wrArrive() {
+    async function wrArrive(mode = 'weekly') {
       const k = wrStart()
       wrClearFx()
       // 첫 네 걸음 동안 오른쪽에서 제자리로 걸어옴
@@ -1856,11 +1879,11 @@
       if (!await wrPlay(WR.letterArrive, k)) return
       characterEl.classList.remove('wr-walk')
       weeklyReading = true
-      openMailCard('weekly', null, false)   // 읽는 동안 말풍선(버튼 없이)
+      openMailCard(mode, null, false)   // 읽는 동안 말풍선(버튼 없이)
       for (let i = 0; i < 3; i++) if (!await wrPlay(WR.readLoop, k)) return
       wrShow(WR.awaitChoice)
       weeklyReading = false
-      if (mailMode === 'weekly') renderMail()   // 입 닫고 버튼
+      if (mailMode === mode) renderMail()   // 입 닫고 버튼
     }
     async function wrReview() {
       const k = ++wrSeq
@@ -1913,6 +1936,16 @@
       if (await wrPlay(WR.decline, k)) wrStop()
     }
 
+    // 확정 계획표 도착 알림 (웅 → 그 주 첫날 또는 오늘 계획 카드 / 아니 → 닫기)
+    let planArrived = null, planArrivedWaiting = null
+    ipcRenderer.on('weekly-plan-arrived', (e, a) => {
+      if ((planArrived && planArrived.weekId === a.weekId && planArrived.confirmedAt === a.confirmedAt) ||
+          (planArrivedWaiting && planArrivedWaiting.weekId === a.weekId && planArrivedWaiting.confirmedAt === a.confirmedAt)) return
+      if (mailMode === 'plan-arrived') { planArrived = a; renderMail(); return }
+      planArrivedWaiting = a
+      showNextNotif()
+    })
+
     // 하루 계획 카드: ‹ 12/1 화 › 오늘 · 오전(12시 전)/낮(12–18시)/저녁(18시 이후). 확정본(weekly--)만 보여 줌
     let planDate = null, planData = null, planChecks = new Map()
     const SLOTS = [['morning', '오전 · 12시 전', 0, 12], ['afternoon', '낮 · 12–18시', 12, 18], ['evening', '저녁 · 18시 이후', 18, 24]]
@@ -1935,7 +1968,8 @@
       loadPlan(date)
     }
     ipcRenderer.on('plan-open', (e, date) => openPlan(date))
-    function shiftPlan(days) { const d = new Date(planDate + 'T00:00:00'); d.setDate(d.getDate() + days); loadPlan(ymd(d)) }
+    function shiftPlan(days) { planOpenId = null; leftPickFor = null; shiftPlan0(days) }
+    function shiftPlan0(days) { const d = new Date(planDate + 'T00:00:00'); d.setDate(d.getDate() + days); loadPlan(ymd(d)) }
     function renderPlan() {
       const today = ymd(new Date())
       const d = new Date((planDate || today) + 'T00:00:00')
@@ -1966,20 +2000,24 @@
         for (const it of items) box.appendChild(planRow(it))
         mailList.appendChild(box)
       }
+      if (planData.leftovers && planData.leftovers.length && planDate === today) mailList.appendChild(renderLeftovers(planData.leftovers))
       if (planData.preview) mailFootText.textContent = '미리보기예요 (노션·우편함엔 안 써요)'
     }
+    let planOpenId = null, leftOpen = false, leftPickFor = null
+    const STATUS_LABEL = { missed: '미완료', past: '지난 일정', overdue: '마감 지남' }
     function planRow(it) {
       const row = document.createElement('div')
       const checking = planChecks.has(it.id)
-      row.className = 'pit' + (it.done ? ' done' : '')
+      const rowKey = it.id + '|' + (it.movedFrom || '')
+      row.className = 'pit' + (it.done ? ' done' : '') + (it.status ? ' ' + it.status : '')
       const tm = document.createElement('span')
       tm.className = 'ptm' + (it.kind === 'deadline' ? ' dl' : '')
       if (it.kind === 'fixed') tm.textContent = it.end ? `${hm(new Date(it.start))}–${hm(new Date(it.end))}` : hm(new Date(it.start))
       else if (it.kind === 'deadline') tm.textContent = `${hm(new Date(it.at))} 마감`
       row.appendChild(tm)
-      if (it.kind === 'fixed') {
+      if (it.kind === 'fixed' || it.status === 'moved') {
         const dot = document.createElement('span'); dot.className = 'pdot'
-        const info = tagInfo(it.tag); if (info && info.color) dot.style.background = info.color
+        const info = tagInfo(it.tag); if (info && info.color && it.kind === 'fixed') dot.style.background = info.color
         row.appendChild(dot)
       } else {
         const ck = document.createElement('button')
@@ -1989,15 +2027,85 @@
         ck.addEventListener('click', (e) => { e.stopPropagation(); if (!it.done && !checking) startPlanCheck(it) })
         row.appendChild(ck)
       }
+      const body = document.createElement('span'); body.className = 'pbody'
       const t = document.createElement('span'); t.className = 'ptitle'; t.textContent = it.title
-      row.appendChild(t)
+      if (it.movedFrom) { const f = document.createElement('span'); f.className = 'pfrom'; f.textContent = `${it.movedFrom}에서`; t.appendChild(f) }
+      body.appendChild(t)
+      const extra = [it.detail, it.window ? `권장 ${it.window}` : '', it.kind === 'fixed' ? it.location : ''].filter(Boolean)
+      if (planOpenId === rowKey && extra.length) { const d = document.createElement('span'); d.className = 'pdet'; d.textContent = extra.join('\n'); body.appendChild(d) }
+      row.appendChild(body)
+      if (extra.length) { row.classList.add('tap'); row.addEventListener('click', () => { planOpenId = planOpenId === rowKey ? null : rowKey; renderMail() }) }
       if (checking) {
         const u = document.createElement('span'); u.className = 'pundo'; u.textContent = '되돌리기'
         u.addEventListener('click', (e) => { e.stopPropagation(); clearTimeout(planChecks.get(it.id)); planChecks.delete(it.id); renderMail() })
         row.appendChild(u)
+      } else if (it.status === 'moved') {
+        const st = document.createElement('span'); st.className = 'pst'; st.textContent = `${it.movedTo}로 이동`; row.appendChild(st)
+      } else if (STATUS_LABEL[it.status]) {
+        const st = document.createElement('span'); st.className = 'pst' + (it.status === 'overdue' ? ' red' : ''); st.textContent = STATUS_LABEL[it.status]; row.appendChild(st)
       }
       return row
     }
+    // 오늘 아래 "지난날 남은 일" — 접혀 있고, 골라서 날짜·칸을 정해 옮김 (자동으로 안 넣음)
+    function renderLeftovers(list) {
+      const box = document.createElement('div')
+      box.className = 'pleft'
+      const h = document.createElement('div'); h.className = 'pleft-h'
+      h.textContent = `지난날 남은 일 ${list.length}개 ${leftOpen ? '▴' : '›'}`
+      h.addEventListener('click', (e) => { e.stopPropagation(); leftOpen = !leftOpen; leftPickFor = null; renderMail() })
+      box.appendChild(h)
+      if (!leftOpen) return box
+      const SL = { morning: '오전', afternoon: '낮', evening: '저녁' }
+      for (const it of list) {
+        const row = document.createElement('div'); row.className = 'plrow'
+        const w = document.createElement('span'); w.className = 'plwhen'; w.textContent = `${it.fromLabel} · ${SL[it.slot] || ''}`
+        const t = document.createElement('span'); t.className = 'ptitle'; t.style.flex = '1'; t.textContent = it.title
+        const mv = document.createElement('button'); mv.className = 'plmove'; mv.textContent = leftPickFor && leftPickFor.id === it.id ? '닫기' : '옮기기'
+        mv.addEventListener('click', (e) => { e.stopPropagation(); leftPickFor = leftPickFor && leftPickFor.id === it.id ? null : { id: it.id, to: planDate, slot: it.slot, window: '' }; renderMail() })
+        row.append(w, t, mv)
+        box.appendChild(row)
+        if (leftPickFor && leftPickFor.id === it.id) box.appendChild(movePicker(it))
+      }
+      return box
+    }
+    function movePicker(it) {
+      const P = leftPickFor
+      const wrap = document.createElement('div'); wrap.className = 'plpick'
+      wrap.addEventListener('click', (e) => e.stopPropagation())
+      const days = document.createElement('div'); days.className = 'row'
+      for (let k = 0; k < 7; k++) {
+        const d = new Date(); d.setDate(d.getDate() + k)
+        const v = ymd(d)
+        const b = document.createElement('button')
+        b.textContent = k === 0 ? '오늘' : k === 1 ? '내일' : `${d.getMonth() + 1}/${d.getDate()} ${WEEK[d.getDay()]}`
+        if (P.to === v) b.className = 'on'
+        b.addEventListener('click', () => { P.to = v; renderMail() })
+        days.appendChild(b)
+      }
+      const slots = document.createElement('div'); slots.className = 'row'
+      for (const [k, label] of [['morning', '오전'], ['afternoon', '낮'], ['evening', '저녁']]) {
+        const b = document.createElement('button'); b.textContent = label
+        if (P.slot === k) b.className = 'on'
+        b.addEventListener('click', () => { P.slot = k; renderMail() })
+        slots.appendChild(b)
+      }
+      const win = document.createElement('input')
+      win.placeholder = it.window ? `권장 시간 (예전: ${it.window}) — 비워 둬도 돼요` : '권장 시간 — 비워 둬도 돼요'
+      win.value = P.window
+      win.addEventListener('input', () => { P.window = win.value })
+      const act = document.createElement('div'); act.className = 'row'
+      const go = document.createElement('button'); go.className = 'on'; go.textContent = `${P.to === ymd(new Date()) ? '오늘' : md2(P.to)} ${{ morning: '오전', afternoon: '낮', evening: '저녁' }[P.slot]}으로 옮기기`
+      go.addEventListener('click', async () => {
+        await ipcRenderer.invoke('plan-move', { ...it, fromSlot: it.slot, to: P.to, slot: P.slot, window: P.window.trim() })
+        leftPickFor = null
+        showBubble(`아씨, ${P.to === ymd(new Date()) ? '오늘' : md2(P.to)}로 옮겼어욥`, 2200)
+        loadPlan(planDate)
+      })
+      act.appendChild(go)
+      wrap.append(days, slots, win, act)
+      return wrap
+    }
+    const md2 = (v) => { const [, m, d] = v.split('-').map(Number); return `${m}/${d}` }
     // 체크 → 3초 되돌리기 → 노션 체크박스 체크 + receipts(plan-done)
     function startPlanCheck(it) {
       planChecks.set(it.id, setTimeout(async () => {
@@ -2099,6 +2207,7 @@
     setInterval(fitMailCard, 1000)
     function renderMail() {
       requestAnimationFrame(fitMailCard)
+      mailCard.classList.toggle('locked', mailMode === 'plan-arrived')   // 웅/아니 고를 때까지 닫기 없음
       mailList.innerHTML = ''
       mailMore.style.display = 'none'
       mailFootText.textContent = ''
@@ -2131,6 +2240,23 @@
         }
       } else if (mailMode === 'weekly' && weeklyDraft) {
         renderWeeklyDraft()
+      } else if (mailMode === 'plan-arrived' && planArrived) {
+        const a = planArrived
+        setMailHead(a.revised ? '아씨! 계획표가 수정됐어요 확인해볼까요?' : a.started ? '아씨! 이번 주 계획표가 도착했어요 확인해볼까요?' : '아씨! 다음주 계획표가 도착했어요 확인해볼까요?')
+        const btns = document.createElement('div')
+        btns.className = 'wkbtns'
+        const no = document.createElement('button'); no.className = 'acancel'; no.textContent = '아니'
+        const yes = document.createElement('button'); yes.className = 'asave'; yes.textContent = '웅'
+        const ack = () => ipcRenderer.send('weekly-plan-ack', { weekId: a.weekId, confirmedAt: a.confirmedAt })
+        no.addEventListener('click', (e) => { e.stopPropagation(); ack(); planArrived = null; closeMailCard(false) })
+        yes.addEventListener('click', (e) => {
+          e.stopPropagation(); ack(); planArrived = null
+          const t = ymd(new Date())
+          openPlan(a.weekStart > t ? a.weekStart : t)
+          if (wrActive) wrReview()   // 계획 보는 동안 테이블에서 필기·차·과자, 카드를 닫으면 정리
+        })
+        btns.append(no, yes)
+        if (!weeklyReading) mailList.appendChild(btns)
       } else if (mailMode === 'plan') {
         renderPlan()
       } else if (mailMode === 'review') {
@@ -2189,6 +2315,11 @@
         const items = [...mailWaiting.values()]
         mailWaiting.clear()
         openMailCard('notify', items, true)
+      } else if (planArrivedWaiting) {
+        planArrived = planArrivedWaiting
+        planArrivedWaiting = null
+        if (isIdle && !yptStudy && !edge && !menuOpen) wrArrive('plan-arrived')   // 편지 들고 와서 읽기 → 버튼
+        else openMailCard('plan-arrived', null, false)
       } else if (weeklyWaiting) {
         weeklyDraft = weeklyWaiting
         weeklyWaiting = null
@@ -2240,8 +2371,8 @@
     }
 
     function closeMailCard(deferRest) {
-      if (mailMode === 'review') { mailMode = null; wrFinish() }
-      else if (mailMode === 'weekly' && wrActive) { mailMode = null; wrDecline() }
+      if (mailMode === 'review' || (mailMode === 'plan' && wrActive)) { mailMode = null; wrFinish() }
+      else if ((mailMode === 'weekly' || mailMode === 'plan-arrived') && wrActive) { mailMode = null; wrDecline() }
       for (const [, t] of checkTimers) clearTimeout(t)
       const pending = [...checkTimers.keys()]
       checkTimers = new Map()
@@ -2319,6 +2450,19 @@
       im.src = src
     })()
     setInterval(() => document.body.classList.toggle('menu-open', !!planIconBtn), 150)
+    // 메뉴 달력 → 하루 계획: 편지 없이 바로 상 펴고 앉아서 필기·차·과자, 카드를 닫으면 상 접고 대기
+    function openPlanFromMenu() {
+      menuOpen = false
+      for (const b of [menuIconBtn, blogIconBtn, planIconBtn]) if (b) b.remove()
+      menuIconBtn = blogIconBtn = planIconBtn = null
+      openPlan()
+      if (yptStudy || edge) { playMotion('F3', () => playMotion(getIdleMotion())); return }
+      playMotion('F3', () => {
+        if (mailMode !== 'plan') { playMotion(getIdleMotion()); return }   // 그 사이 카드를 닫았으면 그냥 대기
+        wrStart()
+        wrReview()
+      })
+    }
     function computePlanIconPosition() {
       const scale = characterEl.offsetWidth / 512
       const top = headTopCache ? headTopCache.y : 60
@@ -2375,7 +2519,7 @@
         planIconBtn.style.left = `${ppos.left}px`
         planIconBtn.style.top = `${ppos.top}px`
         document.body.appendChild(planIconBtn)
-        planIconBtn.addEventListener('click', (e) => { e.stopPropagation(); closeMenu(); openPlan() })
+        planIconBtn.addEventListener('click', (e) => { e.stopPropagation(); openPlanFromMenu() })
 
         menuAnimating = false
         playMotion('F2')
@@ -2563,7 +2707,7 @@
     })
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && menuOpen) closeMenu()
-      if (e.key === 'Escape' && mailMode) closeMailCard(true)
+      if (e.key === 'Escape' && mailMode && mailMode !== 'plan-arrived') closeMailCard(true)
       if (actionBubble.style.display !== 'none' && document.getElementById('action-btns').style.display !== 'none') {
         if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); document.getElementById('btn-action-yes').click() }
         else if (e.key === 'Escape') document.getElementById('btn-action-no').click()
