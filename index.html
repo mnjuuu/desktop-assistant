@@ -1364,6 +1364,7 @@
       const also = document.createElement('label')
       const alsoBox = document.createElement('input')
       alsoBox.type = 'checkbox'
+      alsoBox.checked = true   // 기본: dot·두기도 같이 알림
       also.append(alsoBox, 'dot·두기에서도 알리기')
       // 분류(태그)별 저장 위치 기억
       const link = (it.tag && tagCfg.map && tagCfg.map[it.tag]) || null
