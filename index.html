@@ -1292,9 +1292,11 @@
 
     // PDF 여러 개: 노션에 한 페이지로 합칠지, PDF마다 페이지를 따로 만들지
     let pdfQueue = null   // 따로: { paths, i, notes: [] }
+    let actionEscCancel = null   // 확인 말풍선에서 Esc를 '아니' 대신 '취소'로 쓸 때
     function askPdfSplit(pdfPaths) {
       const yes = document.getElementById('btn-action-yes'), no = document.getElementById('btn-action-no')
-      const restore = () => { yes.textContent = '웅'; no.textContent = '아니' }
+      const restore = () => { yes.textContent = '웅'; no.textContent = '아니'; actionEscCancel = null }
+      actionEscCancel = () => { closeActionBubble(); restore(); showBubble('아씨, 안 할게욥!', 2000) }   // Esc = 취소 (아무것도 안 함)
       actionMsg.textContent = `아씨, PDF가 ${pdfPaths.length}개예욥!\n노션에 어떻게 올릴까욥?`
       yes.textContent = 'PDF마다 따로'
       no.textContent = '한 페이지로'
@@ -2941,7 +2943,7 @@
       if (e.key === 'Escape' && mailMode && mailMode !== 'plan-arrived') closeMailCard(true)
       if (actionBubble.style.display !== 'none' && document.getElementById('action-btns').style.display !== 'none') {
         if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); document.getElementById('btn-action-yes').click() }
-        else if (e.key === 'Escape') document.getElementById('btn-action-no').click()
+        else if (e.key === 'Escape') { if (actionEscCancel) actionEscCancel(); else document.getElementById('btn-action-no').click() }
       }
     })
     // ────────────────────────────────────────────────────────
