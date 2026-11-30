@@ -217,15 +217,20 @@
 
   <section>
     <h2>🎯 집중 모드</h2>
-    <p class="desc">열품타로 공부하는 동안, 막아 둔 앱이나 사이트를 정한 시간보다 오래 쓰면 두기가 와서 알려 줘요.</p>
+    <p class="desc">열품타로 공부하는 동안, 막아 둔 앱이나 사이트를 정한 시간보다 오래 쓰면 두기가 와서 알려 줘요. 계획한 공부할 시간인데 아직 공부를 안 할 때는 같은 시간이 다이너마이트 허용 시간이 돼요.</p>
     <label class="switch"><span>공부 중 딴짓 감시하기</span><input type="checkbox" id="fg-enabled"></label>
     <div class="focus-body" id="fg-body">
       <div class="row" style="margin-top:10px">
-        <span class="grow">막아 둔 걸 이만큼 넘게 쓰면 반응</span>
+        <span class="grow">막아 둔 걸 이만큼 넘게 쓰면 반응 <span class="muted">(다이너마이트 허용 시간도 같음)</span></span>
         <input type="number" id="fg-minutes" min="1" max="240" step="1"><span>분</span>
       </div>
       <label class="switch" style="margin-top:10px"><span>두기가 직접 닫기 <span class="muted">(앱은 종료, 사이트는 그 탭만 · 5초 전에 알려 줌)</span></span><input type="checkbox" id="fg-close"></label>
       <label class="switch" style="margin-top:8px"><span>두기 머리 떨어뜨리기</span><input type="checkbox" id="fg-drop"></label>
+      <label class="switch" style="margin-top:8px"><span>공부할 시간 딴짓 다이너마이트 <span class="muted">(공부 시작 전 · 시간이 다 되면 쾅 하고 닫음)</span></span><input type="checkbox" id="dy-enabled"></label>
+      <div class="row" style="margin-top:8px">
+        <span class="grow">다이너마이트 잔소리 간격</span>
+        <input type="number" id="dy-nag" min="1" max="30" step="1"><span>분</span>
+      </div>
 
       <div class="sub-title">막을 앱</div>
       <div class="chips" id="fg-apps"></div>
@@ -443,6 +448,9 @@
       renderFocus()
     }
     ipcRenderer.invoke('focus-guard-get').then(c => { fg = c; renderFocus() })
+    ipcRenderer.invoke('dynamite-get').then(d => { $('dy-enabled').checked = d.enabled; $('dy-nag').value = d.nagEvery })
+    $('dy-enabled').addEventListener('change', e => ipcRenderer.invoke('dynamite-set', { enabled: e.target.checked }))
+    $('dy-nag').addEventListener('change', e => ipcRenderer.invoke('dynamite-set', { nagEvery: e.target.value }).then(d => { e.target.value = d.nagEvery }))
     $('fg-enabled').addEventListener('change', e => { fg.enabled = e.target.checked; saveFocus() })
     $('fg-close').addEventListener('change', e => { fg.autoClose = e.target.checked; saveFocus() })
     $('fg-drop').addEventListener('change', e => { fg.dropHeads = e.target.checked; saveFocus() })

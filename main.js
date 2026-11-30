@@ -2834,12 +2834,13 @@ ipcMain.handle('chat-to-dot', (event, history) => {
 
 // ── ② 딴짓 다이너마이트: 공부할 시간인데 공부 안 하고 딴짓(집중 모드에 등록한 앱·사이트)이 맨 앞이면 허용 시간이 줄어듦 ──
 // 다른 데로 가면 멈춤, 0이 되면 두기가 폭파 → 그 앱·사이트 닫기. 허용 시간은 공부할 시간마다 새로. '오늘은 쉴래'면 그 시간엔 안 셈
-function dynamiteCfg() { const d = loadConfig().dynamite || {}; return { enabled: d.enabled !== false, minutes: Number.isFinite(d.minutes) ? d.minutes : 15, nagEvery: Number.isFinite(d.nagEvery) ? d.nagEvery : 2 } }
+// 허용 시간은 집중 모드의 '이만큼 넘게 쓰면 반응' 분을 같이 씀 (설정 한 곳)
+function dynamiteCfg() { const d = loadConfig().dynamite || {}, m = +focusGuardConfig().minutes; return { enabled: d.enabled !== false, minutes: Number.isFinite(m) && m > 0 ? m : 15, nagEvery: Number.isFinite(d.nagEvery) ? d.nagEvery : 2 } }
 ipcMain.handle('dynamite-get', () => dynamiteCfg())
 ipcMain.handle('dynamite-set', (event, v) => {
   const c = loadConfig(), cur = dynamiteCfg()
   const n = (x, lo, hi, d) => { const k = Math.round(Number(x)); return Number.isFinite(k) && k >= lo && k <= hi ? k : d }
-  c.dynamite = { enabled: v && v.enabled !== undefined ? !!v.enabled : cur.enabled, minutes: n(v && v.minutes, 1, 120, cur.minutes), nagEvery: n(v && v.nagEvery, 1, 30, cur.nagEvery) }
+  c.dynamite = { enabled: v && v.enabled !== undefined ? !!v.enabled : cur.enabled, nagEvery: n(v && v.nagEvery, 1, 30, cur.nagEvery) }
   saveConfig(c)
   return dynamiteCfg()
 })
@@ -2851,7 +2852,7 @@ setInterval(async () => {
   const cfg = dynamiteCfg(), fg = focusGuardConfig()
   const cur = dynTest && Date.now() < dynTest.until ? { key: 'test', item: null } : studyTimeNow()
   const skipped = cur && ((loadState().studyStartAsk || {})[cur.key] || {}).skip
-  if (!cfg.enabled || studyActive || !cur || skipped || (!fg.apps.length && !fg.sites.length)) {
+  if (!cfg.enabled || !fg.enabled || studyActive || !cur || skipped || (!fg.apps.length && !fg.sites.length)) {   // 집중 모드를 끄면 다이너마이트도 꺼짐
     if (dyn.on) { dyn.on = false; sendToRenderer('dynamite', { state: 'hide' }) }
     return
   }
