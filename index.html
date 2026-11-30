@@ -1019,7 +1019,7 @@
   </div>
   <div id="bubble"></div>
   <div id="chat-card">
-    <div id="ch-head"><span>두기랑 얘기</span><button id="ch-dot" title="나눈 얘기를 복사하고 닷 대화를 열어요">닷 열기</button><button id="ch-close" title="닫기">✕</button></div>
+    <div id="ch-head"><span>두기와 대화하기</span><button id="ch-dot" title="나눈 얘기를 복사하고 닷 대화를 열어요">닷 열기</button><button id="ch-close" title="닫기">✕</button></div>
     <div id="ch-log"></div>
     <div id="ch-input"><textarea id="ch-text" rows="1" placeholder="물어보거나 시켜 봐요"></textarea><button id="ch-send" title="보내기">↑</button></div>
   </div>
@@ -3472,7 +3472,7 @@
     const RING_ITEMS = [
       { key: 'plan', label: '하루 계획', src: 'assets/icons/plan-calendar.png', w: PLAN_ICON_W, h: PLAN_ICON, act: () => openPlanFromMenu() },
       { key: 'laptop', label: '잠자기 방지', src: 'assets/icons/starlight-open.png', w: 120, h: 120, pad: 18, artTop: 26, act: () => onKeepWorkingClick() },
-      { key: 'chat', label: '두기랑 얘기', src: 'assets/icons/chat-ring.png', w: 84, h: Math.round(84 * 379 / 424), act: () => { menuOpen = false; removeRing(); playMotion('F3', () => playMotion(getIdleMotion())); openChat() } },
+      { key: 'chat', label: '두기와 대화하기', src: 'assets/icons/chat-ring.png', w: 84, h: Math.round(84 * 379 / 424), act: () => { menuOpen = false; removeRing(); playMotion('F3', () => playMotion(getIdleMotion())); openChat() } },
       { key: 'blog', label: '블로그', src: 'assets/icons/blog-ring.png', w: 104, h: Math.round(104 * 281 / 424), act: () => onBlogMenuClick() },
     ]
     const RING_RX = 98, RING_RY = 26
@@ -3509,8 +3509,8 @@
       if (ringLabel) {
         ringLabel.textContent = RING_ITEMS[ringFrontIndex()].label
         ringLabel.style.left = `${cx}px`
-        const f = RING_ITEMS[ringFrontIndex()]
-        ringLabel.style.top = `${bottom - f.h + (f.pad || 0) + (f.artTop || 0) - 26}px`   // 정면 아이콘 그림 바로 위
+        const tallest = Math.max(...RING_ITEMS.map(f => f.h - (f.pad || 0) - (f.artTop || 0)))
+        ringLabel.style.top = `${bottom - tallest - 34}px`   // 높이 고정: 가장 키 큰 아이콘 위 조금 띄워서
       }
     }
     function ringAnimate() {
@@ -3776,7 +3776,7 @@
       isCharDragging = false
       charMouseStart = { x: e.clientX, y: e.clientY }
       e.preventDefault()
-      // 꾹 누르기(0.5초, 안 움직임) → 두기랑 얘기
+      // 꾹 누르기(0.5초, 안 움직임) → 두기와 대화하기
       clearTimeout(longPressTimer)
       longPressTimer = setTimeout(() => {
         if (!charMouseStart || isCharDragging) return
