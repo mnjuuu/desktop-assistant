@@ -2569,7 +2569,17 @@
       if (mailMode) closeMailCard(false)   // 카드를 먼저 닫아야 말풍선·질문이 카드 뒤에 안 가려짐
       if (yptStudy) { showBubble(`아씨, 지금 ${yptStudy.subject || '다른 과목'} 공부 중이에욥!`, 3000); return }
       const busy = await ipcRenderer.invoke('busy-now').catch(() => ({ busy: false }))
-      if (busy.busy) { const e = new Date(busy.end); showBubble(`아씨, 지금은 ${busy.title} 중이에욥.\n${hm(e)} 이후에 이어서 해요`, 4000); return }
+      if (busy.busy) {   // 일정 중이어도 막지 않고 물어봄 (근로·수업 중에 공부할 때도 있음)
+        const yes = document.getElementById('btn-action-yes'), no = document.getElementById('btn-action-no')
+        const restore = () => { yes.textContent = '웅'; no.textContent = '아니'; actionEscCancel = null }
+        actionMsg.textContent = `아씨, 지금은 ${busy.title} 시간이에욥.\n그래도 ${next.subject || '공부'} 할까요?`
+        actionEscCancel = () => { closeActionBubble(); restore() }
+        yes.onclick = () => { closeActionBubble(); restore(); showBubble(`아씨, ${next.subject || '공부'} 시작할게욥!`, 2500); startTaskStudy({ ...next.item, subject: next.subject || next.item.subject, title: next.text }) }
+        no.onclick = () => { closeActionBubble(); restore() }
+        document.getElementById('action-btns').style.display = 'flex'
+        showActionBubble()
+        return
+      }
       const nowH = new Date().getHours() + new Date().getMinutes() / 60
       const [, h1] = { morning: [8, 12], afternoon: [12, 18], evening: [18, 23] }[next.slot] || [0, 24]
       const left = Math.round((h1 - nowH) * 60)
