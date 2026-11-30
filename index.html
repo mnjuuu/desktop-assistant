@@ -2565,6 +2565,8 @@
     }
     // [공부 시작]: 누르는 순간 다시 확인 — 다른 공부 중 / 수업·근로·이동 중 / 칸이 지났거나 짧음 / 바로 시작
     async function startNextStudy(next) {
+      const fromPlan = mailMode === 'plan' || mailMode === 'briefing'
+      if (mailMode) closeMailCard(false)   // 카드를 먼저 닫아야 말풍선·질문이 카드 뒤에 안 가려짐
       if (yptStudy) { showBubble(`아씨, 지금 ${yptStudy.subject || '다른 과목'} 공부 중이에욥!`, 3000); return }
       const busy = await ipcRenderer.invoke('busy-now').catch(() => ({ busy: false }))
       if (busy.busy) { const e = new Date(busy.end); showBubble(`아씨, 지금은 ${busy.title} 중이에욥.\n${hm(e)} 이후에 이어서 해요`, 4000); return }
@@ -2579,13 +2581,13 @@
         yes.textContent = left <= 0 ? '지금 시작' : `${minLabel(Math.max(10, left))}만 시작`
         no.textContent = '계획 다시 보기'
         actionEscCancel = () => { closeActionBubble(); restore() }
-        yes.onclick = () => { closeActionBubble(); restore(); if (mailMode) closeMailCard(false); startTaskStudy({ ...next.item, subject: next.subject || next.item.subject, title: next.text }) }
-        no.onclick = () => { closeActionBubble(); restore() }
+        yes.onclick = () => { closeActionBubble(); restore(); startTaskStudy({ ...next.item, subject: next.subject || next.item.subject, title: next.text }) }
+        no.onclick = () => { closeActionBubble(); restore(); if (fromPlan) setTimeout(() => openPlan(), 300) }   // 계획 다시 보기
         document.getElementById('action-btns').style.display = 'flex'
         showActionBubble()
         return
       }
-      if (mailMode) closeMailCard(false)
+      showBubble(`아씨, ${next.subject || '공부'} 시작할게욥!`, 2500)
       startTaskStudy({ ...next.item, subject: next.subject || next.item.subject, title: next.text })
     }
     // 과목 상세: 단계 막대(진도 점 없음) + 글자로 완료한 범위 / 오늘 목표 / 다음 중간 목표 / 시험 날짜
