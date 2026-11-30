@@ -133,6 +133,10 @@
     layer.className='dugi-pile';layer.setAttribute('aria-label','두기 쌓임');
     const arena=doc.createElement('div');arena.className='dugi-pile-arena';layer.append(arena);container.append(layer);
     const buttons=new Map(), physics=createPhysics();
+    // 여러 그림이면 주머니에서 섞어 꺼내기 — 한 번 떨어질 때 골고루 섞여 나옴
+    const sprites=Array.isArray(sprite)?sprite.filter(Boolean):[sprite];
+    let bag=[];
+    const nextSprite=()=>{ if(!bag.length){ bag=sprites.slice(); for(let i=bag.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[bag[i],bag[j]]=[bag[j],bag[i]];} } return bag.pop(); };
     const reduced=win.matchMedia?.('(prefers-reduced-motion: reduce)');
     const request=win.requestAnimationFrame?.bind(win)??(fn=>win.setTimeout(()=>fn(Date.now()),16));
     const cancelFrame=win.cancelAnimationFrame?.bind(win)??win.clearTimeout.bind(win);
@@ -166,7 +170,7 @@
         const button=doc.createElement('button');
         button.type='button';button.className='dugi-pile-head';button.hidden=true;
         button.setAttribute('aria-label','두기 얼굴 하나 치우기');
-        const img=doc.createElement('img');img.src=sprite;img.alt='';img.draggable=false;button.append(img);
+        const img=doc.createElement('img');img.src=nextSprite();img.alt='';img.draggable=false;button.append(img);
         button.addEventListener('click',e=>{e.stopPropagation();pile.dismiss(id);});
         arena.append(button);buttons.set(id,button);
       }
