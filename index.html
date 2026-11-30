@@ -2262,7 +2262,7 @@
     // [지금 시작]: 할 일의 과목으로 열품타 공부 시작 (완료 처리는 안 함)
     async function startTaskStudy(item) {
       if (yptStudy) { showBubble('아씨, 이미 공부 중이에욥!', 2500); return }
-      const res = await ipcRenderer.invoke('ypt-list')
+      const res = await ipcRenderer.invoke('ypt-list-pull')
       if (!res.ok) { showBubble(yptErrorText(res), 5000); return }
       if (res.running === true) { resumeStudyMode(res); return }
       yptSubjects = res.subjects
@@ -4635,7 +4635,7 @@
       ypt_not_running: '아씨, 열품타가 안 켜져 있어욥!',
       no_window: '아씨, 열품타 창을 못 찾겠어요...',
       no_elements: '아씨, 열품타가 잠들어 있어요...\n열품타 창을 한 번 눌러서 깨워줘요',
-      ypt_hidden: '아씨, 열품타가 다른 데스크톱에 있어서\n못 봐요... 열품타를 모든 데스크톱에 두면 돼요',
+      ypt_hidden: '아씨, 열품타 화면을 못 불러왔어요...\n열품타를 한번 눌러 주면 바로 할게요',
       no_subjects: '아씨, 열품타 타이머 탭에서\n과목 목록이 안 보여요',
       subject_not_found: '아씨, 열품타에 그 과목이 없어요...',
       not_started: '아씨, 열품타 타이머가 시작됐는지\n확인이 안 돼요... 열품타를 한번 봐줘요',
@@ -4719,7 +4719,7 @@
       isIdle = false
       yptBusy = true
       showBubble('아씨, 열품타 과목 불러오는 중이에욥~', 20000)
-      const res = await ipcRenderer.invoke('ypt-list')
+      const res = await ipcRenderer.invoke('ypt-list-pull')
       yptBusy = false
       if (!res.ok) { isIdle = true; showBubble(yptErrorText(res), 5000); return }
       if (res.running === true) { resumeStudyMode(res); return }

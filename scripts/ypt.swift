@@ -61,6 +61,7 @@ func yptApp(launch: Bool) -> NSRunningApplication? {
 }
 
 let launch = args.contains("--launch") || (args.count > 1 && args[1] == "start")
+let userAction = args.contains("--pull") || (args.count > 1 && ["start", "stop"].contains(args[1]))   // 사용자가 직접 누른 때만 창을 끌어옴
 let prevFront = NSWorkspace.shared.frontmostApplication   // 되살린 뒤 쓰던 앱으로 포커스를 돌려놓기
 guard var app = yptApp(launch: launch) else { fail("ypt_not_running") }
 var axApp = AXUIElementCreateApplication(app.processIdentifier)
@@ -112,8 +113,14 @@ func waitUsable(_ seconds: Double) -> Bool {
 }
 
 // 창을 내렸다가 다시 올려서 지금 데스크톱으로 가져오고 앱을 깨움 (공부 중이어도 안전)
+// ⌘M으로 내려져 있으면 올리기만 함. 아이패드 앱은 앞에 있어야 그리기·누르기를 처리해서(안 그러면 하얗게 멈춤) 잠깐 앞으로 꺼냄
 func pullWindow() {
+    defer { app.activate(options: []) }
     guard let w = (attr(axApp, kAXWindowsAttribute) as? [AXUIElement])?.first else { return }
+    if (attr(w, kAXMinimizedAttribute) as? Bool) == true {
+        AXUIElementSetAttributeValue(w, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+        return
+    }
     AXUIElementSetAttributeValue(w, kAXMinimizedAttribute as CFString, kCFBooleanTrue)
     usleep(700_000)
     let w2 = (attr(axApp, kAXWindowsAttribute) as? [AXUIElement])?.first ?? w
@@ -138,14 +145,19 @@ func restoreFocus() {
 // 상태 읽기(status·focus — 3초마다 도는 확인 포함)는 안 보이면 그냥 ypt_hidden (공부 시간은 두기가 따로 셈)
 var pulled = false
 if args.count > 1, args[1] != "dump", !waitUsable(3) {
-    guard ["start", "stop"].contains(args[1]) else { fail(onCurrentDesktop() ? "no_elements" : "ypt_hidden") }
+    guard userAction else { fail(onCurrentDesktop() ? "no_elements" : "ypt_hidden") }
     pullWindow()
     pulled = true
-    var ok = waitUsable(4)
-    if !ok && launch, relaunch() { ok = waitUsable(10) }
-    restoreFocus()
-    if !ok { fail(onCurrentDesktop() ? "no_elements" : "ypt_hidden") }
+    var ok = waitUsable(5)
+    if !ok && launch, relaunch() { app.activate(options: []); ok = waitUsable(10) }
+    if !ok { restoreFocus(); fail(onCurrentDesktop() ? "no_elements" : "ypt_hidden") }
 }
+// 시작·정지는 누른 결과가 화면에 나올 때까지 열품타를 앞에 둠 (뒤에 있으면 하얗게 멈춰 "확인이 안 돼요"가 됨) → 끝나면 원래 앱으로
+if args.count > 1, ["start", "stop"].contains(args[1]) {
+    if !app.isActive { app.activate(options: []); usleep(400_000) }
+}
+func finish(_ d: [String: Any]) -> Never { restoreFocus(); out(d) }
+func failBack(_ code: String, _ extra: [String: Any] = [:]) -> Never { restoreFocus(); fail(code, extra) }
 
 func collectAwake() -> (window: CGRect, els: [El]) {
     for i in 0..<12 {
@@ -270,50 +282,51 @@ let cmd = args.count > 1 ? args[1] : "status"
 switch cmd {
 case "status", "focus":
     let s = screen()
+    if pulled { restoreFocus() }
     if s.running { out(runningInfo(s)) }
     let subs = subjectList(s)
     if subs.isEmpty { fail("no_subjects") }
     out(["ok": true, "running": false, "subjects": subs])
 
 case "start":
-    guard args.count > 2 else { fail("usage") }
+    guard args.count > 2 else { failBack("usage") }
     let name = args[2]
     let s = screen()
-    if s.running { fail("already_running", runningInfo(s)) }
-    guard let row = s.subjects.first(where: { $0.name == name }) else { fail("subject_not_found", ["subjects": subjectList(s)]) }
-    guard press(row.el) else { fail("press_failed") }
-    guard var r = waitFor(8, { $0.running }) else { fail("not_started") }
+    if s.running { failBack("already_running", runningInfo(s)) }
+    guard let row = s.subjects.first(where: { $0.name == name }) else { failBack("subject_not_found", ["subjects": subjectList(s)]) }
+    guard press(row.el) else { failBack("press_failed") }
+    guard var r = waitFor(8, { $0.running }) else { failBack("not_started") }
     // 휴식기록 창이 늦게 뜰 수 있어 1.5초 더 지켜보고(뜨면 screen()이 닫음) 실행 중인지 다시 확인
     if restDismissedCount == 0 {
         usleep(1_500_000)
         r = screen()
-        guard r.running else { fail("not_started") }
+        guard r.running else { failBack("not_started") }
     }
     var d = runningInfo(r)
     d["restPopupDismissed"] = restDismissedCount > 0
     if let restLabel, !restLabel.isEmpty { d["rest"] = restLabel }
-    if let sub = d["subject"] as? String, sub != name { fail("wrong_subject", d) }
+    if let sub = d["subject"] as? String, sub != name { failBack("wrong_subject", d) }
     d["subject"] = name
     d["before"] = row.time
-    out(d)
+    finish(d)
 
 case "stop":
     let s = screen()
     if !s.running {
         // 목록 화면이 확인될 때만 "이미 멈춤", 아니면 상태를 모름
-        if s.subjects.isEmpty { fail("unknown_screen") }
+        if s.subjects.isEmpty { failBack("unknown_screen") }
         // 창을 끌어오는 사이 열품타가 스스로 멈췄으면 — 결과적으로 멈춘 것이므로 정상 정지로 알림
-        if pulled { out(["ok": true, "running": false, "stoppedByPull": true, "subjects": subjectList(s)]) }
-        fail("not_running", ["subjects": subjectList(s)])
+        if pulled { finish(["ok": true, "running": false, "stoppedByPull": true, "subjects": subjectList(s)]) }
+        failBack("not_running", ["subjects": subjectList(s)])
     }
     var btn = s.stopButton
     if btn == nil, let toggle = s.viewToggle, press(toggle) {
         btn = waitFor(3, { $0.stopButton != nil })?.stopButton
     }
-    guard let btn else { fail("stop_button_not_found") }
-    guard press(btn) else { fail("press_failed") }
-    guard let r = waitFor(6, { !$0.running && !$0.subjects.isEmpty }) else { fail("stop_failed") }
-    out(["ok": true, "running": false, "subjects": subjectList(r)])
+    guard let btn else { failBack("stop_button_not_found") }
+    guard press(btn) else { failBack("press_failed") }
+    guard let r = waitFor(6, { !$0.running && !$0.subjects.isEmpty }) else { failBack("stop_failed") }
+    finish(["ok": true, "running": false, "subjects": subjectList(r)])
 
 case "dump":
     let c = collectAwake()

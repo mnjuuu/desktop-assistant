@@ -1812,6 +1812,14 @@ async function readStudyStatus(event, launch) {
   return launch ? rememberSubjects(res) : res
 }
 ipcMain.handle('ypt-list', event => readStudyStatus(event, true))
+// 두기를 더블클릭·[공부 시작]처럼 직접 누른 때: 내려져 있거나 다른 데스크톱이면 창을 데려와서 읽음
+ipcMain.handle('ypt-list-pull', async event => {
+  const gate = ownedStudyGate(event), token = gate?.mark()
+  const res = await runYpt(['status', '--launch', '--pull'])
+  yptLog('list-pull', res)
+  if (gate) gate.adopt(token, res)
+  return rememberSubjects(res)
+})
 ipcMain.handle('ypt-existing', event => {
   if (!mainWin || mainWin.isDestroyed() || event.sender !== mainWin.webContents) return { ok: false }
   return readStudyStatus(event, false)
