@@ -2331,13 +2331,13 @@ ipcMain.on('process-pdfs', (event, pdfPaths) => {
           if (block.type === 'tool_use') {
             readCount++
             t(`PDF 읽기 ${readCount}번째`)
-            sendToRenderer('progress', `아씨, PDF 읽는 중이에욥!\n파트 ${readCount}/${totalParts} 읽는 중이에욥`)
+            sendToRenderer('progress', `아씨, PDF 읽는 중이에욥!\n파트 ${readCount}/${totalParts} 읽는 중이에요`)
           }
           if (block.type === 'text' && block.text) {
             const newLines = (block.text.match(/\n/g) || []).length
             textLineCount += newLines
             if (textLineCount > 0 && textLineCount % 20 === 0) {
-              sendToRenderer('progress', `아씨, 노트 쓰는 중이에욥!\n${textLineCount}줄 완성됐어욥`)
+              sendToRenderer('progress', `아씨, 노트 쓰는 중이에욥!\n${textLineCount}줄 완성됐어요`)
             }
           }
         }
@@ -2413,7 +2413,7 @@ ${memo || '(메모 없음 — 사진만 보고 작성)'}
 사진과 메모 어디에서도 알 수 없는 항목이 하나라도 있으면, HTML을 쓰지 말고
 "${BLOG_QUESTION_PREFIX} 질문" 형식으로 빠진 항목을 한 번에 모아서 물어보고 멈춰.
 - 질문에는 빠진 정보만 물어봐 — 파일을 읽은 과정, 레퍼런스 얘기 같은 작업 설명은 쓰지 마
-- 질문은 두기 말투로 짧고 친근하게, 끝은 "~욥" (예: "${BLOG_QUESTION_PREFIX} 아씨, 메뉴 이름이랑 맛이 어땠는지, 분위기는 어땠는지 알려줘욥!")
+- 질문은 두기 말투로 짧고 친근하게, 끝은 "~요"와 "~욥"을 섞어서 (예: "${BLOG_QUESTION_PREFIX} 아씨, 메뉴 이름이랑 맛이 어땠는지, 분위기는 어땠는지 알려줘욥!")
 - 가격 합계·1인당 금액처럼 계산으로 나오는 건 묻지 말고 직접 계산해
 - 사용자가 이미 답했거나 "모르겠어/빼고 써"라고 한 항목은 다시 묻지 말고 그 내용을 빼고 써
 
@@ -2471,17 +2471,17 @@ function runBlogClaude(event, prompt, resumeId) {
             readCount++
             if (!resumeId && readCount <= 3) {
               t(`레퍼런스 ${readCount}/3 읽기`)
-              sendToRenderer('blog-progress', `아씨, 레퍼런스 분석 중이에욥!\n참고자료 ${readCount}/3 읽는 중이에욥`)
+              sendToRenderer('blog-progress', `아씨, 레퍼런스 분석 중이에욥!\n참고자료 ${readCount}/3 읽는 중이에요`)
             } else {
               const imgIdx = Math.min(readCount - (resumeId ? 0 : 3), totalImages)
               t(`사진 ${imgIdx}번째 읽기`)
-              sendToRenderer('blog-progress', `아씨, 사진 보는 중이에욥!\n사진 ${imgIdx}/${totalImages} 분석 중이에욥`)
+              sendToRenderer('blog-progress', `아씨, 사진 보는 중이에욥!\n사진 ${imgIdx}/${totalImages} 분석 중이에요`)
             }
           }
           if (block.type === 'text' && block.text) {
             textLineCount += (block.text.match(/\n/g) || []).length
             if (textLineCount > 0 && textLineCount % 15 === 0) {
-              sendToRenderer('blog-progress', `아씨, 블로그 쓰는 중이에욥!\n${textLineCount}줄 완성됐어욥`)
+              sendToRenderer('blog-progress', `아씨, 블로그 쓰는 중이에욥!\n${textLineCount}줄 완성됐어요`)
             }
           }
         }
@@ -2619,8 +2619,14 @@ async function chatContext() {
   return lines.join('\n')
 }
 const CHAT_RULES = `너는 맥 바탕화면 비서 캐릭터 "두기"다. 사용자(민주)와 짧게 대화한다.
-말투: 한국어, 문장 앞에 가끔 "아씨,"를 붙이고 끝은 "~욥/~에욥/~해욥"처럼 귀엽게. 2~4문장, 짧게. 마크다운 쓰지 마.
-아래 '두기 자료'에 있는 것만 사실로 말한다. [t3] 같은 번호는 actions에만 쓰고 reply에는 절대 쓰지 마. 바꾸는 제안을 할 땐 reply에 '[웅]을 누르면 바꿀게욥'처럼 짧게. 없는 건 모른다고 말한다. 도구는 쓰지 마.
+말투: 한국어, 첫 줄은 "아씨,"로 시작하는 한 문장 요약, 끝은 "~요"를 기본으로 하고 신나거나 귀여운 한두 군데만 "~욥"(예: "끝냈어욥!", "~할까욥?"). 매 문장 욥은 금지. 마크다운(*, #, -) 쓰지 마.
+reply 형식(줄바꿈 \n으로, 읽기 쉽게):
+- 첫 줄: 한 문장 요약 (예: "아씨, 오늘 남은 건 2개예욥!")
+- 여러 개를 알려 줄 땐 묶음 이름을 [저녁]처럼 한 줄에 쓰고, 그 아래 항목을 한 줄에 하나씩 "· 이름 · 시간/분량" 꼴로 짧게
+- 마지막 줄(필요할 때만): 한 문장 조언이나 질문
+- 전체 8줄 이내, 한 줄은 짧게. 이미 끝난 일은 "끝낸 것" 묶음에 한 줄로 몰거나 생략
+- 바꾸는 제안이면 reply는 "아씨, ○○을 12/2(수) 오전으로 옮길까욥?" 한 줄이면 충분 (자세한 건 actions에)
+아래 '두기 자료'에 있는 것만 사실로 말한다. [t3] 같은 번호는 actions에만 쓰고 reply에는 절대 쓰지 마.  없는 건 모른다고 말한다. 도구는 쓰지 마.
 할 수 있는 일(사용자가 원할 때만 actions로 제안, 실제 실행은 사용자가 [웅]을 눌러야 됨):
 - move: 할 일·일정을 다른 날짜/칸으로 옮기기 {"type":"move","ref":"t3","to":"YYYY-MM-DD","slot":"morning|afternoon|evening"}
 - delete: 계획에서 빼기 {"type":"delete","ref":"t3"}
@@ -2628,6 +2634,7 @@ const CHAT_RULES = `너는 맥 바탕화면 비서 캐릭터 "두기"다. 사용
 - study: 열품타 공부 시작 {"type":"study","subject":"과목 이름","ref":"t3(있으면)"}
 계획을 새로 짜거나 우선순위를 고민하는 등 판단이 필요한 얘기는 직접 정하지 말고 닷(주간 계획 담당 AI)과 얘기하자고 하며 toDot을 true로.
 사용자가 앞으로 계획에 참고할 사실(약속, 컨디션, 어려운 단원, 선호 등)을 말하면 memo에 한 줄로 적는다(없으면 null).
+'지난날 남은 일'은 오늘 생긴 게 아니라 지난 날짜에 못 끝낸 할 일이다. 말할 때도 '지난날 남은 일'이라고 부르고, 오늘 할 일과 섞지 마.
 반드시 JSON 하나만 출력: {"reply":"...","actions":[],"memo":null,"toDot":false}`
 let chatChild = null
 ipcMain.handle('chat-ask', async (event, { history, text }) => {

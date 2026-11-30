@@ -86,6 +86,16 @@
     .ch-msg { max-width: 86%; padding: 6px 10px; border-radius: 12px; line-height: 1.5; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; }
     .ch-msg.me { align-self: flex-end; background: #3a3a3a; color: #fff; border-bottom-right-radius: 4px; }
     .ch-msg.dugi { align-self: flex-start; background: rgba(255,255,255,.75); border: 0.5px solid rgba(0,0,0,.06); border-bottom-left-radius: 4px; }
+    .ch-msg.rich { white-space: normal; display: flex; flex-direction: column; gap: 3px; padding: 8px 11px; }
+    .ch-p { line-height: 1.5; }
+    .ch-lead { font-weight: 600; }
+    .ch-p + .ch-p { margin-top: 2px; }
+    .ch-h { margin-top: 5px; font-size: 10.5px; font-weight: 600; color: #8a8a8a; letter-spacing: .02em; }
+    .ch-li { display: flex; align-items: baseline; gap: 6px; padding-left: 9px; position: relative; line-height: 1.45; }
+    .ch-li::before { content: ''; position: absolute; left: 1px; top: .62em; width: 4px; height: 4px; border-radius: 50%; background: #b9b2a8; }
+    .ch-li-t { flex: 1; min-width: 0; }
+    .ch-li-m { flex: none; font-size: 10.5px; color: #8a8a8a; font-variant-numeric: tabular-nums; }
+    .ch-li + .ch-p { margin-top: 5px; }
     .ch-msg.wait { color: #999; letter-spacing: 2px; animation: ch-blink 1s infinite; }
     @keyframes ch-blink { 50% { opacity: .35; } }
     .ch-sub { align-self: flex-start; display: flex; flex-direction: column; gap: 4px; max-width: 92%; }
@@ -955,7 +965,7 @@
   <!-- 블로그 폼 -->
   <div id="blog-form">
     <div id="blog-form-title">🍜 맛집 블로그</div>
-    <div id="blog-form-sub">사진 0장 받았어욥</div>
+    <div id="blog-form-sub">사진 0장 받았어요</div>
     <textarea id="blog-memo" placeholder="생각나는 대로 막 적어줘욥!&#10;&#10;예) 호텔감재 종로점, 친구랑 토요일 점심. 20분 웨이팅. 감자탕 대 38000 + 볶음밥 3000. 국물 진하고 고기 많음. 분위기 노포 느낌. 별 4개, 또 갈 듯"></textarea>
     <div class="blog-btns">
       <button id="btn-blog-cancel">취소</button>
@@ -965,7 +975,7 @@
 
   <!-- 블로그 작업 중 두기 질문 -->
   <div id="blog-chat">
-    <div id="blog-chat-title">✏️ 두기가 궁금한 게 있어욥</div>
+    <div id="blog-chat-title">✏️ 두기가 궁금한 게 있어요</div>
     <div id="blog-chat-question"></div>
     <textarea id="blog-chat-input" placeholder="답장 쓰기 (Enter로 전송)"></textarea>
     <div class="blog-btns">
@@ -1011,7 +1021,7 @@
   <div id="chat-card">
     <div id="ch-head"><span>두기랑 얘기</span><button id="ch-dot" title="나눈 얘기를 복사하고 닷 대화를 열어요">닷 열기</button><button id="ch-close" title="닫기">✕</button></div>
     <div id="ch-log"></div>
-    <div id="ch-input"><textarea id="ch-text" rows="1" placeholder="물어보거나 시켜 봐욥"></textarea><button id="ch-send" title="보내기">↑</button></div>
+    <div id="ch-input"><textarea id="ch-text" rows="1" placeholder="물어보거나 시켜 봐요"></textarea><button id="ch-send" title="보내기">↑</button></div>
   </div>
   <div id="mail-card">
     <button id="mail-close" aria-label="닫기">✕</button>
@@ -1362,7 +1372,7 @@
       console.log('[drop]', JSON.stringify({ types: Array.from(e.dataTransfer.types), files: e.dataTransfer.files.length, paths, isIdle, isBlogWaiting, menuOpen, isBlogWorking }))
 
       if (yptStudy && (pdfPaths.length > 0 || imagePaths.length > 0)) {
-        showBubble('아씨, 지금 열품타 공부 중이에욥!\n중지하고 다시 줘욥', 3000)
+        showBubble('아씨, 지금 열품타 공부 중이에욥!\n중지하고 다시 줘요', 3000)
         return
       }
       if (pdfPaths.length > 0) {
@@ -1372,15 +1382,15 @@
         return
       }
       if (imagePaths.length === 0) {
-        if (paths.length === 0) showBubble('아씨, 파일을 못 받았어욥...\nFinder에서 끌어다 줘욥', 3500)
+        if (paths.length === 0) showBubble('아씨, 파일을 못 받았어요...\nFinder에서 끌어다 줘요', 3500)
         return
       }
       if (isBlogWorking || blogChatOpen || blogFormEl.style.display === 'block') {
-        showBubble('아씨, 지금 블로그 쓰는 중이에욥!\n끝나고 다시 줘욥', 3000)
+        showBubble('아씨, 지금 블로그 쓰는 중이에욥!\n끝나고 다시 줘요', 3000)
         return
       }
       if (!isIdle && !isBlogWaiting && !menuOpen) {
-        showBubble('아씨, 지금 다른 일 하는 중이에욥!\n끝나고 다시 줘욥', 3000)
+        showBubble('아씨, 지금 다른 일 하는 중이에욥!\n끝나고 다시 줘요', 3000)
         return
       }
       if (menuOpen) {
@@ -1823,9 +1833,9 @@
         })
         D.saving = false
         if (!res.ok) {
-          D.msg = (res.error || '').startsWith('reminders_') ? '미리알림 권한이 필요해욥.'
-            : (res.error || '').startsWith('calendar_') ? '캘린더 권한이 필요해욥.'
-            : res.error === 'no_calendar' ? '그 캘린더엔 일정을 넣을 수 없어욥 (읽기 전용).' : '저장하지 못했어욥.'
+          D.msg = (res.error || '').startsWith('reminders_') ? '미리알림 권한이 필요해요.'
+            : (res.error || '').startsWith('calendar_') ? '캘린더 권한이 필요해요.'
+            : res.error === 'no_calendar' ? '그 캘린더엔 일정을 넣을 수 없어욥 (읽기 전용).' : '저장하지 못했어요.'
           return rerender()
         }
         if (D.remember && it.tag && link && choice !== linkedNow && !preview) {
@@ -1836,7 +1846,7 @@
         addOpenFor = null
         addDraft = null
         renderMail()
-        showBubble(res.preview ? '아씨, 미리보기라 저장은 안 했어욥' : res.duplicate ? `아씨, 이미 ${where}에 있어욥!` : `아씨, ${where}에 넣었어욥!`, 2500)
+        showBubble(res.preview ? '아씨, 미리보기라 저장은 안 했어요' : res.duplicate ? `아씨, 이미 ${where}에 있어욥!` : `아씨, ${where}에 넣었어욥!`, 2500)
       })
 
       if (!reminderLists && !preview && !D.loadingLists) { D.loadingLists = true; ipcRenderer.invoke('reminder-lists').then(res => {
@@ -1975,7 +1985,7 @@
       return `${a.getMonth() + 1}/${a.getDate()} – ${b.getMonth() + 1}/${b.getDate()}`
     }
     ipcRenderer.on('weekly-draft', (e, d) => {
-      if (d.none) { showBubble('아씨, 아직 다음 주 초안이 안 왔어욥', 3000); return }
+      if (d.none) { showBubble('아씨, 아직 다음 주 초안이 안 왔어요', 3000); return }
       if (mailMode === 'weekly') { weeklyDraft = d; renderMail(); return }
       weeklyWaiting = d
       showNextNotif()
@@ -2000,7 +2010,7 @@
         if (wrActive) { mailMode = 'review'; mailOpenId = null; renderMail(); wrReview() }   // 펼친 테이블에서 필기·차·과자
         else {
           closeMailCard(false)
-          showBubble(weeklyOpenedDot ? '아씨, 닷이랑 노션 열어뒀어욥!' : '아씨, 노션 열어뒀어욥!\n닷 대화 링크는 설정에서 등록해줘욥', 3200)
+          showBubble(weeklyOpenedDot ? '아씨, 닷이랑 노션 열어뒀어욥!' : '아씨, 노션 열어뒀어욥!\n닷 대화 링크는 설정에서 등록해줘요', 3200)
         }
       })
       btns.append(later, yes)
@@ -2012,7 +2022,7 @@
         const snooze = (until) => {
           if (!d.preview) ipcRenderer.send('weekly-draft-snooze', { weekId: d.weekId, until: until.toISOString() })
           closeMailCard(false)   // 검토 모션 중이면 closeMailCard가 decline 재생
-          showBubble(`아씨, ${until.getMonth() + 1}/${until.getDate()} ${pad2(until.getHours())}:${pad2(until.getMinutes())}에 다시 알려줄게욥`, 3000)
+          showBubble(`아씨, ${until.getMonth() + 1}/${until.getDate()} ${pad2(until.getHours())}:${pad2(until.getMinutes())}에 다시 알려줄게요`, 3000)
         }
         const b = (label, fn) => { const x = document.createElement('button'); x.textContent = label; x.addEventListener('click', fn); return x }
         g.append(b('30분 뒤', () => snooze(new Date(Date.now() + 30 * 60000))), b('1시간 뒤', () => snooze(new Date(Date.now() + 3600000))))
@@ -2237,8 +2247,8 @@
     function renderNudge() {
       const c = nudge, it = c.item
       setMailHead(c.tight
-        ? `아씨, ${SLOT_KO[c.slot]} 칸이 약 ${minLabel(c.slotLeft)} 남았어욥. '${it.title}'은 할 수 있는 만큼만 하고, 나머지는 옮길까요?`
-        : `아씨, 지금 '${it.title}'을 해두면 ${c.goalTitle} 목표를 지킬 수 있어욥. 하나부터 같이 할까요?`)
+        ? `아씨, ${SLOT_KO[c.slot]} 칸이 약 ${minLabel(c.slotLeft)} 남았어요. '${it.title}'은 할 수 있는 만큼만 하고, 나머지는 옮길까요?`
+        : `아씨, 지금 '${it.title}'을 해두면 ${c.goalTitle} 목표를 지킬 수 있어요. 하나부터 같이 할까요?`)
       const info = document.createElement('div'); info.className = 'mline'; info.style.paddingLeft = '12px'
       info.textContent = `${SLOT_KO[c.slot]} 칸 약 ${minLabel(c.slotLeft)} 남음 · 할 일 약 ${minLabel(c.remaining)}`
       mailList.appendChild(info)
@@ -2324,7 +2334,7 @@
         await send(t)
         endProgress(`아씨, '${t}' 기록해뒀어욥!`)
       }
-      cardButtons([['나중에', async () => { if (p.askedAt === 'wrapup') ipcRenderer.send('progress-pending-drop', p.subject); else await send(''); endProgress(p.askedAt === 'wrapup' ? '' : '아씨, 밤에 한 번만 다시 물어볼게욥') }], ['기록', save, true]])
+      cardButtons([['나중에', async () => { if (p.askedAt === 'wrapup') ipcRenderer.send('progress-pending-drop', p.subject); else await send(''); endProgress(p.askedAt === 'wrapup' ? '' : '아씨, 밤에 한 번만 다시 물어볼게요') }], ['기록', save, true]])
     }
     function endProgress(msg) {
       const p = progressAsk
@@ -2365,12 +2375,12 @@
       const w = wrapup
       if (!w || w.loading) { setMailHead('아씨, 오늘 정리하는 중이에욥~'); return }
       const time = w.studySec != null ? `공부 ${fmtKo(w.studySec).replace(/ \d+초$/, '')}` : ''
-      const plan = w.total ? `계획 ${w.total}개 중 ${w.done}개 했어욥` : '오늘 계획이 없어욥'
+      const plan = w.total ? `계획 ${w.total}개 중 ${w.done}개 했어요` : '오늘 계획이 없어요'
       setMailHead(`아씨, 오늘 마무리해욥! ${[time, plan].filter(Boolean).join(' · ')}`)
       if (w.reflow) { renderReflow(w); return }
       const props = w.proposals || []
       if (!props.length) {
-        const n = document.createElement('div'); n.className = 'pnone'; n.textContent = !w.total ? '내일 계획은 달력 아이콘에서 볼 수 있어욥' : w.done >= w.total ? '다 했어욥! 푹 쉬어욥' : '남은 건 닷이 내일 계획에 반영해 줄 거예욥'
+        const n = document.createElement('div'); n.className = 'pnone'; n.textContent = !w.total ? '내일 계획은 달력 아이콘에서 볼 수 있어요' : w.done >= w.total ? '다 했어욥! 푹 쉬어요' : '남은 건 닷이 내일 계획에 반영해 줄 거예요'
         mailList.appendChild(n)
       } else {
         const h = document.createElement('div'); h.className = 'msec'; h.textContent = '못 한 일 → 이렇게 옮길까요?'
@@ -2404,7 +2414,7 @@
             await ipcRenderer.invoke('plan-move', { ...p.item, date: p.item.date, fromSlot: p.item.slot, to: p.to, slot: p.slot, window: p.window })
           }
           closeMailCard(false)
-          showBubble(`아씨, ${n}개 옮겨뒀어욥! 내일 봐욥`, 3000)
+          showBubble(`아씨, ${n}개 옮겨뒀어욥! 내일 봐요`, 3000)
         })
         btns.appendChild(go)
       }
@@ -2420,9 +2430,9 @@
       const r = w.reflow, x = r.item
       const first = r.moves.find(m => m.id === x.id)
       const head = document.createElement('div'); head.className = 'rfhead'
-      if (r.pushes >= 2) head.textContent = `'${x.title}'이 벌써 두 번 밀렸어욥. 또 옮기기 전에 범위를 나눠 볼까요?`
-      else if (first) head.textContent = `'${x.title}' 남은 약 ${minLabel(x.remaining)}을 ${dayLabel(first.to.date)} ${SLOT_KO[first.to.slot]} 칸에 둘까요?${r.moves.length > 1 ? ' 뒤 진도는 순서대로 한 칸씩 밀려욥.' : ''}`
-      else head.textContent = `'${x.title}' 남은 약 ${minLabel(x.remaining)}이 들어갈 칸이 없어욥.`
+      if (r.pushes >= 2) head.textContent = `'${x.title}'이 벌써 두 번 밀렸어요. 또 옮기기 전에 범위를 나눠 볼까요?`
+      else if (first) head.textContent = `'${x.title}' 남은 약 ${minLabel(x.remaining)}을 ${dayLabel(first.to.date)} ${SLOT_KO[first.to.slot]} 칸에 둘까요?${r.moves.length > 1 ? ' 뒤 진도는 순서대로 한 칸씩 밀려요.' : ''}`
+      else head.textContent = `'${x.title}' 남은 약 ${minLabel(x.remaining)}이 들어갈 칸이 없어요.`
       mailList.appendChild(head)
       const box = document.createElement('div'); box.className = 'rfmoves'
       for (const m of r.moves) {
@@ -2440,13 +2450,13 @@
       }
       if (r.moves.length || r.overflow.length) mailList.appendChild(box)
       const g = document.createElement('div'); g.className = 'rfgoal' + (r.lateMin > 0 ? ' short' : '')
-      g.textContent = r.lateMin > 0 ? `${r.goal.title} · ${dayLabel(r.goal.targetDate)} · 약 ${minLabel(r.lateMin)} 부족 (${r.lateUntil}까지 밀려욥)` : `${r.goal.title} · ${dayLabel(r.goal.targetDate)} · 목표는 그대로예욥`
+      g.textContent = r.lateMin > 0 ? `${r.goal.title} · ${dayLabel(r.goal.targetDate)} · 약 ${minLabel(r.lateMin)} 부족 (${r.lateUntil}까지 밀려욥)` : `${r.goal.title} · ${dayLabel(r.goal.targetDate)} · 목표는 그대로예요`
       mailList.appendChild(g)
-      if (r.others > 0) { const o = document.createElement('div'); o.className = 'mline'; o.style.marginTop = '4px'; o.textContent = `다른 못 한 일 ${r.others}개는 하루 계획의 '지난날 남은 일'에 있어욥`; mailList.appendChild(o) }
+      if (r.others > 0) { const o = document.createElement('div'); o.className = 'mline'; o.style.marginTop = '4px'; o.textContent = `다른 못 한 일 ${r.others}개는 하루 계획의 '지난날 남은 일'에 있어요`; mailList.appendChild(o) }
       const reload = async () => { const nr = await ipcRenderer.invoke('plan-wrapup', w.date); wrapup = { ...wrapup, ...nr }; renderMail() }
-      const apply = async () => { await ipcRenderer.invoke('plan-reflow-apply', r); closeMailCard(false); showBubble('아씨, 옮겨뒀어욥! 내일 봐욥', 3000) }
-      const unassign = async () => { await ipcRenderer.invoke('plan-unassign', x); closeMailCard(false); showBubble('아씨, 미배정에 뒀어욥. 일요일에 닷이랑 다시 봐욥', 3200) }
-      const split = async () => { const half = Math.max(10, Math.round(x.remaining / 2)); await ipcRenderer.invoke('plan-split', { item: x, firstMinutes: half, to: first ? first.to : null }); showBubble(`아씨, 앞부분 ${minLabel(half)}만 남기고 뒷부분은 미배정에 뒀어욥`, 3000); reload() }
+      const apply = async () => { await ipcRenderer.invoke('plan-reflow-apply', r); closeMailCard(false); showBubble('아씨, 옮겨뒀어욥! 내일 봐요', 3000) }
+      const unassign = async () => { await ipcRenderer.invoke('plan-unassign', x); closeMailCard(false); showBubble('아씨, 미배정에 뒀어요. 일요일에 닷이랑 다시 봐요', 3200) }
+      const split = async () => { const half = Math.max(10, Math.round(x.remaining / 2)); await ipcRenderer.invoke('plan-split', { item: x, firstMinutes: half, to: first ? first.to : null }); showBubble(`아씨, 앞부분 ${minLabel(half)}만 남기고 뒷부분은 미배정에 뒀어요`, 3000); reload() }
       const other = () => { closeMailCard(false); openPlan(x.at || x.date); setTimeout(() => { planOpenId = rowKeyOf(x); planPick = newPick(x, ymd(new Date())); renderMail() }, 900) }
       if (r.pushes >= 2) cardButtons([['그래도 옮기기', apply], ['범위 나누기', split, true]])
       else if (r.lateMin > 0) cardButtons([['미배정', unassign], ['범위 나누기', split], ['이대로', apply, true]])
@@ -2476,7 +2486,7 @@
     }
     function openPlan(date = ymd(new Date())) {
       ipcRenderer.send('plan-card-shown')   // 직접 열어도 3시간을 다시 셈
-      if (mailMode === 'notify') { showBubble('아씨, 알림부터 확인하면\n계획 보여줄게욥', 3000); return }
+      if (mailMode === 'notify') { showBubble('아씨, 알림부터 확인하면\n계획 보여줄게요', 3000); return }
       planData = null
       if (mailMode) { mailMode = 'plan'; mailOpenId = null; addOpenFor = null; renderMail() }
       else openMailCard('plan', null, false)
@@ -2513,7 +2523,7 @@
       }
       if (planDate !== today) { const tb = btn('ptoday', '오늘', () => loadPlan(today)); if (!dpH) tb.style.marginLeft = 'auto'; mailHead.appendChild(tb) }
       if (!planData) {
-        const n = document.createElement('div'); n.className = 'pnone'; n.textContent = '아직 확정된 계획이 없어욥'
+        const n = document.createElement('div'); n.className = 'pnone'; n.textContent = '아직 확정된 계획이 없어요'
         mailList.appendChild(n)
         return
       }
@@ -2555,7 +2565,7 @@
           t.addEventListener('click', (e) => { e.stopPropagation(); riskOpen = open ? null : r.goalId; renderMail() })
           box.appendChild(t)
           if (!open) { mailList.appendChild(box); continue }
-          const sub = document.createElement('div'); sub.className = 'risksub'; sub.textContent = '닷이 이렇게 해 보자고 해욥'; box.appendChild(sub)
+          const sub = document.createElement('div'); sub.className = 'risksub'; sub.textContent = '닷이 이렇게 해 보자고 해요'; box.appendChild(sub)
           const chosen = (planData.riskChoices || {})[r.goalId]
           for (const o of r.options) {
             const b = document.createElement('button'); b.className = 'riskopt' + (chosen === o.optionId ? ' on' : ''); b.textContent = o.text
@@ -2660,7 +2670,7 @@
       if (busy.busy) {   // 일정 중이어도 막지 않고 물어봄 (근로·수업 중에 공부할 때도 있음)
         const yes = document.getElementById('btn-action-yes'), no = document.getElementById('btn-action-no')
         const restore = () => { yes.textContent = '웅'; no.textContent = '아니'; actionEscCancel = null }
-        actionMsg.textContent = `아씨, 지금은 ${busy.title} 시간이에욥.\n그래도 ${next.subject || '공부'} 할까요?`
+        actionMsg.textContent = `아씨, 지금은 ${busy.title} 시간이에요.\n그래도 ${next.subject || '공부'} 할까요?`
         actionEscCancel = () => { closeActionBubble(); restore() }
         yes.onclick = () => { closeActionBubble(); restore(); showBubble(`아씨, ${next.subject || '공부'} 시작할게욥!`, 2500); startTaskStudy({ ...next.item, subject: next.subject || next.item.subject, title: next.text }) }
         no.onclick = () => { closeActionBubble(); restore() }
@@ -2675,7 +2685,7 @@
       if (next.slot && (left <= 0 || left < need)) {   // 칸이 지났거나 시간이 짧음 → 목표는 그대로, 짧게 시작할지만 물음
         const yes = document.getElementById('btn-action-yes'), no = document.getElementById('btn-action-no')
         const restore = () => { yes.textContent = '웅'; no.textContent = '아니'; actionEscCancel = null }
-        actionMsg.textContent = left <= 0 ? `아씨, 원래 ${SLOT_KO[next.slot]} 칸이 지났어욥.\n지금 조금이라도 할까요?` : `아씨, 지금은 ${minLabel(left)} 남았어욥.\n앞부분 하나부터 할까요?`
+        actionMsg.textContent = left <= 0 ? `아씨, 원래 ${SLOT_KO[next.slot]} 칸이 지났어요.\n지금 조금이라도 할까요?` : `아씨, 지금은 ${minLabel(left)} 남았어요.\n앞부분 하나부터 할까요?`
         yes.textContent = left <= 0 ? '지금 시작' : `${minLabel(Math.max(10, left))}만 시작`
         no.textContent = '계획 다시 보기'
         actionEscCancel = () => { closeActionBubble(); restore() }
@@ -2937,7 +2947,7 @@
         window: (P.window || '').trim(), newStart: it.kind === 'fixed' ? iso(P.start || hmOf(it.start)) : null, newEnd: it.kind === 'fixed' ? iso(P.end || hmOf(it.end)) : null,
         newAt: it.kind === 'deadline' ? iso(P.at || hmOf(it.at)) : null })
       planPick = null; planCut = null; planTarget = null; planOpenId = null
-      showBubble(`아씨, ${to === ymd(new Date()) ? '오늘' : md2(to)} ${SLOT_NAME[slot]}으로 옮겼어욥`, 2200)
+      showBubble(`아씨, ${to === ymd(new Date()) ? '오늘' : md2(to)} ${SLOT_NAME[slot]}으로 옮겼어요`, 2200)
       loadPlan(planDate)
     }
     // 단축키: 줄을 고른 뒤 ⌫ 삭제 · ⌘X 잘라내기 → 날짜 넘기고 칸 이름 누르고 ⌘V 붙여넣기 · Esc 취소
@@ -2978,7 +2988,7 @@
       const preview = it.preview || (mailMode === 'briefing' && currentBriefing && currentBriefing.preview)
       mailWaiting.delete(it.notificationId)
       if (!preview) archiveItems = await ipcRenderer.invoke('mail-archive', it)
-      showBubble(preview ? '아씨, 미리보기라 보관은 안 했어욥' : '아씨, 보관함에 넣어뒀어욥\n우클릭 → 보관함에서 봐욥', 2600)
+      showBubble(preview ? '아씨, 미리보기라 보관은 안 했어요' : '아씨, 보관함에 넣어뒀어욥\n우클릭 → 보관함에서 봐요', 2600)
       if (mailMode === 'briefing') { dropRow(it, 'b' + (it.taskId || it.title)); return }
       const done = () => {
         mailItems = mailItems.filter(x => x.notificationId !== it.notificationId)
@@ -2996,7 +3006,7 @@
       if (row) { row.classList.add('leaving'); setTimeout(done, 220) } else done()
     }
     function openArchive(list) {
-      if (mailMode === 'notify') { showBubble('아씨, 알림부터 확인하면\n보관함 보여줄게욥', 3000); return }
+      if (mailMode === 'notify') { showBubble('아씨, 알림부터 확인하면\n보관함 보여줄게요', 3000); return }
       archiveItems = list
       archiveFromBriefing = mailMode === 'briefing'
       if (mailMode) { mailMode = 'archive'; mailOpenId = null; addOpenFor = null; headExpanded = false; renderMail(); return }
@@ -3054,7 +3064,7 @@
         setMailHead(parts.length > 1 ? `아씨, 새 소식이 왔어욥~ ${parts.join(' · ')}` : `아씨, 새 ${parts[0] ? parts[0].replace(/ (\d+)개$/, '이 $1개') : '할 일이 ' + mailItems.length + '개'} 있어욥~`)
         mailItems.sort(byPriority).forEach(it => mailList.appendChild(buildRow(it, it.notificationId, 'notify')))
       } else if (mailMode === 'briefing' && currentBriefing) {
-        setMailHead(currentBriefing.text || '아씨, 오늘 브리핑이에욥')
+        setMailHead(currentBriefing.text || '아씨, 오늘 브리핑이에요')
         // 아침 첫 할 일: 하루 계획의 '다음에 할 공부' + [공부 시작] (닫아도 아무 일 없음 — 하루 계획에 그대로 있음)
         if (briefingNext === undefined && !currentBriefing.preview) {
           briefingNext = null
@@ -3124,7 +3134,7 @@
       } else if (mailMode === 'plan') {
         renderPlan()
       } else if (mailMode === 'review') {
-        setMailHead(weeklyOpenedDot ? '아씨, 닷이랑 노션 열어뒀어욥! 같이 계획 세워봐욥' : '아씨, 노션 열어뒀어욥! 같이 계획 세워봐욥')
+        setMailHead(weeklyOpenedDot ? '아씨, 닷이랑 노션 열어뒀어욥! 같이 계획 세워봐요' : '아씨, 노션 열어뒀어욥! 같이 계획 세워봐요')
         const btns = document.createElement('div')
         btns.className = 'wkbtns'
         const end = document.createElement('button'); end.className = 'asave'; end.textContent = WR.finishButtonLabel || '검토 끝내기'
@@ -3363,10 +3373,27 @@
       if (chatBusy) { ipcRenderer.send('chat-cancel'); chatBusy = false }
     }
     function chatEl(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e }
+    // 두기 대답: [묶음] 줄은 작은 제목, · 줄은 목록, 첫 줄은 요약
+    function dugiMsgEl(text) {
+      const box = chatEl('div', 'ch-msg dugi rich')
+      String(text || '').split('\n').map(l => l.trim()).filter(Boolean).forEach((l, i) => {
+        let el
+        const h = l.match(/^\[(.+?)\]\s*(.*)$/)
+        if (h) { el = chatEl('div', 'ch-h', h[1]); box.appendChild(el); if (h[2]) box.appendChild(chatEl('div', 'ch-p', h[2])); return }
+        if (/^[·•\-]\s*/.test(l)) {
+          const parts = l.replace(/^[·•\-]\s*/, '').split(/\s+·\s+/)
+          el = chatEl('div', 'ch-li')
+          el.appendChild(chatEl('span', 'ch-li-t', parts[0]))
+          if (parts.length > 1) el.appendChild(chatEl('span', 'ch-li-m', parts.slice(1).join(' · ')))
+        } else el = chatEl('div', i === 0 ? 'ch-p ch-lead' : 'ch-p', l)
+        box.appendChild(el)
+      })
+      return box
+    }
     function renderChat() {
       chatLog.innerHTML = ''
       if (!chatHistory.length) {
-        chatLog.appendChild(chatEl('div', 'ch-msg dugi', '아씨, 뭐 궁금해욥?\n계획 옮기기나 공부 시작도 시켜 줘욥'))
+        chatLog.appendChild(chatEl('div', 'ch-msg dugi', '아씨, 뭐 궁금해욥?\n계획 옮기기나 공부 시작도 시켜 줘요'))
         const sub = chatEl('div', 'ch-sub'), row = chatEl('div', 'ch-btns')
         for (const q of ['오늘 할 일 뭐야?', '지금 뭐 하면 돼?', '이번 주 남은 거 알려줘']) {
           const b = chatEl('button', 'ch-chip', q); b.addEventListener('click', (e) => { e.stopPropagation(); sendChat(q) }); row.appendChild(b)
@@ -3374,7 +3401,7 @@
         sub.appendChild(row); chatLog.appendChild(sub)
       }
       chatHistory.forEach((m, idx) => {
-        chatLog.appendChild(chatEl('div', 'ch-msg ' + (m.role === 'user' ? 'me' : 'dugi'), m.text))
+        chatLog.appendChild(m.role === 'user' ? chatEl('div', 'ch-msg me', m.text) : dugiMsgEl(m.text))
         if (m.role !== 'dugi') return
         const sub = chatEl('div', 'ch-sub')
         if (m.actions && m.actions.length) {
@@ -3385,7 +3412,7 @@
             const row = chatEl('div', 'ch-btns')
             const yes = chatEl('button', 'pri', '웅'), no = chatEl('button', '', '아니')
             yes.addEventListener('click', (e) => { e.stopPropagation(); applyChat(m) })
-            no.addEventListener('click', (e) => { e.stopPropagation(); m.applied = '안 바꿨어욥'; renderChat() })
+            no.addEventListener('click', (e) => { e.stopPropagation(); m.applied = '안 바꿨어요'; renderChat() })
             row.append(yes, no); sub.appendChild(row)
           }
         }
@@ -3411,7 +3438,7 @@
       const r = await ipcRenderer.invoke('chat-ask', { history, text }).catch(() => null)
       if (!chatBusy) return   // 닫는 사이 취소
       chatBusy = false; chatLastAt = Date.now()
-      if (!r || !r.ok) chatHistory.push({ role: 'dugi', text: '아씨, 지금은 대답을 못 하겠어욥. 조금 뒤에 다시 물어봐 줘욥' })
+      if (!r || !r.ok) chatHistory.push({ role: 'dugi', text: '아씨, 지금은 대답을 못 하겠어요. 조금 뒤에 다시 물어봐 줘요' })
       else chatHistory.push({ role: 'dugi', text: r.reply, actions: r.actions || [], memo: r.memo, toDot: r.toDot })
       renderChat()
     }
@@ -3422,14 +3449,14 @@
         if (r && r.study) study.push(r.study)
         else done.push(r && r.ok !== false)
       }
-      m.applied = done.length && done.every(Boolean) ? '바꿔 뒀어욥! 닷한테도 기록이 가요' : done.length ? '일부는 못 바꿨어욥' : '시작할게욥!'
+      m.applied = done.length && done.every(Boolean) ? '바꿔 뒀어욥! 닷한테도 기록이 가요' : done.length ? '일부는 못 바꿨어요' : '시작할게욥!'
       renderChat()
       if (mailMode === 'plan') renderMail()
       if (study.length) { closeChat(); startTaskStudy({ subject: study[0].subject, title: study[0].title || study[0].subject }) }
     }
     async function chatToDot() {
       const r = await ipcRenderer.invoke('chat-to-dot', chatHistory.map(m => ({ role: m.role, text: m.text })))
-      showBubble(r && r.opened ? '아씨, 나눈 얘기 복사해 뒀어욥!\n닷 대화에 붙여 넣어 줘욥' : '아씨, 복사는 해 뒀어욥!\n설정에 닷 대화 링크를 넣어 주면 바로 열어 줄게욥', 4500)
+      showBubble(r && r.opened ? '아씨, 나눈 얘기 복사해 뒀어욥!\n닷 대화에 붙여 넣어 줘요' : '아씨, 복사는 해 뒀어욥!\n설정에 닷 대화 링크를 넣어 주면 바로 열어 줄게요', 4500)
     }
     chatSend.addEventListener('click', (e) => { e.stopPropagation(); sendChat(chatText.value) })
     chatText.addEventListener('keydown', (e) => {
@@ -3442,12 +3469,11 @@
     chatCard.addEventListener('click', (e) => e.stopPropagation())
 
     // ── 링 메뉴: 두기 머리 위에 비스듬한 고리, 좌우로 돌려서 정면 것을 누름 ──
-    const CHAT_ICON_SVG = `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="cb" cx="38%" cy="30%" r="75%"><stop offset="0" stop-color="#fffefb"/><stop offset=".65" stop-color="#f6efe4"/><stop offset="1" stop-color="#e3d6c4"/></radialGradient><radialGradient id="cd" cx="35%" cy="30%" r="70%"><stop offset="0" stop-color="#a8dcb6"/><stop offset="1" stop-color="#6fae83"/></radialGradient><filter id="cs" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="3" stdDeviation="2.5" flood-color="#8a7560" flood-opacity=".35"/></filter></defs><g filter="url(#cs)"><path d="M50 16c-21 0-37 12.5-37 29 0 9.5 5.6 17.8 14.4 23l-3.6 13.4 14.6-8.6c3.7.9 7.6 1.3 11.6 1.3 21 0 37-12.6 37-29.1S71 16 50 16z" fill="url(#cb)"/></g><circle cx="35" cy="45" r="6" fill="url(#cd)"/><circle cx="50" cy="45" r="6" fill="url(#cd)"/><circle cx="65" cy="45" r="6" fill="url(#cd)"/><ellipse cx="38" cy="27" rx="12" ry="4.5" fill="#fff" opacity=".7" transform="rotate(-12 38 27)"/></svg>`
     const RING_ITEMS = [
       { key: 'plan', label: '하루 계획', src: 'assets/icons/plan-calendar.png', w: PLAN_ICON_W, h: PLAN_ICON, act: () => openPlanFromMenu() },
       { key: 'laptop', label: '잠자기 방지', src: 'assets/icons/starlight-open.png', w: 120, h: 120, pad: 18, act: () => onKeepWorkingClick() },
-      { key: 'chat', label: '두기랑 얘기', svg: CHAT_ICON_SVG, w: 76, h: 76, act: () => { menuOpen = false; removeRing(); playMotion('F3', () => playMotion(getIdleMotion())); openChat() } },
-      { key: 'blog', label: '블로그', src: 'assets/icons/blog-menu.png', w: BLOG_ICON_W, h: BLOG_ICON_H, act: () => onBlogMenuClick() },
+      { key: 'chat', label: '두기랑 얘기', src: 'assets/icons/chat-ring.png', w: 84, h: Math.round(84 * 379 / 424), act: () => { menuOpen = false; removeRing(); playMotion('F3', () => playMotion(getIdleMotion())); openChat() } },
+      { key: 'blog', label: '블로그', src: 'assets/icons/blog-ring.png', w: 104, h: Math.round(104 * 281 / 424), act: () => onBlogMenuClick() },
     ]
     const RING_RX = 98, RING_RY = 26
     let ringEl = null, ringAngle = 0, ringTarget = 0, ringRaf = 0, ringNodes = [], ringLabel = null, ringTrack = null
@@ -3529,7 +3555,6 @@
         return b
       })
       ringLabel = document.createElement('div'); ringLabel.id = 'ring-label'; document.body.appendChild(ringLabel)
-      ringTrack = document.createElement('div'); ringTrack.id = 'ring-track'; ringEl.appendChild(ringTrack)
       ringAngle = ringTarget = lastRingIndex
       ringLayout()
       ringEl.classList.add('pop'); ringNodes.forEach(nd => nd.classList.add('pop'))
@@ -3700,7 +3725,7 @@
         if (result) {
           showBubble('아씨, 밝기 낮췄어욥!', 2500)
         } else {
-          showBubble('아씨, 밝기 조절 실패했어욥...\n다시 해봐욥 😅', 3000)
+          showBubble('아씨, 밝기 조절 실패했어요...\n다시 해봐욥 😅', 3000)
         }
       }
       document.getElementById('btn-action-no').onclick = () => {
@@ -3723,7 +3748,7 @@
       if (currentNotif) return   // 우편함 카드는 줄마다 골라야 닫힘
       if (menuAnimating) return
       if (yptStudy) {
-        showBubble(`아씨, 지금 ${yptStudy.subject} 공부 중이에욥!\n더블클릭하면 그만할 수 있고, 우클릭엔 과목 변경도 있어욥`, 4000)
+        showBubble(`아씨, 지금 ${yptStudy.subject} 공부 중이에욥!\n더블클릭하면 그만할 수 있고, 우클릭엔 과목 변경도 있어요`, 4000)
         return
       }
       if (studySummaryEl.style.display === 'block') { hideStudySummary(); return }
@@ -3817,10 +3842,10 @@
     ipcRenderer.on('mailbox-briefing', (event, { briefing, auto }) => {
       if (mailMode === 'briefing') { currentBriefing = briefing; briefingAll = false; renderMail(); return }
       briefingWaiting = briefing
-      if (!auto && mailMode === 'notify') showBubble('아씨, 알림부터 확인하면\n브리핑 보여줄게욥', 3000)
+      if (!auto && mailMode === 'notify') showBubble('아씨, 알림부터 확인하면\n브리핑 보여줄게요', 3000)
       showNextNotif()
     })
-    ipcRenderer.on('mailbox-no-briefing', () => showBubble('아씨, 오늘 브리핑은\n아직 안 왔어욥', 3000))
+    ipcRenderer.on('mailbox-no-briefing', () => showBubble('아씨, 오늘 브리핑은\n아직 안 왔어요', 3000))
 
 
     // 앱 시작 시 폴더 확인
@@ -3866,7 +3891,7 @@
           const r = await ipcRenderer.invoke('create-notion-note', { subjectPageId: subject.pageId, title: n.title, markdownContent: n.markdownContent, outputPath: n.outputPath })   // 성공하면 md는 휴지통으로
           if (r.success) { ok++; firstUrl = firstUrl || r.url } else lastErr = r
         }
-        result = ok === notes.length ? { success: true, url: firstUrl } : ok ? { success: true, url: firstUrl, some: `${notes.length}개 중 ${ok}개만 올라갔어욥` } : lastErr
+        result = ok === notes.length ? { success: true, url: firstUrl } : ok ? { success: true, url: firstUrl, some: `${notes.length}개 중 ${ok}개만 올라갔어요` } : lastErr
         if (result.success) {
           playMotion('D1', () => { isIdle = true; playMotion(getIdleMotion()) })
           setTimeout(() => {
@@ -3883,12 +3908,12 @@
         } else {
           console.error('[Notion] 업로드 실패:', result.error)
           const err = String(result.error || '')
-          const why = /language/i.test(err) ? '코드 언어 이름을 노션이 몰라욥'
-            : /unauthorized|token/i.test(err) ? '노션 토큰이 안 맞아욥'
-            : /Could not find|object_not_found/i.test(err) ? '노션 페이지에 두기 연결이 없어욥'
-            : /length|2000/i.test(err) ? '너무 긴 문단이 있어욥'
-            : '노션이 받아 주지 않았어욥'
-          showBubble(`아씨, ${result.partial ? '노션에 반만 올라갔어욥' : why}...\n노트 파일은 폴더에 그대로 있어욥`, 6000)
+          const why = /language/i.test(err) ? '코드 언어 이름을 노션이 몰라요'
+            : /unauthorized|token/i.test(err) ? '노션 토큰이 안 맞아요'
+            : /Could not find|object_not_found/i.test(err) ? '노션 페이지에 두기 연결이 없어요'
+            : /length|2000/i.test(err) ? '너무 긴 문단이 있어요'
+            : '노션이 받아 주지 않았어요'
+          showBubble(`아씨, ${result.partial ? '노션에 반만 올라갔어요' : why}...\n노트 파일은 폴더에 그대로 있어요`, 6000)
           isIdle = true
           playMotion(getIdleMotion())
         }
@@ -3927,7 +3952,7 @@
       if (!r) return
       if (r.pending.length) {
         isIdle = false
-        showBubble(`아씨, 저번에 못 올린 노트가 ${r.pending.length}개 있어욥!\n노션에 이어서 올릴게욥`, 4000)
+        showBubble(`아씨, 저번에 못 올린 노트가 ${r.pending.length}개 있어욥!\n노션에 이어서 올릴게요`, 4000)
         startTimer()
         playMotion('C3')   // PDF 작업과 같은 모션: 작업 중 → 끝나면 완료(D1)·실패(D3)
         const subjects = await ipcRenderer.invoke('get-notion-subjects').catch(() => []) || []
@@ -3949,13 +3974,13 @@
         } else {
           const back = () => { isIdle = true; playMotion(getIdleMotion()) }
           if (ok) playMotion('D1', back); else playMotion(manifest.motions.some(m => m.id === 'D3') ? 'D3' : getIdleMotion(), back)
-          showBubble(ok === r.pending.length ? `아씨, 못 올린 노트 ${ok}개 다 올렸어욥!` : `아씨, ${r.pending.length}개 중 ${ok}개만 올라갔어욥...\n나머진 다음에 다시 해볼게욥`, 4500)
+          showBubble(ok === r.pending.length ? `아씨, 못 올린 노트 ${ok}개 다 올렸어욥!` : `아씨, ${r.pending.length}개 중 ${ok}개만 올라갔어요...\n나머진 다음에 다시 해볼게요`, 4500)
         }
         if (r.job) setTimeout(() => resumeNotes(), 8000)   // 끊긴 정리는 그다음에
         return
       }
       if (r.job) {
-        showBubble('아씨, 저번에 PDF 정리하다 끊겼어욥!\n이어서 할게욥', 3500)
+        showBubble('아씨, 저번에 PDF 정리하다 끊겼어욥!\n이어서 할게요', 3500)
         setTimeout(() => processPDFs(r.job.pdfPaths), 1500)
       }
     }
@@ -3964,13 +3989,13 @@
     ipcRenderer.on('process-error', () => {
       if (pdfQueue) {   // 따로 만들기 중 하나가 실패하면 그건 건너뛰고 다음 PDF로
         pdfQueue.i++
-        if (pdfQueue.i < pdfQueue.paths.length) { showBubble('아씨, 하나는 실패했어욥... 다음 거 할게욥', 3000); processPDFs([pdfQueue.paths[pdfQueue.i]], `${pdfQueue.i + 1}/${pdfQueue.paths.length}`); return }
+        if (pdfQueue.i < pdfQueue.paths.length) { showBubble('아씨, 하나는 실패했어요... 다음 거 할게요', 3000); processPDFs([pdfQueue.paths[pdfQueue.i]], `${pdfQueue.i + 1}/${pdfQueue.paths.length}`); return }
         const notes = pdfQueue.notes
         pdfQueue = null
         if (notes.length) { stopTimer(); pendingNote = notes; playMotion('C5', () => { showSubjectPicker() }, 2.5); return }
       }
       stopTimer()
-      showBubble('아씨, 뭔가 터졌어욥...\n다시 시도해봐욥', 5000)
+      showBubble('아씨, 뭔가 터졌어요...\n다시 시도해봐요', 5000)
       isIdle = true
       playMotion('A2')
     })
@@ -4373,14 +4398,14 @@
       if (menuAnimating) return
       menuAnimating = true
       menuOpen = false
-      const restPos = ringFrontPos('blog') || computeBlogIconPosition()
+      const restPos = computeBlogIconPosition()
       removeRing()
       isIdle = false
       pickUpNotebook(restPos, () => {
         menuAnimating = false
         blogNotebookInHand = true
         showBlogFrame('BLOG2', 0)  // 질문 대기: BLOG2_01 유지
-        showBlogWaitingBubble('아씨, 블로그 쓸 사진 주세욥!\n끌어다 놓거나 두기를 눌러욥')
+        showBlogWaitingBubble('아씨, 블로그 쓸 사진 주세욥!\n끌어다 놓거나 두기를 눌러요')
       })
     }
 
@@ -4391,7 +4416,7 @@
         if (motionTimer) clearTimeout(motionTimer)
         showBlogFrame('BLOG2', 0)
       }
-      document.getElementById('blog-form-sub').textContent = `사진 ${imagePaths.length}장 받았어욥!\n메모는 줄글로 막 적어도 돼욥`
+      document.getElementById('blog-form-sub').textContent = `사진 ${imagePaths.length}장 받았어욥!\n메모는 줄글로 막 적어도 돼요`
       blogMemoEl.value = ''
       blogFormEl.style.display = 'block'
       setTimeout(() => blogMemoEl.focus(), 100)
@@ -4517,7 +4542,7 @@
 
     function sendBlogAnswer(answer) {
       closeBlogChat()
-      showBubble('아씨, 알겠어욥!\n마저 써볼게욥', 2500)
+      showBubble('아씨, 알겠어욥!\n마저 써볼게요', 2500)
       ipcRenderer.send('blog-answer', { answer })
     }
 
@@ -4567,7 +4592,7 @@
       closeBlogChat()
       blogNotebookInHand = false
       characterEl.style.transform = ''
-      showBubble('아씨, 블로그 작성 실패했어욥...\n다시 해봐욥', 5000)
+      showBubble('아씨, 블로그 작성 실패했어요...\n다시 해봐요', 5000)
       isIdle = true
       playMotion(getIdleMotion())
     })
@@ -4605,23 +4630,23 @@
     let studyNotRunningCount = 0
 
     const YPT_ERRORS = {
-      no_permission: '아씨, 두기가 열품타를 만질 권한이 없어욥...\n손쉬운 사용 권한이 필요해욥',
+      no_permission: '아씨, 두기가 열품타를 만질 권한이 없어요...\n손쉬운 사용 권한이 필요해요',
       ypt_not_running: '아씨, 열품타가 안 켜져 있어욥!',
-      no_window: '아씨, 열품타 창을 못 찾겠어욥...',
-      no_elements: '아씨, 열품타가 잠들어 있어욥...\n열품타 창을 한 번 눌러서 깨워줘욥',
-      ypt_hidden: '아씨, 열품타가 다른 데스크톱에 있어서\n못 봐욥... 열품타를 모든 데스크톱에 두면 돼욥',
-      no_subjects: '아씨, 열품타 타이머 탭에서\n과목 목록이 안 보여욥',
-      subject_not_found: '아씨, 열품타에 그 과목이 없어욥...',
-      not_started: '아씨, 열품타 타이머가 시작됐는지\n확인이 안 돼욥... 열품타를 한번 봐줘욥',
-      wrong_subject: '아씨, 열품타에서 다른 과목이\n시작된 것 같아욥... 한번 봐줘욥',
-      stop_button_not_found: '아씨, 열품타 정지 버튼을 못 찾겠어욥...\n열품타에서 직접 멈춰줘욥',
-      stop_failed: '아씨, 열품타가 멈췄는지 확인이 안 돼욥...\n열품타를 한번 봐줘욥',
-      press_failed: '아씨, 열품타 버튼이 안 눌려욥...',
-      unknown_screen: '아씨, 열품타 화면이 평소랑 달라서\n상태를 모르겠어욥... 열품타를 한번 봐줘욥'
+      no_window: '아씨, 열품타 창을 못 찾겠어요...',
+      no_elements: '아씨, 열품타가 잠들어 있어요...\n열품타 창을 한 번 눌러서 깨워줘요',
+      ypt_hidden: '아씨, 열품타가 다른 데스크톱에 있어서\n못 봐요... 열품타를 모든 데스크톱에 두면 돼요',
+      no_subjects: '아씨, 열품타 타이머 탭에서\n과목 목록이 안 보여요',
+      subject_not_found: '아씨, 열품타에 그 과목이 없어요...',
+      not_started: '아씨, 열품타 타이머가 시작됐는지\n확인이 안 돼요... 열품타를 한번 봐줘요',
+      wrong_subject: '아씨, 열품타에서 다른 과목이\n시작된 것 같아요... 한번 봐줘요',
+      stop_button_not_found: '아씨, 열품타 정지 버튼을 못 찾겠어요...\n열품타에서 직접 멈춰줘요',
+      stop_failed: '아씨, 열품타가 멈췄는지 확인이 안 돼요...\n열품타를 한번 봐줘요',
+      press_failed: '아씨, 열품타 버튼이 안 눌려요...',
+      unknown_screen: '아씨, 열품타 화면이 평소랑 달라서\n상태를 모르겠어요... 열품타를 한번 봐줘요'
     }
-    function yptErrorText(res) { return YPT_ERRORS[res && res.error] || '아씨, 열품타랑 연결이 안 돼욥...' }
+    function yptErrorText(res) { return YPT_ERRORS[res && res.error] || '아씨, 열품타랑 연결이 안 돼요...' }
     function alreadyRunningText(res) {
-      return `아씨, 열품타 타이머가 벌써 돌아가고 있어욥!${res.subject ? `\n(${res.subject})` : ''}\n타이머는 그대로 두고 두기도 같이 공부할게욥`
+      return `아씨, 열품타 타이머가 벌써 돌아가고 있어욥!${res.subject ? `\n(${res.subject})` : ''}\n타이머는 그대로 두고 두기도 같이 공부할게요`
     }
 
     const pad2 = (n) => String(n).padStart(2, '0')
@@ -4861,14 +4886,14 @@
         isIdle = true
         playMotion(getIdleMotion())
         showBubble(res.error === 'already_running'
-          ? '아씨, 열품타가 이미 켜져 있어욥. 다시 시작하지 않을게욥.'
+          ? '아씨, 열품타가 이미 켜져 있어요. 다시 시작하지 않을게요.'
           : yptErrorText(res), 5500)
         return
       }
       beginStudyMode(s.name, s.seconds, res)
       if (pendingStudyTask && yptStudy) { yptStudy.task = pendingStudyTask; pendingStudyTask = null }   // ③ 이 공부가 어떤 할 일인지
       const rest = restText(res)
-      showBubble(rest ? `아씨, ${rest} 쉬고 왔어욥!\n${s.name} 다시 화이팅이에욥` : `아씨, 열품타 ${s.name} 시작했어욥!\n화이팅이에욥`, rest ? 4000 : 3000)
+      showBubble(rest ? `아씨, ${rest} 쉬고 왔어욥!\n${s.name} 다시 화이팅이에요` : `아씨, 열품타 ${s.name} 시작했어욥!\n화이팅이에요`, rest ? 4000 : 3000)
       playMotion('S1', () => playMotion('S2'))
     }
 
@@ -4907,7 +4932,7 @@
         tbody.appendChild(tr)
       }
       if (!studied.length) {
-        tbody.innerHTML = '<tr><td class="empty" colspan="2">오늘은 아직 기록이 없어욥</td></tr>'
+        tbody.innerHTML = '<tr><td class="empty" colspan="2">오늘은 아직 기록이 없어요</td></tr>'
       }
       hideBubble()
       studySummaryEl.style.display = 'block'
@@ -4930,14 +4955,14 @@
       if (list) yptSubjects = list
       let message
       if (beforeSec === null) {
-        message = '아씨, 이전부터 이어서 한 공부라 이번에 추가된 시간은 따로 계산하지 않았어욥.'
+        message = '아씨, 이전부터 이어서 한 공부라 이번에 추가된 시간은 따로 계산하지 않았어요.'
       } else if (!after) {
-        message = '아씨, 열품타 목록에서 과목을 못 찾아서 기록 확인을 못 했어욥'
+        message = '아씨, 열품타 목록에서 과목을 못 찾아서 기록 확인을 못 했어요'
       } else {
         const added = after.seconds - beforeSec
         message = added > 0
           ? `아씨, 열품타에 ${subject} ${fmtKo(added)} 반영됐어욥!`
-          : '아씨, 열품타 기록이 안 늘었어욥... 열품타에서 한번 확인해줘욥'
+          : '아씨, 열품타 기록이 안 늘었어요... 열품타에서 한번 확인해줘요'
       }
       showStudySummary(message, list || yptSubjects, subject)
     }
@@ -5002,7 +5027,7 @@
       endStudyMode()
       if (!start.ok) {
         playStudyEnd()
-        showBubble(`아씨, ${savedText}\n${s.name} 시작은 확인이 안 돼욥... 열품타를 봐줘욥`, 6500)
+        showBubble(`아씨, ${savedText}\n${s.name} 시작은 확인이 안 돼요... 열품타를 봐줘요`, 6500)
         return
       }
       beginStudyMode(s.name, target.seconds, start)
@@ -5021,13 +5046,13 @@
     // 집중 모드 감시: 금지 앱·사이트를 오래 쓰면 두기가 알리고 (설정에 따라) 닫음
     ipcRenderer.on('focus-guard', (event, { label, minutes, close }) => {
       showBubble(close
-        ? `아씨, ${label} ${minLabel(minutes)} 넘게 했어욥!\n5초 뒤에 두기가 닫을게욥`
-        : `아씨, ${label} ${minLabel(minutes)} 넘게 했어욥!\n이제 공부하러 가욥`, 5000)
+        ? `아씨, ${label} ${minLabel(minutes)} 넘게 했어욥!\n5초 뒤에 두기가 닫을게요`
+        : `아씨, ${label} ${minLabel(minutes)} 넘게 했어욥!\n이제 공부하러 가요`, 5000)
     })
     ipcRenderer.on('focus-guard-done', (event, { label, ok, pending }) => {
-      showBubble(!ok ? `아씨, ${label} 닫으려다 실패했어욥...`
-        : pending ? `아씨, ${label}이(가) 저장할지 물어봐욥!\n확인하고 닫아줘욥`
-        : `아씨, ${label} 닫았어욥! 공부해욥`, 4000)
+      showBubble(!ok ? `아씨, ${label} 닫으려다 실패했어요...`
+        : pending ? `아씨, ${label}이(가) 저장할지 물어봐욥!\n확인하고 닫아줘요`
+        : `아씨, ${label} 닫았어욥! 공부해요`, 4000)
     })
     // 공부 중 버튼: 정지 / 허용 모드 (열품타 허용앱처럼 — 켜면 설정해 둔 앱·사이트를 이번 공부 동안 안 끔)
     const studyAllowBtn = document.getElementById('study-allow')
@@ -5038,11 +5063,11 @@
       const on = !studyAllowBtn.classList.contains('on')
       ipcRenderer.send('focus-allow', on)
       setAllowUi(on)
-      showBubble(on ? '아씨, 이번 공부 동안은\n설정한 앱·사이트 안 끌게욥' : '아씨, 다시 지켜볼게욥!', 3000)
+      showBubble(on ? '아씨, 이번 공부 동안은\n설정한 앱·사이트 안 끌게요' : '아씨, 다시 지켜볼게욥!', 3000)
     })
     ipcRenderer.on('focus-allow-changed', (event, { on }) => {
       setAllowUi(on)
-      showBubble(on ? '아씨, 이번 공부 동안은\n설정한 앱·사이트 안 끌게욥' : '아씨, 다시 지켜볼게욥!', 3000)
+      showBubble(on ? '아씨, 이번 공부 동안은\n설정한 앱·사이트 안 끌게요' : '아씨, 다시 지켜볼게욥!', 3000)
     })
     ipcRenderer.on('focus-pile-notice', (_event, text) => { if (typeof text === 'string') showBubble(text, 3500) })
     void observeStudyOnOpen()
