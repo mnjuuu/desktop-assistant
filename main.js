@@ -6,6 +6,7 @@ const { execFile, exec, spawn } = require('child_process')
 const path = require('path')
 const fs = require('fs')
 const os = require('os')
+const CLAUDE_BIN = path.join(os.homedir(), '.local', 'bin', 'claude')   // 맥에 깔린 Claude Code (구독)
 const https = require('https')
 const { createOverlay: createFocusPile } = require('./focus-pile/main-overlay')
 // 등록한 IPC 처리기를 main 안에서도 다시 부를 수 있게 모아 둠 (두기 채팅의 [웅] 실행용)
@@ -130,7 +131,7 @@ function checkInbox(inboxPath) {
 
 // ── 주간 계획 — 닷이 노션 초안을 만들면 일요일 밤(showAt)에 알려 주고, 확정본(weekly--)은 하루 계획 카드로 보여 줌 ──
 // 두기는 노션에 로그인·수정하지 않음. 링크를 브라우저로 열기만 하고, 체크는 receipts(plan-done)로 닷에게 넘김
-const PLAN_NOTION_DEFAULT = ''
+const PLAN_NOTION_DEFAULT = ''   // 계획표 노션 주소는 설정에서 (개인 링크라 코드에 안 넣음)
 const WEEK_RE = /^\d{4}-W\d{2}$/
 function notionUrl(u) {
   try { const x = new URL(str(u, 2000)); return x.protocol === 'https:' && /(^|\.)notion\.(so|site|com)$/.test(x.hostname) ? x.href : '' } catch { return '' }
@@ -2290,7 +2291,7 @@ ipcMain.on('process-pdfs', (event, pdfPaths) => {
   const env = { ...process.env, ANTHROPIC_API_KEY: '' }
   delete env.CLAUDECODE
 
-  const child = spawn(require('path').join(require('os').homedir(), '.local', 'bin', 'claude'),
+  const child = spawn(CLAUDE_BIN,
     ['-p', fullPrompt, '--allowedTools', 'Read',
      '--output-format', 'stream-json', '--verbose',
      '--model', 'claude-haiku-5-5'],
@@ -2386,7 +2387,7 @@ let blogSession = null  // { sessionId, outputDir, timestamp, totalImages }
 const BLOG_QUESTION_PREFIX = 'QUESTION:'
 
 function buildBlogPrompt(imagePaths, memo) {
-  const refs = ['ref1.htm', 'ref2.html', 'ref3.html'].map(f => path.join(__dirname, 'docs', 'blog-references', f))
+  const refs = ['ref1.htm', 'ref2.html', 'ref3.html'].map(f => path.join(__dirname, 'docs', 'private', 'blog-references', f))
   return `너는 사용자의 네이버 블로그 맛집 후기를 대신 작성하는 도구야.
 
 먼저 아래 레퍼런스 HTML 3개를 Read 도구로 모두 읽어서 형식·문체·구조·이모지 사용 패턴을 완전히 파악해.
@@ -2438,7 +2439,7 @@ function runBlogClaude(event, prompt, resumeId) {
     '--model', 'claude-haiku-5-5']
   if (resumeId) args.push('--resume', resumeId)
 
-  const child = spawn(require('path').join(require('os').homedir(), '.local', 'bin', 'claude'), args, { env })
+  const child = spawn(CLAUDE_BIN, args, { env })
   currentBlogChild = child
   child.stdin.end()
 
@@ -2648,7 +2649,7 @@ ipcMain.handle('chat-ask', async (event, { history, text }) => {
   const cwd = path.join(app.getPath('userData'), 'chat')
   try { fs.mkdirSync(cwd, { recursive: true }) } catch {}
   return await new Promise((resolve) => {
-    const child = spawn(require('path').join(require('os').homedir(), '.local', 'bin', 'claude'), ['-p', '--output-format', 'json', '--model', 'claude-haiku-5-5',
+    const child = spawn(CLAUDE_BIN, ['-p', '--output-format', 'json', '--model', 'claude-haiku-5-5',
       '--disallowedTools', 'Bash', 'Edit', 'Write', 'Read', 'Glob', 'Grep', 'WebFetch', 'WebSearch', 'Task', 'NotebookEdit'], { env, cwd })
     chatChild = child
     let out = '', err = ''

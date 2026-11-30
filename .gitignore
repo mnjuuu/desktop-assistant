@@ -12,3 +12,6 @@ build/
 
 # 이 컴퓨터 전용 설정
 .claude/settings.local.json
+
+# 개인 링크·남의 글 (내 맥에만, 깃에 안 올림)
+docs/private/
