@@ -78,6 +78,91 @@ func webAreaURL(pid: pid_t) -> String? {
     return nil
 }
 
+// ── 열린 탭 전부 보기: 최소화(⌘M)하지 않은 브라우저 창의 탭 제목 + 독 웹 앱 창 ──
+//   scan '["youtube","instagram"]'  → 제목에 단어가 들어간 탭·웹 앱 창 목록
+//   close '["youtube","instagram"]' → 그 탭·창을 전부 닫음 (최소화한 창은 그대로)
+struct Hit { let pid: pid_t; let bundle: String; let kind: String; let title: String; let win: AXUIElement; let tab: AXUIElement? }
+func boolAttr(_ e: AXUIElement, _ n: String) -> Bool { (attr(e, n) as? Bool) ?? false }
+func tabsOf(_ win: AXUIElement) -> [AXUIElement] {
+    var found: [AXUIElement] = []
+    var queue: [(AXUIElement, Int)] = [(win, 0)]
+    var visited = 0
+    while !queue.isEmpty && visited < 1500 {
+        let (e, depth) = queue.removeFirst()
+        visited += 1
+        let role = str(e, kAXRoleAttribute)
+        if role == "AXTabGroup" {
+            for c in (attr(e, kAXChildrenAttribute) as? [AXUIElement]) ?? [] where ["AXRadioButton", "AXTab"].contains(str(c, kAXRoleAttribute)) { found.append(c) }
+            if !found.isEmpty { return found }
+        }
+        if role == "AXWebArea" { continue }   // 웹 페이지 속은 안 봄
+        if depth < 10 { for c in (attr(e, kAXChildrenAttribute) as? [AXUIElement]) ?? [] { queue.append((c, depth + 1)) } }
+    }
+    return found
+}
+func scanHits(_ words: [String]) -> [Hit] {
+    var hits: [Hit] = []
+    let has = { (t: String) -> Bool in let l = t.lowercased(); return words.contains { l.contains($0) } }
+    for app in NSWorkspace.shared.runningApplications {
+        let b = app.bundleIdentifier ?? ""
+        let web = isWebApp(b)
+        guard browsers.contains(b) || web else { continue }
+        let ax = AXUIElementCreateApplication(app.processIdentifier)
+        for w in (attr(ax, kAXWindowsAttribute) as? [AXUIElement]) ?? [] {
+            if boolAttr(w, kAXMinimizedAttribute) { continue }   // ⌘M으로 내려 둔 창은 건드리지 않음
+            if web {
+                let name = app.localizedName ?? ""
+                if has(name) || has(str(w, kAXTitleAttribute)) { hits.append(Hit(pid: app.processIdentifier, bundle: b, kind: "webapp", title: name, win: w, tab: nil)) }
+                continue
+            }
+            let tabs = tabsOf(w)
+            if tabs.isEmpty {
+                let t = str(w, kAXTitleAttribute)
+                if has(t) { hits.append(Hit(pid: app.processIdentifier, bundle: b, kind: "window", title: t, win: w, tab: nil)) }
+            }
+            for t in tabs {
+                let title = [str(t, kAXTitleAttribute), str(t, kAXDescriptionAttribute), str(t, "AXHelp")].first { !$0.isEmpty } ?? ""
+                if has(title) { hits.append(Hit(pid: app.processIdentifier, bundle: b, kind: "tab", title: title, win: w, tab: t)) }
+            }
+        }
+    }
+    return hits
+}
+func pressEl(_ e: AXUIElement) -> Bool { AXUIElementPerformAction(e, kAXPressAction as CFString) == .success }
+func cmdKey(_ pid: pid_t, _ key: CGKeyCode) {
+    let src = CGEventSource(stateID: .hidSystemState)
+    let down = CGEvent(keyboardEventSource: src, virtualKey: key, keyDown: true), up = CGEvent(keyboardEventSource: src, virtualKey: key, keyDown: false)
+    down?.flags = .maskCommand; up?.flags = .maskCommand
+    down?.postToPid(pid); up?.postToPid(pid)
+}
+func closeHit(_ h: Hit) -> Bool {
+    if let tab = h.tab {
+        // 탭 안의 닫기(✕) 버튼이 있으면 그걸, 없으면 그 탭을 고르고 창을 앞으로 해서 ⌘W
+        var queue: [(AXUIElement, Int)] = [(tab, 0)]
+        while !queue.isEmpty {   // 탭 안쪽(몇 단계 아래)의 닫기 버튼
+            let (e, d) = queue.removeFirst()
+            let label = (str(e, kAXDescriptionAttribute) + " " + str(e, kAXTitleAttribute) + " " + str(e, "AXHelp")).lowercased()
+            if d > 0, str(e, kAXRoleAttribute) == "AXButton", label.contains("닫기") || label.contains("close"), pressEl(e) { return true }   // 소리(음소거) 버튼은 누르지 않게
+            if d < 4 { for c in (attr(e, kAXChildrenAttribute) as? [AXUIElement]) ?? [] { queue.append((c, d + 1)) } }
+        }
+        // 없으면: 그 탭 고르고 → 그 창 앞으로 → 브라우저 잠깐 앞으로 → ⌘W → 원래 앱으로
+        let prev = NSWorkspace.shared.frontmostApplication
+        _ = pressEl(tab)
+        AXUIElementPerformAction(h.win, kAXRaiseAction as CFString)
+        NSRunningApplication(processIdentifier: h.pid)?.activate()
+        usleep(400_000)
+        cmdKey(h.pid, 0x0D)
+        usleep(300_000)
+        if let prev, prev.processIdentifier != h.pid { prev.activate() }
+        return true
+    }
+    if let close = attr(h.win, kAXCloseButtonAttribute) as! AXUIElement?, pressEl(close) { return true }
+    AXUIElementPerformAction(h.win, kAXRaiseAction as CFString)
+    usleep(250_000)
+    cmdKey(h.pid, 0x0D)
+    return true
+}
+
 let cmd = args.count > 1 ? args[1] : "front"
 switch cmd {
 case "front":
@@ -90,6 +175,16 @@ case "front":
         if let url = webAreaURL(pid: app.processIdentifier), !url.isEmpty { d["url"] = url }
     }
     out(d)
+
+case "scan", "close":
+    let words = ((args.count > 2 ? (try? JSONSerialization.jsonObject(with: Data(args[2].utf8))) as? [String] : nil) ?? []).map { $0.lowercased() }.filter { !$0.isEmpty }
+    guard !words.isEmpty else { fail("usage") }
+    let hits = scanHits(words)
+    let list = hits.map { ["bundleId": $0.bundle, "kind": $0.kind, "title": $0.title] }
+    if cmd == "scan" { out(["ok": true, "hits": list]) }
+    var closed = 0
+    for h in hits.reversed() { if closeHit(h) { closed += 1; usleep(200_000) } }
+    out(["ok": true, "closed": closed, "hits": list])
 
 case "quit":
     guard args.count > 2 else { fail("usage") }

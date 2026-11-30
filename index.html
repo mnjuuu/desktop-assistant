@@ -660,7 +660,7 @@
     /* 열품타 공부 중 표시 + 과목 고르기 */
     #study-widget {
       position: absolute;
-      bottom: 164px;
+      bottom: 192px;
       left: 50%;
       transform: translateX(-50%);
       display: none;
@@ -679,7 +679,14 @@
     #study-widget.show { display: flex; }
     #study-time {
       font-variant-numeric: tabular-nums; font-family: var(--font); font-size: 12px; font-weight: 600; }
-    body.studying #bubble, body.studying #action-bubble, body.studying #mail-card, body.studying #ypt-picker { bottom: 194px; }
+    body.studying #bubble, body.studying #action-bubble, body.studying #mail-card, body.studying #ypt-picker { bottom: 222px; }
+    /* 공부 중: 과목·시간 아래 [정지] [허용 모드] */
+    #study-actions { position: absolute; bottom: 164px; left: 50%; transform: translateX(-50%); display: none; gap: 5px; z-index: 15; -webkit-app-region: no-drag; }
+    body.studying #study-actions { display: flex; }
+    body.menu-open #study-actions { visibility: hidden; }
+    #study-actions button { padding: 2px 10px; border: none; border-radius: 99px; background: rgba(25,25,25,.72); color: #fff; font-family: var(--font); font-size: 10.5px; cursor: pointer; white-space: nowrap; }
+    #study-actions button:hover { background: rgba(25,25,25,.88); }
+    #study-actions button.on { background: #fff; color: #222; box-shadow: inset 0 0 0 1px rgba(0,0,0,.25); }
 
     #ypt-picker {
       position: absolute;
@@ -831,6 +838,7 @@
     <div id="wr-thought" class="thought" hidden><img alt="" class="clay-cloud" src="assets/weekly-review/effects/thought-cloud.png"><div class="clay-icons"><img alt="" src="assets/weekly-review/effects/thought-paper.png"><img alt="" src="assets/weekly-review/effects/thought-calendar.png"><img alt="" src="assets/weekly-review/effects/thought-check.png"></div></div>
     <div id="wr-flowers" class="flowers" hidden><svg viewBox="0 0 100 100"><g class="bloom" fill="#ee9fc7"><circle cx="24" cy="31" r="1.7"/><circle cx="22.5" cy="33" r="1.7"/><circle cx="25.5" cy="33" r="1.7"/><circle cx="24" cy="32.5" r="1" fill="#ffe5a6"/></g><g class="bloom" fill="#f6b5d1"><circle cx="72" cy="28" r="1.7"/><circle cx="70.5" cy="30" r="1.7"/><circle cx="73.5" cy="30" r="1.7"/><circle cx="72" cy="29.5" r="1" fill="#ffe5a6"/></g></svg></div>
   </div>
+  <div id="study-actions"><button id="study-stop">■ 정지</button><button id="study-allow" title="켜면 설정해 둔 앱·사이트를 이번 공부 동안 끄지 않아요">허용 모드</button></div>
   <div id="study-widget"><span id="study-subject"></span><span id="study-time">00:00:00</span></div>
 
   <!-- 클릭 메뉴 아이콘 (메뉴 열릴 때 DOM에 동적으로 생성됨) -->
@@ -3612,6 +3620,7 @@
       return min >= 60 ? `${Math.floor(min / 60)}시간${min % 60 ? ` ${min % 60}분` : ''}` : `${min}분`
     }
     function endStudyMode() {
+      if (typeof setAllowUi === 'function') setAllowUi(false)
       if (yptStudy) { try { localStorage.setItem('lastStudyEnd', String(Date.now())) } catch {} }
       clearInterval(studyTickTimer)
       clearInterval(studyPollTimer)
@@ -3820,6 +3829,21 @@
       showBubble(!ok ? `아씨, ${label} 닫으려다 실패했어욥...`
         : pending ? `아씨, ${label}이(가) 저장할지 물어봐욥!\n확인하고 닫아줘욥`
         : `아씨, ${label} 닫았어욥! 공부해욥`, 4000)
+    })
+    // 공부 중 버튼: 정지 / 허용 모드 (열품타 허용앱처럼 — 켜면 설정해 둔 앱·사이트를 이번 공부 동안 안 끔)
+    const studyAllowBtn = document.getElementById('study-allow')
+    function setAllowUi(on) { studyAllowBtn.classList.toggle('on', on); studyAllowBtn.textContent = on ? '허용 중' : '허용 모드' }
+    document.getElementById('study-stop').addEventListener('click', (e) => { e.stopPropagation(); if (yptStudy && !yptBusy) stopStudy() })
+    studyAllowBtn.addEventListener('click', (e) => {
+      e.stopPropagation()
+      const on = !studyAllowBtn.classList.contains('on')
+      ipcRenderer.send('focus-allow', on)
+      setAllowUi(on)
+      showBubble(on ? '아씨, 이번 공부 동안은\n설정한 앱·사이트 안 끌게욥' : '아씨, 다시 지켜볼게욥!', 3000)
+    })
+    ipcRenderer.on('focus-allow-changed', (event, { on }) => {
+      setAllowUi(on)
+      showBubble(on ? '아씨, 이번 공부 동안은\n설정한 앱·사이트 안 끌게욥' : '아씨, 다시 지켜볼게욥!', 3000)
     })
     ipcRenderer.on('focus-pile-notice', (_event, text) => { if (typeof text === 'string') showBubble(text, 3500) })
     void observeStudyOnOpen()

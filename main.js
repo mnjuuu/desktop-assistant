@@ -685,6 +685,12 @@ ipcMain.on('show-context-menu', (event, opts = {}) => {
   if (opts.studying) {
     menu.append(new MenuItem({ label: '⏹ 중지', click: () => event.sender.send('ypt-menu', 'stop') }))
     menu.append(new MenuItem({ label: '🔁 과목 변경', click: () => event.sender.send('ypt-menu', 'change') }))
+    const fgc = focusGuardConfig()
+    if (fgc.enabled && (fgc.sites.length || fgc.apps.length)) {
+      const names = fgc.sites.map(d => ({ youtube: '유튜브', instagram: '인스타' }[d.split('.')[0]] || d.split('.')[0])).join('·')
+      menu.append(new MenuItem({ label: '🎬 허용 모드 (이번 공부만)', type: 'checkbox', checked: guardAllowSites,
+        click: (item) => { guardAllowSites = item.checked; if (item.checked) guardUsage.clear(); event.sender.send('focus-allow-changed', { on: item.checked }) } }))
+    }
     menu.append(new MenuItem({ label: '📋 오늘 브리핑', click: showTodayBriefing }))
     menu.append(new MenuItem({ label: `🗂 보관함${archiveCount()}`, click: showArchive }))
     if (focusPile && mainWin && event.sender === mainWin.webContents) {
@@ -1231,9 +1237,12 @@ let guardBusy = false
 let guardActing = false
 let guardLast = null   // 마지막 확인 결과 (설정 창·점검용)
 let guardPrevTick = null   // 직전 확인 { key, at }
+let guardAllowSites = false   // 허용 모드 (열품타 허용앱처럼) — 켜면 설정한 앱·사이트 모두 안 끔. 이번 공부 동안만, 공부 끝나면 꺼짐
+function siteWords(cfg) { return [...new Set(cfg.sites.map(d => d.split('.')[0]).filter(Boolean))] }   // youtube.com → youtube (탭 제목에서 찾음)
+ipcMain.on('focus-allow', (event, on) => { guardAllowSites = !!on; if (on) guardUsage.clear() })
 ipcMain.on('study-active', (event, on) => {
   studyActive = !!on
-  if (!studyActive) guardUsage.clear()
+  if (!studyActive) { guardUsage.clear(); guardAllowSites = false }
 })
 
 async function guardAct(target, cfg) {
@@ -1244,25 +1253,38 @@ async function guardAct(target, cfg) {
     if (!cfg.autoClose) return
     await new Promise(r => setTimeout(r, 5000))
     // 5초 안에 다른 데로 옮겼으면 닫지 않음
-    const now = await runFocus(['front'])
-    const still = now.ok ? matchGuardTarget(cfg, now) : null
-    if (!studyActive || !still || still.key !== target.key) return
-    const res = target.kind === 'app'   // 앱은 종료 요청, 사이트·독 웹 앱은 ⌘W로 지금 창(탭) 닫기 (웹 앱은 종료 요청을 무시함)
-      ? await runFocus(['quit', target.bundleId])
-      : await runFocus(['close-tab', target.bundleId])
+    if (!studyActive || guardAllowSites) return
+    let res
+    if (target.kind === 'sites') {   // 허용 모드가 아니면 최소화(⌘M)한 창만 빼고 유튜브·인스타 탭·웹 앱 창을 전부 닫음
+      if (guardAllowSites) return
+      res = await runFocus(['close', JSON.stringify(siteWords(cfg))])
+    } else {
+      const now = await runFocus(['front'])   // 앱: 5초 안에 다른 데로 옮겼으면 닫지 않음
+      const still = now.ok ? matchGuardTarget(cfg, now) : null
+      if (!still || still.key !== target.key) return
+      res = await runFocus(['quit', target.bundleId])
+    }
     sendToRenderer('focus-guard-done', { label: target.label, ok: !!res.ok, pending: !!res.pending })
   } finally { guardActing = false }
 }
 
 setInterval(async () => {
-  if (!studyActive || guardBusy || guardActing) return
+  if (!studyActive || guardBusy || guardActing || guardAllowSites) return   // 허용 모드면 아무것도 안 셈
   const cfg = focusGuardConfig()
   if (!cfg.enabled || (!cfg.apps.length && !cfg.sites.length)) return
   guardBusy = true
   try {
     const front = await runFocus(['front'])
     if (front && front.ok) lastFrontApp = front.bundleId || ''
-    const target = front.ok ? matchGuardTarget(cfg, front) : null
+    let target = front.ok ? matchGuardTarget({ ...cfg, sites: [] }, front) : null   // 앱은 맨 앞일 때만
+    if (!target && cfg.sites.length && !guardAllowSites) {   // 사이트는 맨 앞 탭이 아니어도: 최소화 안 한 창의 열린 탭 전부
+      const sc = await runFocus(['scan', JSON.stringify(siteWords(cfg))])
+      if (sc.ok && sc.hits && sc.hits.length) {
+        const label = [...new Set(sc.hits.map(h => { const t = h.title.toLowerCase(); return siteWords(cfg).find(w => t.includes(w)) }).filter(Boolean))]
+          .map(w => ({ youtube: '유튜브', instagram: '인스타' }[w] || w)).join('·')
+        target = { key: 'sites', kind: 'sites', label: `${label} 탭`, hits: sc.hits.length }
+      }
+    }
     guardLast = { at: Date.now(), front: front.ok ? { name: front.name, bundleId: front.bundleId, host: front.url ? siteHost(front.url) : null } : { error: front.error }, target: target && target.label }
     const now = Date.now()
     const prev = guardPrevTick
@@ -1281,7 +1303,8 @@ setInterval(async () => {
 }, GUARD_TICK_SEC * 1000)
 
 ipcMain.handle('focus-guard-get', () => focusGuardConfig())
-ipcMain.handle('focus-guard-status', () => ({ studyActive, last: guardLast, usage: Object.fromEntries(guardUsage) }))
+ipcMain.handle('focus-guard-scan', () => runFocus(['scan', JSON.stringify(siteWords(focusGuardConfig()))]))   // 점검용: 지금 잡히는 탭 (읽기만)
+ipcMain.handle('focus-guard-status', () => ({ studyActive, allowSites: guardAllowSites, last: guardLast, usage: Object.fromEntries(guardUsage) }))
 ipcMain.handle('focus-guard-set', (event, next) => {
   const c = loadConfig()
   const sites = [...new Set((next.sites || []).map(siteHost).filter(d => d.includes('.')))]
