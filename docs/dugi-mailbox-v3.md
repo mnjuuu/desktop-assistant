@@ -342,14 +342,12 @@ I-Class·메일에 직접 접속하지 않아. 응답(`receipts/`) 규칙과 파
 ```json
 { "schemaVersion": 1, "kind": "receipt", "receiptId": "...", "action": "study-progress",
   "weekId": "2026-W49", "goalId": "ai-1st", "subject": "인공지능개론",
-  "doneThrough": "05강 7", "resumeFrom": "05강 8 예제",
-  "note": "8번 예제부터 이어 하기",
+  "doneThrough": "05강 7번까지",
   "studiedMinutes": 52, "studyStartedAt": "2026-12-01T09:05:00+09:00",
   "recordedAt": "2026-12-01T10:00:00+09:00", "askedAt": "stop", "test": false }
 ```
-- `doneThrough`: 완료한 마지막 단위 (`steps` 중 하나, 모르면 null)
-- `resumeFrom`: 다음에 시작할 지점 (짧은 글, 없으면 null)
-- `note`: 사용자가 적은 말 그대로 (없으면 null)
+- `doneThrough`: 사용자가 **직접 적은 완료한 곳** 그대로 (예: "05강 7번까지"). 두기가 진도 목록(`steps`)에서 추천은 하지만 글자는 사용자가 정해. 다음에 어디서 시작할지는 닷이 판단해
+- **부분 진도 기록은 할 일 완료와 별개**야. 할 일 완료는 ○ 체크(`plan-done`)로만 와
 - `askedAt`: `stop`(공부 멈출 때) / `wrapup`(밤 마무리에서 다시 물을 때)
 - `studiedMinutes`는 참고용 (완료 판단에 쓰지 마)
 
@@ -357,7 +355,7 @@ I-Class·메일에 직접 접속하지 않아. 응답(`receipts/`) 규칙과 파
 밤 마무리 뒤에 오늘 마지막 진도·내일 고정 일정·이번 주 목표를 보고 보내 줘. 두기는 아침(그리고 하루 계획 카드)에서 보여 주고, **없으면 주간 확정본을 그대로 보여 줘.**
 ```json
 {
-  "schemaVersion": 1, "kind": "day-plan", "date": "2026-12-02", "weekId": "2026-W49",
+  "schemaVersion": 1, "kind": "day-plan", "date": "2026-12-02", "weekId": "2026-W49", "status": "proposed", "revision": 1,
   "createdAt": "2026-12-01T23:20:00+09:00", "basedOn": ["<receiptId>", "..."],
   "firstTask": { "subject": "인공지능개론", "goalId": "ai-1st", "slot": "morning", "text": "AI 05강 8번 예제부터" },
   "slots": {
@@ -378,6 +376,7 @@ I-Class·메일에 직접 접속하지 않아. 응답(`receipts/`) 규칙과 파
 ```
 | 칸 | 뜻 |
 |---|---|
+| `status` / `revision` | `proposed`(제안) / `confirmed`(사용자가 확정). 두기에서 [확정]을 누르면 receipts `action: "dayplan-confirm"` `{ date, revision }`. **확정된 날은 닷이 새 안을 보내도 두기는 '수정 제안'으로만 보여 주고, 사용자가 다시 확정해야 바뀌어.** 새 안은 `revision`을 올려서 |
 | `firstTask` | 아침에 두기가 "내일 첫 할 일: AI 05강 8번 예제부터"로 바로 보여 주고 [지금 시작]으로 열품타를 켬 |
 | `slots[].must` / `extra` | **꼭 할 분량** / **여유 되면 더 할 분량**. 빈칸을 전부 채우지 말고, 수면은 7시간 반 목표·최소 7시간 |
 | `risks[]` | 중간 목표가 위험할 때만. **주말에 자동으로 몰지 말고** 무엇을 옮길지 선택지로. 두기가 보여 주고 사용자가 고른 걸 receipts `action: "dayplan-choice"` `{ date, goalId, optionId }`로 돌려줘. 노션 반영은 닷이 |
