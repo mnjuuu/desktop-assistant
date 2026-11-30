@@ -203,6 +203,7 @@ function reopenWeeklyDraft() {
 
 // 확정본: weekly--YYYY-Www.json → 날짜별 오전(12시 전)·낮(12–18시)·저녁(18시 이후)
 function slotOf(iso) { const h = new Date(iso).getHours(); return h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening' }
+function posMin(v) { const n = Math.round(Number(v)); return Number.isFinite(n) && n > 0 && n <= 24 * 60 ? n : null }
 function normalizePlanDay(weekId, date, raw, done, test) {
   const out = { morning: [], afternoon: [], evening: [] }
   const mk = (x, kind, i, slot) => {
@@ -212,7 +213,10 @@ function normalizePlanDay(weekId, date, raw, done, test) {
     const nb = str(x.notionBlockId, 40).replace(/-/g, '')
     return { id, kind, title, tag: str(x.tag, 40), location: str(x.location, 80), detail: str(x.detail, 300), window: str(x.suggestedWindow, 60), slot,
       start: validDate(x.start), end: validDate(x.end), at: validDate(x.at),
-      done: !!done[`${weekId}:${id}`], weekId, date, test, notionBlockId: /^[0-9a-f]{32}$/i.test(nb) ? nb : '' }
+      done: !!done[`${weekId}:${id}`], weekId, date, test, notionBlockId: /^[0-9a-f]{32}$/i.test(nb) ? nb : '',
+      goalId: str(x.goalId, 60), subject: str(x.subject, 60), sequenceId: str(x.sequenceId, 60), seq: Number.isFinite(+x.seq) ? +x.seq : null,
+      estimatedMinutes: posMin(x.estimatedMinutes), priority: ['P1', 'P2', 'P3'].includes(x.priority) ? x.priority : null,
+      dueBy: /^\d{4}-\d{2}-\d{2}/.test(x.dueBy || '') ? String(x.dueBy).slice(0, 10) : '', dueKind: ['hard', 'target'].includes(x.dueKind) ? x.dueKind : '' }
   }
   ;(Array.isArray(raw.fixed) ? raw.fixed : []).forEach((x, i) => { const it = mk(x, 'fixed', i, 'f'); if (it && it.start) { it.slot = slotOf(it.start); out[it.slot].push(it) } })
   ;(Array.isArray(raw.deadlines) ? raw.deadlines : []).forEach((x, i) => { const it = mk(x, 'deadline', i, 'd'); if (it && it.at) { it.slot = slotOf(it.at); out[it.slot].push(it) } })
@@ -228,7 +232,9 @@ function normalizePlanDay(weekId, date, raw, done, test) {
 }
 function readWeeklyPlan(raw, done) {
   if (!raw || raw.kind !== 'weekly-plan' || raw.schemaVersion !== 1 || !WEEK_RE.test(raw.weekId || '') || !raw.days || typeof raw.days !== 'object') return null
-  return { weekId: raw.weekId, weekStart: str(raw.weekStart, 10), confirmedAt: validDate(raw.confirmedAt), notionUrl: notionUrl(raw.notionUrl), test: raw.test === true, days: raw.days, done }
+  const goals = (Array.isArray(raw.goals) ? raw.goals : []).map(g => ({ goalId: str(g && g.goalId, 60), title: str(g && g.title, 80), targetDate: /^\d{4}-\d{2}-\d{2}$/.test(g && g.targetDate || '') ? g.targetDate : '' }))
+    .filter(g => g.goalId && g.title && g.targetDate)
+  return { weekId: raw.weekId, weekStart: str(raw.weekStart, 10), confirmedAt: validDate(raw.confirmedAt), notionUrl: notionUrl(raw.notionUrl), test: raw.test === true, days: raw.days, done, goals }
 }
 let planPreview = null   // 설정의 미리보기 (우편함엔 안 씀)
 function findPlanFor(date) {
@@ -269,8 +275,10 @@ ipcMain.handle('plan-day', async (event, date) => {
   applyPlanStatus(slots, date)
   for (const it of moved) (slots[it.slot] || slots.morning).push(it)   // 다른 날에서 옮겨 온 일정
   if (!preview) finalizeSlots(slots)
+  for (const it of Object.values(slots).flat()) if (it.kind === 'task') { const r = remainingMin(it); it.minutes = r || null; it.progress = ((loadState().planProgress || {})[`${it.weekId}:${it.id}`] || {}).progress || '' }
   const leftovers = !preview && date === localDate() ? await planLeftovers(date) : []
-  return { ok: true, date, plan: { weekId: p.weekId, notionUrl: p.notionUrl, test: p.test, preview, slots, notion, leftovers } }
+  const goals = preview ? [] : goalStatus(localDate()).filter(g => date <= g.targetDate)
+  return { ok: true, date, plan: { weekId: p.weekId, notionUrl: p.notionUrl, test: p.test, preview, slots, notion, leftovers, goals, studySlots: studySlotsOf(p, date) } }
 })
 // 지난날·이동 상태: 옮긴 건 원래 날짜에 "12/3으로 이동", 지난 날의 할 일은 미완료, 수업·근로는 지난 일정, 마감은 마감 지남
 function md(date) { const [, m, d] = date.split('-').map(Number); return `${m}/${d}` }
@@ -340,7 +348,9 @@ ipcMain.handle('plan-move', (event, it) => {
   state.planMoves[key] = { from, fromSlot: it.fromSlot || '', to: it.to, slot: it.slot, window: kind === 'task' ? str(it.window, 60) : null, movedAt: new Date().toISOString(),
     start: kind === 'fixed' ? validDate(it.newStart) : null, end: kind === 'fixed' ? validDate(it.newEnd) : null, at: kind === 'deadline' ? validDate(it.newAt) : null,
     item: { id: it.id, weekId: it.weekId, kind, title: str(it.title, 200), detail: str(it.detail, 300), tag: str(it.tag, 40), location: str(it.location, 80),
-      start: it.start || null, end: it.end || null, at: it.at || null, notionBlockId: it.notionBlockId || '', date: from, test: !!it.test } }
+      start: it.start || null, end: it.end || null, at: it.at || null, notionBlockId: it.notionBlockId || '', date: from, test: !!it.test,
+      goalId: str(it.goalId, 60), subject: str(it.subject, 60), sequenceId: str(it.sequenceId, 60), seq: Number.isFinite(+it.seq) && it.seq !== null ? +it.seq : null,
+      estimatedMinutes: posMin(it.estimatedMinutes), priority: it.priority || null, dueBy: it.dueBy || '', dueKind: it.dueKind || '' } }
   saveState(state)
   const config = loadConfig()
   if (config.mailboxFolder) {
@@ -358,6 +368,63 @@ ipcMain.handle('plan-move', (event, it) => {
 })
 
 // 하루 일정(옮김·삭제 반영, 노션 확인 없이) — 밤 마무리·지금 할 일 계산용
+function studySlotsOf(p, date) {
+  const raw = p && p.days[date] && p.days[date].studySlots
+  const out = {}
+  if (raw && typeof raw === 'object') for (const k of ['morning', 'afternoon', 'evening']) {
+    const v = raw[k]; const m = v && posMin(v.minutes)
+    if (m) out[k] = { minutes: m, reserve: v.reserve === true }
+  }
+  return out
+}
+// 할 일의 남은 분: 진행 기록(멈출 때 고른 것) → 닷의 예상 분
+function remainingMin(it) {
+  const pr = (loadState().planProgress || {})[`${it.weekId}:${it.id}`]
+  if (pr && Number.isFinite(pr.remainingMinutes)) return pr.remainingMinutes
+  return it.estimatedMinutes || 0
+}
+// 목표별 여유: (목표일까지 남은 할 일 분) − (그 할 일이 놓인 남은 공부 칸 분). 칸을 여러 목표가 나눠 쓰면 예상 분 비율로 나눔
+function goalStatus(today) {
+  const st = loadState(), del = st.planDeleted || {}
+  const now = new Date(), nowH = now.getHours() + now.getMinutes() / 60
+  const plans = new Map()
+  const result = []
+  const goals = []
+  for (let k = -7; k <= 7; k++) {   // 이번 주 계획들에서 목표 모으기
+    const d = new Date(today + 'T00:00:00'); d.setDate(d.getDate() + k)
+    const p = findPlanFor(localDate(d))
+    if (p && !plans.has(p.weekId)) { plans.set(p.weekId, p); for (const g of p.goals || []) if (!goals.some(x => x.goalId === g.goalId)) goals.push({ ...g, weekId: p.weekId }) }
+  }
+  for (const g of goals) {
+    if (g.targetDate < today) continue
+    let need = 0, cap = 0, items = 0
+    for (let k = -7; ; k++) {
+      const d = new Date(today + 'T00:00:00'); d.setDate(d.getDate() + k)
+      const date = localDate(d)
+      if (date > g.targetDate) break
+      const { plan, slots } = daySlots(date)
+      const ss = studySlotsOf(plan, date)
+      for (const [slot, arr] of Object.entries(slots)) {
+        const mine = arr.filter(it => it.kind === 'task' && it.goalId === g.goalId && it.status !== 'moved' && !del[`${it.weekId}:${it.id}`])
+        const open = mine.filter(it => !it.done)
+        items += mine.length
+        need += open.reduce((a, it) => a + remainingMin(it), 0)
+        if (date < today || !ss[slot] || ss[slot].reserve || !open.length) continue
+        // 칸 남은 분 (오늘 지나간 칸은 0, 지금 칸은 남은 시간 비율)
+        const [h0, h1] = SLOT_HOURS[slot]
+        let m = ss[slot].minutes
+        if (date === today) { if (nowH >= h1) m = 0; else if (nowH > h0) m = Math.round(m * (h1 - nowH) / (h1 - h0)) }
+        const all = arr.filter(it => it.kind === 'task' && !it.done && it.status !== 'moved')
+        const tot = all.reduce((a, it) => a + (remainingMin(it) || 1), 0)
+        const mineM = open.reduce((a, it) => a + (remainingMin(it) || 1), 0)
+        cap += tot ? Math.round(m * mineM / tot) : 0
+      }
+    }
+    if (!items) continue
+    result.push({ goalId: g.goalId, title: g.title, targetDate: g.targetDate, needMin: need, capMin: cap, shortMin: Math.max(0, need - cap) })
+  }
+  return result
+}
 function daySlots(date) {
   const p = findPlanFor(date)
   const slots = p ? normalizePlanDay(p.weekId, date, p.days[date] || {}, p.done, p.test) : { morning: [], afternoon: [], evening: [] }

@@ -395,6 +395,12 @@
     .wurow input:disabled { opacity: .4; }
     .wutitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .wuto { grid-column: 2; font-size: 11px; color: #777; font-variant-numeric: tabular-nums; }
+    .pgoal { display: flex; align-items: center; gap: 6px; margin: 3px 0; padding: 4px 8px; border-radius: 8px; background: rgba(255,255,255,.6); font-size: 11px; }
+    .pgdot { width: 7px; height: 7px; border-radius: 50%; background: #c8c6bf; flex: none; }
+    .pgname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #333; }
+    .pgst { flex: none; color: #3b6d11; }
+    .pgst.short { color: #b5443a; font-weight: 600; }
+    .psmin { margin-left: auto; color: #aaa; font-size: 10px; }
     .pleft { border-top: 0.5px solid var(--glass-line); padding: 6px 2px 2px; }
     .pleft-h { font-size: 11px; color: #777; cursor: pointer; }
     .pleft-h:hover { color: #333; }
@@ -2111,12 +2117,27 @@
         return
       }
       planItemsByKey = new Map()
+      // 목표 줄: 인공지능개론 1회독 · 토 · 약 20분 부족 / 여유 있음
+      for (const g of planData.goals || []) {
+        const row = document.createElement('div'); row.className = 'pgoal'
+        const t = new Date(g.targetDate + 'T00:00:00')
+        const dot = document.createElement('span'); dot.className = 'pgdot'
+        const c = yptColors[(g.title.split(' ')[0])] ; if (c) dot.style.background = c
+        const name = document.createElement('span'); name.className = 'pgname'; name.textContent = `${g.title} · ${WEEK[t.getDay()]}`
+        const st = document.createElement('span'); st.className = 'pgst' + (g.shortMin >= 5 ? ' short' : '')
+        st.textContent = g.shortMin >= 5 ? `약 ${g.shortMin}분 부족` : '여유 있음'
+        st.title = `남은 공부 약 ${g.needMin}분 · 잡아 둔 칸 약 ${g.capMin}분`
+        row.append(dot, name, st)
+        mailList.appendChild(row)
+      }
       const nowH = new Date().getHours() + new Date().getMinutes() / 60
       for (const [key, label, h0, h1] of SLOTS) {
         const box = document.createElement('div')
         const isToday = planDate === today
         box.className = 'pslot' + ((isToday && nowH >= h1) || planDate < today ? ' past' : '')
         const sh = document.createElement('div'); sh.className = 'psh' + (planCut && planTarget === key ? ' target' : ''); sh.append(label)
+        const ss = planData.studySlots && planData.studySlots[key]
+        if (ss) { const m = document.createElement('span'); m.className = 'psmin'; m.textContent = ss.reserve ? `예비 칸 · 약 ${ss.minutes}분` : `공부 칸 약 ${ss.minutes}분`; sh.appendChild(m) }
         if (planCut) sh.addEventListener('click', (e) => { e.stopPropagation(); planTarget = key; renderMail() })
         if (isToday && nowH >= h0 && nowH < h1) { const n = document.createElement('span'); n.className = 'pnow'; n.textContent = '지금'; sh.appendChild(n) }
         box.appendChild(sh)
@@ -2195,6 +2216,10 @@
         const st = document.createElement('span'); st.className = 'pst'; st.textContent = `${it.movedTo}로 이동`; row.appendChild(st)
       } else if (STATUS_LABEL[it.status]) {
         const st = document.createElement('span'); st.className = 'pst' + (it.status === 'overdue' ? ' red' : ''); st.textContent = STATUS_LABEL[it.status]; row.appendChild(st)
+      } else if (it.kind === 'task' && !it.done && (it.minutes || it.progress)) {   // 예상(남은) 분 · 진행 정도
+        const st = document.createElement('span'); st.className = 'pst'
+        st.textContent = [{ half: '절반 함', almost: '거의 함' }[it.progress], it.minutes ? `약 ${it.minutes}분` : ''].filter(Boolean).join(' · ')
+        row.appendChild(st)
       }
       if (planPick && planPick.key === key) planPickAnchor = row
       return row
