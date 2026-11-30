@@ -395,6 +395,13 @@
     .wurow input:disabled { opacity: .4; }
     .wutitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .wuto { grid-column: 2; font-size: 11px; color: #777; font-variant-numeric: tabular-nums; }
+    .pgwrap { display: flex; flex-direction: column; gap: 6px; padding: 2px 2px 0; }
+    .pgin { padding: 6px 12px; border-radius: 99px; border: 0.5px solid rgba(0,0,0,.2); background: #fff; font-family: var(--font); font-size: 12.5px; outline: none; }
+    .pgin:focus { border-color: rgba(0,0,0,.45); }
+    .pgin.err { border-color: #e74c3c; }
+    .pgsug { display: flex; flex-wrap: wrap; gap: 4px; }
+    .pgchip { padding: 2px 9px; border-radius: 99px; border: none; background: rgba(0,0,0,.05); color: #555; font-size: 11px; cursor: pointer; font-family: var(--font); }
+    .pgchip:hover { background: rgba(0,0,0,.1); }
     .exrow { display: flex; align-items: center; gap: 8px; padding: 6px 2px; border-top: 0.5px solid var(--glass-line); font-size: 12px; }
     .exdot { width: 8px; height: 8px; border-radius: 50%; background: #c8c6bf; flex: none; }
     .exname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2121,71 +2128,61 @@
       document.getElementById('action-btns').style.display = 'flex'
       showActionBubble()
     }, 30000)
-    // 멈출 때: 진행 정도 → 남은 분(이번 공부 시간 기준) → 30분 이내면 마저 하기 제안
-    function askStudyProgress() {
-      const t = yptStudy.task
-      t.asked = true
-      progressAsk = { task: t, step: 'level', studied: Math.max(1, Math.round((Date.now() - t.startedAt) / 60000)) }
+    // 멈출 때: "어디까지 했어욥?" 글자 하나 (진도 목록에서 추천). 할 일 완료와 별개 · [나중에]면 밤 마무리에서 한 번만
+    function askStudyProgress(info, thenStop, askedAt = 'stop') {
+      const st = yptStudy
+      if (st) st.progAsked = true
+      progressAsk = { info, thenStop, askedAt, subject: info.subject,
+        studied: st ? Math.max(1, Math.round((Date.now() - (st.confirmedAt || Date.now())) / 60000)) : (info.studiedMinutes || 0),
+        startedAt: st && st.confirmedAt ? new Date(st.confirmedAt).toISOString() : (info.studyStartedAt || null) }
       if (mailMode) { mailMode = 'progress'; mailOpenId = null; renderMail() } else openMailCard('progress', null, false)
-    }
-    function remainFor(level, studied, est) {
-      if (level === 'done') return 0
-      if (level === 'none') return est || 30
-      if (level === 'half') return studied >= 5 ? studied : Math.max(10, Math.round((est || 30) / 2))
-      return Math.max(5, Math.round(studied >= 5 ? studied / 4 : (est || 30) / 5))   // 거의
+      setTimeout(() => { const i = document.querySelector('#mail-card .pgin'); if (i) i.focus() }, 300)
     }
     function renderProgressAsk() {
-      const p = progressAsk, it = p.task.item
-      if (p.step === 'level') {
-        setMailHead(`아씨, '${it.title}' 얼마나 했어욥?`)
-        const info = document.createElement('div'); info.className = 'mline'; info.style.paddingLeft = '12px'
-        info.textContent = `이번에 약 ${minLabel(p.studied)} 공부했어욥`
-        mailList.appendChild(info)
-        const pick = (level) => async () => {
-          const rem = remainFor(level, p.studied, p.task.est)
-          p.level = level; p.rem = rem
-          if (level === 'done') { await saveProgress(); ipcRenderer.invoke('plan-check', it); finishStop('아씨, 다 했어욥! 수고했어욥'); return }
-          const nf = await ipcRenderer.invoke('plan-next-fixed').catch(() => ({}))
-          if (level !== 'none' && rem <= 30 && (nf.minutes == null || nf.minutes > rem + 10)) { p.step = 'finish'; renderMail(); return }
-          await saveProgress(); finishStop(`아씨, 남은 약 ${minLabel(rem)}은 기억해둘게욥`)
-        }
-        cardButtons([['안 함', pick('none')], ['절반', pick('half')], ['거의', pick('almost')], ['다 했어', pick('done'), true]])
-        return
-      }
-      setMailHead(`아씨, 남은 거 약 ${minLabel(p.rem)}이면 끝나욥! 마저 하고 끝낼까요?`)
-      cardButtons([
-        ['여기서 멈추기', async () => { await saveProgress(); finishStop(`아씨, 남은 약 ${minLabel(p.rem)}은 기억해둘게욥`) }],
-        ['마저 하기', async () => {
-          await saveProgress()
-          closeMailCard(false)
-          progressAsk = null
-          const t = yptStudy && yptStudy.task
-          if (t) { t.asked = false; t.askedOver = true }   // 다시 멈추면 또 묻고, 예상 초과 질문은 안 함
-          showBubble(`아씨, 화이팅! ${minLabel(p.rem)} 뒤에 물어볼게욥`, 2500)
-          setTimeout(() => askDoneAfter(it, p.rem), p.rem * 60000)
-        }, true]])
-    }
-    async function saveProgress() {
       const p = progressAsk
-      await ipcRenderer.invoke('plan-progress', { ...p.task.item, progress: p.level, remainingMinutes: p.rem, studiedMinutes: p.studied })
+      setMailHead(`아씨, ${p.subject} 어디까지 했어욥?`)
+      const wrap = document.createElement('div'); wrap.className = 'pgwrap'
+      const inp = document.createElement('input'); inp.className = 'pgin'; inp.type = 'text'; inp.placeholder = '예: 05강 7번까지'
+      inp.value = p.text || ''
+      inp.addEventListener('input', () => { p.text = inp.value; renderSuggest() })
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); save() } })
+      const sug = document.createElement('div'); sug.className = 'pgsug'
+      // 진도 목록에서 추천: 지난 기록 다음 것들 먼저, 입력하면 그 글자가 들어간 것
+      const steps = p.info.steps || []
+      const lastIdx = p.info.last ? steps.findIndex(x => p.info.last.doneThrough.replace(/\s/g, '').includes(x.replace(/\s/g, ''))) : -1
+      function renderSuggest() {
+        sug.innerHTML = ''
+        const q = (p.text || '').replace(/\s/g, '')
+        const list = (q ? steps.filter(x => x.replace(/\s/g, '').includes(q)) : steps.slice(Math.max(0, lastIdx), lastIdx + 4)).slice(0, 4)
+        for (const x of list) {
+          const c = document.createElement('button'); c.className = 'pgchip'; c.textContent = x
+          c.addEventListener('click', (e) => { e.stopPropagation(); p.text = `${x}까지`; inp.value = p.text; renderSuggest(); inp.focus() })
+          sug.appendChild(c)
+        }
+      }
+      renderSuggest()
+      wrap.append(inp, sug)
+      if (p.info.last) { const l = document.createElement('div'); l.className = 'mline'; l.textContent = `지난번: ${p.info.last.doneThrough}`; wrap.appendChild(l) }
+      mailList.appendChild(wrap)
+      const send = async (text) => {
+        await ipcRenderer.invoke('study-progress', { subject: p.subject, doneThrough: text, goalId: p.info.goalId, weekId: p.info.weekId,
+          studiedMinutes: p.studied, studyStartedAt: p.startedAt, askedAt: p.askedAt })
+      }
+      const save = async () => {
+        const t = (p.text || '').trim()
+        if (!t) { inp.focus(); inp.classList.add('err'); return }
+        await send(t)
+        endProgress(`아씨, '${t}' 기록해뒀어욥!`)
+      }
+      cardButtons([['나중에', async () => { if (p.askedAt === 'wrapup') ipcRenderer.send('progress-pending-drop', p.subject); else await send(''); endProgress(p.askedAt === 'wrapup' ? '' : '아씨, 밤에 한 번만 다시 물어볼게욥') }], ['기록', save, true]])
     }
-    function finishStop(msg) {
+    function endProgress(msg) {
+      const p = progressAsk
       closeMailCard(false)
       progressAsk = null
-      if (yptStudy && yptStudy.task) yptStudy.task.asked = true
-      stopStudyNow()
-      setTimeout(() => showBubble(msg, 3000), 3500)
-    }
-    function askDoneAfter(it, rem) {   // 마저 하기 → 남은 분 뒤 한 번 "다 했어욥?"
-      if (!yptStudy) return
-      const yes = document.getElementById('btn-action-yes'), no = document.getElementById('btn-action-no')
-      const restore = () => { actionEscCancel = null }
-      actionMsg.textContent = `아씨, '${it.title}' 다 했어욥?`
-      actionEscCancel = () => { closeActionBubble(); restore() }
-      yes.onclick = async () => { closeActionBubble(); restore(); await ipcRenderer.invoke('plan-progress', { ...it, progress: 'done', remainingMinutes: 0, studiedMinutes: rem }); ipcRenderer.invoke('plan-check', it); if (yptStudy && yptStudy.task) yptStudy.task.asked = true; showBubble('아씨, 체크해뒀어욥! 멈출 땐 ■ 눌러줘욥', 3000) }
-      no.onclick = () => { closeActionBubble(); restore() }
-      document.getElementById('action-btns').style.display = 'flex'
-      showActionBubble()
+      if (p && p.thenStop) { stopStudyNow(); if (msg) setTimeout(() => showBubble(msg, 2800), 3500) }
+      else if (msg) showBubble(msg, 2800)
+      if (p && p.next) p.next()
     }
 
     // ── 밤 마무리: 오늘 공부 시간·계획 달성 + 못 한 일을 빈 시간으로 자동 제안 → [옮기기] 한 번 ──
@@ -2869,7 +2866,7 @@
 
     function closeMailCard(deferRest) {
       { const f = document.getElementById('mp-float'); if (f) f.remove(); planPick = null }
-      if (mailMode === 'progress') { if (yptStudy && yptStudy.task) yptStudy.task.asked = false; progressAsk = null }   // ✕ = 안 멈추고 계속 공부
+      if (mailMode === 'progress') { if (yptStudy) yptStudy.progAsked = false; progressAsk = null }   // ✕ = 안 멈추고 계속 공부
       if (mailMode === 'review' || (mailMode === 'plan' && wrActive)) { mailMode = null; wrFinish() }
       else if ((mailMode === 'weekly' || mailMode === 'plan-arrived') && wrActive) { mailMode = null; wrDecline() }
       for (const [, t] of checkTimers) clearTimeout(t)
@@ -4254,6 +4251,9 @@
         playStudyEnd()
         if (Array.isArray(res.subjects) && res.subjects.length) yptSubjects = res.subjects
         reportRecord(subject, beforeSec, res.subjects)
+        ipcRenderer.invoke('progress-info', subject).then(info => {   // 열품타에서 직접 멈춰도 "어디까지 했어욥?"
+          if (info && info.target) setTimeout(() => askStudyProgress({ ...info, studiedMinutes: 0 }, false), 4000)
+        }).catch(() => {})
       }
     }
 
@@ -4369,7 +4369,10 @@
     }
 
     async function stopStudy() {
-      if (yptStudy && yptStudy.task && !yptBusy && !yptStudy.task.asked) { askStudyProgress(); return }   // ③ 멈추기 전에 진행 정도
+      if (yptStudy && !yptBusy && !yptStudy.progAsked) {   // 멈추기 전에 "어디까지 했어욥?" (시험·계획 과목만)
+        const info = await ipcRenderer.invoke('progress-info', yptStudy.subject).catch(() => null)
+        if (info && info.target) { askStudyProgress(info, true); return }
+      }
       return stopStudyNow()
     }
     async function stopStudyNow() {
