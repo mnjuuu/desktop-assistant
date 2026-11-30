@@ -1,0 +1,2242 @@
+{
+ "motions/A2_idle/A2_idle_01.png": {
+  "headTop": [
+   251,
+   152
+  ],
+  "face": [
+   251,
+   234
+  ],
+  "neck": [
+   251,
+   316
+  ]
+ },
+ "motions/A2_idle/A2_idle_02.png": {
+  "headTop": [
+   251,
+   148
+  ],
+  "face": [
+   251,
+   231
+  ],
+  "neck": [
+   251,
+   316
+  ]
+ },
+ "motions/A2_idle/A2_idle_03.png": {
+  "headTop": [
+   251,
+   152
+  ],
+  "face": [
+   251,
+   234
+  ],
+  "neck": [
+   251,
+   320
+  ]
+ },
+ "motions/A2_idle/A2_idle_04.png": {
+  "headTop": [
+   251,
+   152
+  ],
+  "face": [
+   251,
+   234
+  ],
+  "neck": [
+   251,
+   316
+  ]
+ },
+ "motions/A3_butterfly/A3_butterfly_01.png": {
+  "headTop": [
+   251,
+   152
+  ],
+  "face": [
+   251,
+   234
+  ],
+  "neck": [
+   251,
+   316
+  ]
+ },
+ "motions/A3_butterfly/A3_butterfly_02.png": {
+  "headTop": [
+   241,
+   184
+  ],
+  "face": [
+   241,
+   259
+  ],
+  "neck": [
+   241,
+   332
+  ]
+ },
+ "motions/A3_butterfly/A3_butterfly_03.png": {
+  "headTop": [
+   214,
+   184
+  ],
+  "face": [
+   214,
+   261
+  ],
+  "neck": [
+   214,
+   336
+  ]
+ },
+ "motions/A3_butterfly/A3_butterfly_04.png": {
+  "headTop": [
+   208,
+   164
+  ],
+  "face": [
+   208,
+   239
+  ],
+  "neck": [
+   208,
+   312
+  ]
+ },
+ "motions/A3_butterfly/A3_butterfly_05.png": {
+  "headTop": [
+   221,
+   164
+  ],
+  "face": [
+   221,
+   239
+  ],
+  "neck": [
+   221,
+   308
+  ]
+ },
+ "motions/A3_butterfly/A3_butterfly_06.png": {
+  "headTop": [
+   208,
+   164
+  ],
+  "face": [
+   208,
+   239
+  ],
+  "neck": [
+   208,
+   312
+  ]
+ },
+ "motions/A3_butterfly/A3_butterfly_07.png": {
+  "headTop": [
+   221,
+   164
+  ],
+  "face": [
+   221,
+   239
+  ],
+  "neck": [
+   221,
+   308
+  ]
+ },
+ "motions/A3_butterfly/A3_butterfly_08.png": {
+  "headTop": [
+   251,
+   152
+  ],
+  "face": [
+   251,
+   234
+  ],
+  "neck": [
+   251,
+   316
+  ]
+ },
+ "motions/A4_sweet_potato/A4_sweet_potato_01.png": {
+  "headTop": [
+   208,
+   152
+  ],
+  "face": [
+   208,
+   216
+  ],
+  "neck": [
+   208,
+   292
+  ]
+ },
+ "motions/A4_sweet_potato/A4_sweet_potato_02.png": {
+  "headTop": [
+   251,
+   152
+  ],
+  "face": [
+   251,
+   219
+  ],
+  "neck": [
+   251,
+   292
+  ]
+ },
+ "motions/A4_sweet_potato/A4_sweet_potato_02a.png": {
+  "headTop": [
+   252,
+   148
+  ],
+  "face": [
+   252,
+   211
+  ],
+  "neck": [
+   252,
+   284
+  ]
+ },
+ "motions/A4_sweet_potato/A4_sweet_potato_02b.png": {
+  "headTop": [
+   247,
+   148
+  ],
+  "face": [
+   247,
+   210
+  ],
+  "neck": [
+   247,
+   280
+  ]
+ },
+ "motions/A4_sweet_potato/A4_sweet_potato_03.png": {
+  "headTop": [
+   215,
+   148
+  ],
+  "face": [
+   215,
+   212
+  ],
+  "neck": [
+   215,
+   288
+  ]
+ },
+ "motions/A4_sweet_potato/A4_sweet_potato_04.png": {
+  "headTop": [
+   247,
+   360
+  ],
+  "face": [
+   247,
+   360
+  ],
+  "neck": [
+   247,
+   364
+  ]
+ },
+ "motions/A4_sweet_potato/A4_sweet_potato_05.png": {
+  "headTop": [
+   244,
+   156
+  ],
+  "face": [
+   244,
+   225
+  ],
+  "neck": [
+   244,
+   300
+  ]
+ },
+ "motions/A4_sweet_potato/A4_sweet_potato_06.png": {
+  "headTop": [
+   217,
+   140
+  ],
+  "face": [
+   217,
+   209
+  ],
+  "neck": [
+   217,
+   292
+  ]
+ },
+ "motions/A4_sweet_potato/A4_sweet_potato_07.png": {
+  "headTop": [
+   248,
+   148
+  ],
+  "face": [
+   248,
+   210
+  ],
+  "neck": [
+   248,
+   284
+  ]
+ },
+ "motions/A4_sweet_potato/A4_sweet_potato_07a.png": {
+  "headTop": [
+   246,
+   148
+  ],
+  "face": [
+   246,
+   205
+  ],
+  "neck": [
+   246,
+   268
+  ]
+ },
+ "motions/A4_sweet_potato/A4_sweet_potato_07b.png": {
+  "headTop": [
+   251,
+   148
+  ],
+  "face": [
+   251,
+   207
+  ],
+  "neck": [
+   251,
+   268
+  ]
+ },
+ "motions/A4_sweet_potato/A4_sweet_potato_08.png": {
+  "headTop": [
+   256,
+   148
+  ],
+  "face": [
+   256,
+   211
+  ],
+  "neck": [
+   256,
+   280
+  ]
+ },
+ "motions/A4_sweet_potato/A4_sweet_potato_09.png": {
+  "headTop": [
+   243,
+   148
+  ],
+  "face": [
+   243,
+   221
+  ],
+  "neck": [
+   243,
+   296
+  ]
+ },
+ "motions/A4_sweet_potato/A4_sweet_potato_09a.png": {
+  "headTop": [
+   234,
+   152
+  ],
+  "face": [
+   234,
+   221
+  ],
+  "neck": [
+   234,
+   296
+  ]
+ },
+ "motions/A4_sweet_potato/A4_sweet_potato_09b.png": {
+  "headTop": [
+   262,
+   180
+  ],
+  "face": [
+   262,
+   248
+  ],
+  "neck": [
+   262,
+   328
+  ]
+ },
+ "motions/A4_sweet_potato/A4_sweet_potato_09c.png": {
+  "headTop": [
+   253,
+   168
+  ],
+  "face": [
+   253,
+   241
+  ],
+  "neck": [
+   253,
+   320
+  ]
+ },
+ "motions/A5_evil_ward/A5_evil_ward_01.png": {
+  "headTop": [
+   246,
+   144
+  ],
+  "face": [
+   246,
+   223
+  ],
+  "neck": [
+   246,
+   304
+  ]
+ },
+ "motions/A5_evil_ward/A5_evil_ward_02.png": {
+  "headTop": [
+   227,
+   144
+  ],
+  "face": [
+   227,
+   220
+  ],
+  "neck": [
+   227,
+   304
+  ]
+ },
+ "motions/A5_evil_ward/A5_evil_ward_03.png": {
+  "headTop": [
+   294,
+   184
+  ],
+  "face": [
+   294,
+   242
+  ],
+  "neck": [
+   294,
+   304
+  ]
+ },
+ "motions/A5_evil_ward/A5_evil_ward_04.png": {
+  "headTop": [
+   310,
+   196
+  ],
+  "face": [
+   310,
+   256
+  ],
+  "neck": [
+   310,
+   324
+  ]
+ },
+ "motions/A5_evil_ward/A5_evil_ward_05.png": {
+  "headTop": [
+   305,
+   196
+  ],
+  "face": [
+   305,
+   258
+  ],
+  "neck": [
+   305,
+   328
+  ]
+ },
+ "motions/A5_evil_ward/A5_evil_ward_06.png": {
+  "headTop": [
+   301,
+   212
+  ],
+  "face": [
+   301,
+   272
+  ],
+  "neck": [
+   301,
+   340
+  ]
+ },
+ "motions/A5_evil_ward/A5_evil_ward_07.png": {
+  "headTop": [
+   243,
+   168
+  ],
+  "face": [
+   243,
+   229
+  ],
+  "neck": [
+   243,
+   304
+  ]
+ },
+ "motions/A5_evil_ward/A5_evil_ward_08.png": {
+  "headTop": [
+   231,
+   168
+  ],
+  "face": [
+   231,
+   229
+  ],
+  "neck": [
+   231,
+   304
+  ]
+ },
+ "motions/A5_evil_ward/A5_evil_ward_09.png": {
+  "headTop": [
+   273,
+   164
+  ],
+  "face": [
+   273,
+   225
+  ],
+  "neck": [
+   273,
+   300
+  ]
+ },
+ "motions/A5_evil_ward/A5_evil_ward_10.png": {
+  "headTop": [
+   255,
+   188
+  ],
+  "face": [
+   255,
+   246
+  ],
+  "neck": [
+   255,
+   320
+  ]
+ },
+ "motions/B2_receive/B2_receive_01.png": {
+  "headTop": [
+   260,
+   176
+  ],
+  "face": [
+   260,
+   242
+  ],
+  "neck": [
+   260,
+   312
+  ]
+ },
+ "motions/B2_receive/B2_receive_02.png": {
+  "headTop": [
+   261,
+   176
+  ],
+  "face": [
+   261,
+   243
+  ],
+  "neck": [
+   261,
+   312
+  ]
+ },
+ "motions/B2_receive/B2_receive_03.png": {
+  "headTop": [
+   260,
+   176
+  ],
+  "face": [
+   260,
+   242
+  ],
+  "neck": [
+   260,
+   312
+  ]
+ },
+ "motions/B2_receive/B2_receive_04.png": {
+  "headTop": [
+   263,
+   176
+  ],
+  "face": [
+   263,
+   243
+  ],
+  "neck": [
+   263,
+   312
+  ]
+ },
+ "motions/C2_reading/C2_reading_01.png": {
+  "headTop": [
+   253,
+   144
+  ],
+  "face": [
+   253,
+   208
+  ],
+  "neck": [
+   253,
+   276
+  ]
+ },
+ "motions/C3_writing/C3_writing_01.png": {
+  "headTop": [
+   295,
+   184
+  ],
+  "face": [
+   295,
+   254
+  ],
+  "neck": [
+   295,
+   328
+  ]
+ },
+ "motions/C3_writing/C3_writing_02.png": {
+  "headTop": [
+   294,
+   184
+  ],
+  "face": [
+   294,
+   253
+  ],
+  "neck": [
+   294,
+   324
+  ]
+ },
+ "motions/C3_writing/C3_writing_03.png": {
+  "headTop": [
+   296,
+   184
+  ],
+  "face": [
+   296,
+   252
+  ],
+  "neck": [
+   296,
+   324
+  ]
+ },
+ "motions/C3_writing/C3_writing_04.png": {
+  "headTop": [
+   295,
+   184
+  ],
+  "face": [
+   295,
+   252
+  ],
+  "neck": [
+   295,
+   324
+  ]
+ },
+ "motions/D1_done/D1_done_01.png": {
+  "headTop": [
+   306,
+   140
+  ],
+  "face": [
+   306,
+   209
+  ],
+  "neck": [
+   306,
+   280
+  ]
+ },
+ "motions/C5_handover/C5_handover_01.png": {
+  "headTop": [
+   276,
+   136
+  ],
+  "face": [
+   276,
+   201
+  ],
+  "neck": [
+   276,
+   268
+  ]
+ },
+ "motions/C5_handover/C5_handover_02.png": {
+  "headTop": [
+   275,
+   172
+  ],
+  "face": [
+   275,
+   237
+  ],
+  "neck": [
+   275,
+   308
+  ]
+ },
+ "motions/C5_handover/C5_handover_03.png": {
+  "headTop": [
+   276,
+   136
+  ],
+  "face": [
+   276,
+   201
+  ],
+  "neck": [
+   276,
+   264
+  ]
+ },
+ "motions/C5_handover/C5_handover_04.png": {
+  "headTop": [
+   263,
+   136
+  ],
+  "face": [
+   263,
+   201
+  ],
+  "neck": [
+   263,
+   268
+  ]
+ },
+ "motions/E1_mail_arrival/E1_mail_arrival_01.png": {
+  "headTop": [
+   254,
+   148
+  ],
+  "face": [
+   254,
+   205
+  ],
+  "neck": [
+   254,
+   268
+  ]
+ },
+ "motions/E1_mail_arrival/E1_mail_arrival_02.png": {
+  "headTop": [
+   254,
+   148
+  ],
+  "face": [
+   254,
+   204
+  ],
+  "neck": [
+   254,
+   268
+  ]
+ },
+ "motions/E1_mail_arrival/E1_mail_arrival_03.png": {
+  "headTop": [
+   256,
+   148
+  ],
+  "face": [
+   256,
+   205
+  ],
+  "neck": [
+   256,
+   268
+  ]
+ },
+ "motions/E1_mail_arrival/E1_mail_arrival_04.png": {
+  "headTop": [
+   255,
+   136
+  ],
+  "face": [
+   255,
+   193
+  ],
+  "neck": [
+   255,
+   256
+  ]
+ },
+ "motions/E1_mail_arrival/E1_mail_arrival_05.png": {
+  "headTop": [
+   249,
+   136
+  ],
+  "face": [
+   249,
+   194
+  ],
+  "neck": [
+   249,
+   256
+  ]
+ },
+ "motions/E1_mail_arrival/E1_mail_arrival_06.png": {
+  "headTop": [
+   251,
+   136
+  ],
+  "face": [
+   251,
+   192
+  ],
+  "neck": [
+   251,
+   256
+  ]
+ },
+ "motions/E2_mail_talk/E2_mail_talk_01.png": {
+  "headTop": [
+   251,
+   136
+  ],
+  "face": [
+   251,
+   192
+  ],
+  "neck": [
+   251,
+   256
+  ]
+ },
+ "motions/E2_mail_talk/E2_mail_talk_02.png": {
+  "headTop": [
+   249,
+   136
+  ],
+  "face": [
+   249,
+   196
+  ],
+  "neck": [
+   249,
+   264
+  ]
+ },
+ "motions/E2_mail_talk/E2_mail_talk_03.png": {
+  "headTop": [
+   249,
+   136
+  ],
+  "face": [
+   249,
+   196
+  ],
+  "neck": [
+   249,
+   264
+  ]
+ },
+ "motions/E3_mail_put_away/E3_mail_put_away_01.png": {
+  "headTop": [
+   249,
+   136
+  ],
+  "face": [
+   249,
+   194
+  ],
+  "neck": [
+   249,
+   256
+  ]
+ },
+ "motions/E3_mail_put_away/E3_mail_put_away_02.png": {
+  "headTop": [
+   255,
+   136
+  ],
+  "face": [
+   255,
+   193
+  ],
+  "neck": [
+   255,
+   256
+  ]
+ },
+ "motions/E3_mail_put_away/E3_mail_put_away_03.png": {
+  "headTop": [
+   254,
+   148
+  ],
+  "face": [
+   254,
+   204
+  ],
+  "neck": [
+   254,
+   268
+  ]
+ },
+ "motions/F1_menu_open/F1_menu_open_01.png": {
+  "headTop": [
+   253,
+   164
+  ],
+  "face": [
+   253,
+   247
+  ],
+  "neck": [
+   253,
+   332
+  ]
+ },
+ "motions/F1_menu_open/F1_menu_open_02.png": {
+  "headTop": [
+   252,
+   152
+  ],
+  "face": [
+   252,
+   228
+  ],
+  "neck": [
+   252,
+   308
+  ]
+ },
+ "motions/F1_menu_open/F1_menu_open_03.png": {
+  "headTop": [
+   251,
+   132
+  ],
+  "face": [
+   251,
+   209
+  ],
+  "neck": [
+   251,
+   288
+  ]
+ },
+ "motions/F1_menu_open/F1_menu_open_04.png": {
+  "headTop": [
+   253,
+   128
+  ],
+  "face": [
+   253,
+   203
+  ],
+  "neck": [
+   253,
+   280
+  ]
+ },
+ "motions/F1_menu_open/F1_menu_open_05.png": {
+  "headTop": [
+   250,
+   132
+  ],
+  "face": [
+   250,
+   207
+  ],
+  "neck": [
+   250,
+   284
+  ]
+ },
+ "motions/F1_menu_open/F1_menu_open_06.png": {
+  "headTop": [
+   246,
+   128
+  ],
+  "face": [
+   246,
+   207
+  ],
+  "neck": [
+   246,
+   284
+  ]
+ },
+ "motions/F2_menu_think/F2_menu_think_01.png": {
+  "headTop": [
+   246,
+   128
+  ],
+  "face": [
+   246,
+   207
+  ],
+  "neck": [
+   246,
+   284
+  ]
+ },
+ "motions/F3_menu_close/F3_menu_close_01.png": {
+  "headTop": [
+   250,
+   132
+  ],
+  "face": [
+   250,
+   207
+  ],
+  "neck": [
+   250,
+   284
+  ]
+ },
+ "motions/F3_menu_close/F3_menu_close_02.png": {
+  "headTop": [
+   253,
+   128
+  ],
+  "face": [
+   253,
+   203
+  ],
+  "neck": [
+   253,
+   280
+  ]
+ },
+ "motions/F3_menu_close/F3_menu_close_03.png": {
+  "headTop": [
+   251,
+   132
+  ],
+  "face": [
+   251,
+   209
+  ],
+  "neck": [
+   251,
+   288
+  ]
+ },
+ "motions/F3_menu_close/F3_menu_close_04.png": {
+  "headTop": [
+   252,
+   152
+  ],
+  "face": [
+   252,
+   228
+  ],
+  "neck": [
+   252,
+   308
+  ]
+ },
+ "motions/F3_menu_close/F3_menu_close_05.png": {
+  "headTop": [
+   253,
+   164
+  ],
+  "face": [
+   253,
+   247
+  ],
+  "neck": [
+   253,
+   332
+  ]
+ },
+ "motions/G1_starlight_activate/G1_starlight_activate_01.png": {
+  "headTop": [
+   254,
+   132
+  ],
+  "face": [
+   254,
+   204
+  ],
+  "neck": [
+   254,
+   276
+  ]
+ },
+ "motions/G1_starlight_activate/G1_starlight_activate_02.png": {
+  "headTop": [
+   244,
+   132
+  ],
+  "face": [
+   244,
+   202
+  ],
+  "neck": [
+   244,
+   276
+  ]
+ },
+ "motions/G1_starlight_activate/G1_starlight_activate_03.png": {
+  "headTop": [
+   248,
+   128
+  ],
+  "face": [
+   248,
+   202
+  ],
+  "neck": [
+   248,
+   276
+  ]
+ },
+ "motions/G1_starlight_activate/G1_starlight_activate_04.png": {
+  "headTop": [
+   250,
+   128
+  ],
+  "face": [
+   250,
+   202
+  ],
+  "neck": [
+   250,
+   276
+  ]
+ },
+ "motions/G1_starlight_activate/G1_starlight_activate_05.png": {
+  "headTop": [
+   251,
+   140
+  ],
+  "face": [
+   251,
+   213
+  ],
+  "neck": [
+   251,
+   288
+  ]
+ },
+ "motions/G1_starlight_activate/G1_starlight_activate_06.png": {
+  "headTop": [
+   249,
+   148
+  ],
+  "face": [
+   249,
+   224
+  ],
+  "neck": [
+   249,
+   304
+  ]
+ },
+ "motions/G2_starlight_idle/G2_starlight_idle_02.png": {
+  "headTop": [
+   249,
+   148
+  ],
+  "face": [
+   249,
+   224
+  ],
+  "neck": [
+   249,
+   304
+  ]
+ },
+ "motions/G2_starlight_idle/G2_starlight_idle_01.png": {
+  "headTop": [
+   249,
+   148
+  ],
+  "face": [
+   249,
+   224
+  ],
+  "neck": [
+   249,
+   304
+  ]
+ },
+ "motions/G0_starlight_grab/G0_starlight_grab_01.png": {
+  "headTop": [
+   250,
+   120
+  ],
+  "face": [
+   250,
+   199
+  ],
+  "neck": [
+   250,
+   280
+  ]
+ },
+ "motions/G0_starlight_grab/G0_starlight_grab_02.png": {
+  "headTop": [
+   252,
+   120
+  ],
+  "face": [
+   252,
+   199
+  ],
+  "neck": [
+   252,
+   280
+  ]
+ },
+ "motions/G0_starlight_grab/G0_starlight_grab_03.png": {
+  "headTop": [
+   253,
+   120
+  ],
+  "face": [
+   253,
+   200
+  ],
+  "neck": [
+   253,
+   280
+  ]
+ },
+ "motions/G0_starlight_grab/G0_starlight_grab_04.png": {
+  "headTop": [
+   263,
+   120
+  ],
+  "face": [
+   263,
+   199
+  ],
+  "neck": [
+   263,
+   280
+  ]
+ },
+ "motions/G0_starlight_grab/G0_starlight_grab_05.png": {
+  "headTop": [
+   256,
+   120
+  ],
+  "face": [
+   256,
+   199
+  ],
+  "neck": [
+   256,
+   280
+  ]
+ },
+ "motions/G0_starlight_grab/G0_starlight_grab_06.png": {
+  "headTop": [
+   252,
+   120
+  ],
+  "face": [
+   252,
+   199
+  ],
+  "neck": [
+   252,
+   280
+  ]
+ },
+ "motions/BLOG0_notebook_pickup/BLOG0_notebook_pickup_01.png": {
+  "headTop": [
+   252,
+   96
+  ],
+  "face": [
+   252,
+   179
+  ],
+  "neck": [
+   252,
+   264
+  ]
+ },
+ "motions/BLOG0_notebook_pickup/BLOG0_notebook_pickup_02.png": {
+  "headTop": [
+   246,
+   104
+  ],
+  "face": [
+   246,
+   184
+  ],
+  "neck": [
+   246,
+   264
+  ]
+ },
+ "motions/BLOG0_notebook_pickup/BLOG0_notebook_pickup_03.png": {
+  "headTop": [
+   252,
+   104
+  ],
+  "face": [
+   252,
+   184
+  ],
+  "neck": [
+   252,
+   264
+  ]
+ },
+ "motions/BLOG0_notebook_pickup/BLOG0_notebook_pickup_04.png": {
+  "headTop": [
+   254,
+   104
+  ],
+  "face": [
+   254,
+   185
+  ],
+  "neck": [
+   254,
+   268
+  ]
+ },
+ "motions/BLOG0_notebook_pickup/BLOG0_notebook_pickup_05.png": {
+  "headTop": [
+   240,
+   104
+  ],
+  "face": [
+   240,
+   184
+  ],
+  "neck": [
+   240,
+   264
+  ]
+ },
+ "motions/BLOG0_notebook_pickup/BLOG0_notebook_pickup_06.png": {
+  "headTop": [
+   252,
+   100
+  ],
+  "face": [
+   252,
+   183
+  ],
+  "neck": [
+   252,
+   268
+  ]
+ },
+ "motions/BLOG1_open_and_pencil/BLOG1_open_and_pencil_01.png": {
+  "headTop": [
+   250,
+   100
+  ],
+  "face": [
+   250,
+   182
+  ],
+  "neck": [
+   250,
+   264
+  ]
+ },
+ "motions/BLOG1_open_and_pencil/BLOG1_open_and_pencil_02.png": {
+  "headTop": [
+   251,
+   116
+  ],
+  "face": [
+   251,
+   197
+  ],
+  "neck": [
+   251,
+   280
+  ]
+ },
+ "motions/BLOG1_open_and_pencil/BLOG1_open_and_pencil_03.png": {
+  "headTop": [
+   254,
+   128
+  ],
+  "face": [
+   254,
+   211
+  ],
+  "neck": [
+   254,
+   296
+  ]
+ },
+ "motions/BLOG1_open_and_pencil/BLOG1_open_and_pencil_04.png": {
+  "headTop": [
+   250,
+   124
+  ],
+  "face": [
+   250,
+   205
+  ],
+  "neck": [
+   250,
+   288
+  ]
+ },
+ "motions/BLOG1_open_and_pencil/BLOG1_open_and_pencil_05.png": {
+  "headTop": [
+   251,
+   124
+  ],
+  "face": [
+   251,
+   206
+  ],
+  "neck": [
+   251,
+   288
+  ]
+ },
+ "motions/BLOG1_open_and_pencil/BLOG1_open_and_pencil_06.png": {
+  "headTop": [
+   247,
+   140
+  ],
+  "face": [
+   247,
+   222
+  ],
+  "neck": [
+   247,
+   304
+  ]
+ },
+ "motions/BLOG2_work/BLOG2_work_01.png": {
+  "headTop": [
+   251,
+   136
+  ],
+  "face": [
+   251,
+   218
+  ],
+  "neck": [
+   251,
+   304
+  ]
+ },
+ "motions/BLOG2_work/BLOG2_work_02.png": {
+  "headTop": [
+   251,
+   136
+  ],
+  "face": [
+   251,
+   217
+  ],
+  "neck": [
+   251,
+   300
+  ]
+ },
+ "motions/BLOG2_work/BLOG2_work_03.png": {
+  "headTop": [
+   250,
+   136
+  ],
+  "face": [
+   250,
+   217
+  ],
+  "neck": [
+   250,
+   300
+  ]
+ },
+ "motions/BLOG2_work/BLOG2_work_04.png": {
+  "headTop": [
+   251,
+   136
+  ],
+  "face": [
+   251,
+   218
+  ],
+  "neck": [
+   251,
+   300
+  ]
+ },
+ "motions/BLOG2_work/BLOG2_work_05.png": {
+  "headTop": [
+   251,
+   136
+  ],
+  "face": [
+   251,
+   217
+  ],
+  "neck": [
+   251,
+   300
+  ]
+ },
+ "motions/BLOG2_work/BLOG2_work_06.png": {
+  "headTop": [
+   251,
+   136
+  ],
+  "face": [
+   251,
+   217
+  ],
+  "neck": [
+   251,
+   300
+  ]
+ },
+ "motions/BLOG3_handover/BLOG3_handover_01.png": {
+  "headTop": [
+   250,
+   128
+  ],
+  "face": [
+   250,
+   211
+  ],
+  "neck": [
+   250,
+   296
+  ]
+ },
+ "motions/BLOG3_handover/BLOG3_handover_02.png": {
+  "headTop": [
+   248,
+   128
+  ],
+  "face": [
+   248,
+   209
+  ],
+  "neck": [
+   248,
+   292
+  ]
+ },
+ "motions/D5_slow/D5_slow_01.png": {
+  "headTop": [
+   238,
+   164
+  ],
+  "face": [
+   238,
+   230
+  ],
+  "neck": [
+   238,
+   296
+  ]
+ },
+ "motions/D5_slow/D5_slow_02.png": {
+  "headTop": [
+   230,
+   164
+  ],
+  "face": [
+   230,
+   230
+  ],
+  "neck": [
+   230,
+   296
+  ]
+ },
+ "motions/D5_slow/D5_slow_03.png": {
+  "headTop": [
+   237,
+   172
+  ],
+  "face": [
+   237,
+   238
+  ],
+  "neck": [
+   237,
+   304
+  ]
+ },
+ "motions/D5_slow/D5_slow_04.png": {
+  "headTop": [
+   241,
+   176
+  ],
+  "face": [
+   241,
+   242
+  ],
+  "neck": [
+   241,
+   304
+  ]
+ },
+ "motions/D5_slow/D5_slow_05.png": {
+  "headTop": [
+   233,
+   180
+  ],
+  "face": [
+   233,
+   245
+  ],
+  "neck": [
+   233,
+   308
+  ]
+ },
+ "motions/D5_slow/D5_slow_06.png": {
+  "headTop": [
+   237,
+   180
+  ],
+  "face": [
+   237,
+   245
+  ],
+  "neck": [
+   237,
+   308
+  ]
+ },
+ "motions/D5_slow/D5_slow_07.png": {
+  "headTop": [
+   254,
+   188
+  ],
+  "face": [
+   254,
+   246
+  ],
+  "neck": [
+   254,
+   300
+  ]
+ },
+ "motions/D5_slow/D5_slow_08.png": {
+  "headTop": [
+   251,
+   224
+  ],
+  "face": [
+   251,
+   275
+  ],
+  "neck": [
+   251,
+   320
+  ]
+ },
+ "motions/D5_slow/D5_slow_09.png": {
+  "headTop": [
+   244,
+   208
+  ],
+  "face": [
+   244,
+   261
+  ],
+  "neck": [
+   244,
+   308
+  ]
+ },
+ "study/study-enter/enter-01.png": {
+  "headTop": [
+   252,
+   128
+  ],
+  "face": [
+   252,
+   206
+  ],
+  "neck": [
+   252,
+   288
+  ]
+ },
+ "study/study-enter/enter-02.png": {
+  "headTop": [
+   247,
+   128
+  ],
+  "face": [
+   247,
+   228
+  ],
+  "neck": [
+   247,
+   380
+  ]
+ },
+ "study/study-enter/enter-03.png": {
+  "headTop": [
+   249,
+   128
+  ],
+  "face": [
+   249,
+   206
+  ],
+  "neck": [
+   249,
+   288
+  ]
+ },
+ "study/study-loop/loop-01.png": {
+  "headTop": [
+   252,
+   128
+  ],
+  "face": [
+   252,
+   206
+  ],
+  "neck": [
+   252,
+   288
+  ]
+ },
+ "study/study-loop/loop-02.png": {
+  "headTop": [
+   252,
+   128
+  ],
+  "face": [
+   252,
+   206
+  ],
+  "neck": [
+   252,
+   288
+  ]
+ },
+ "study/study-loop/loop-03.png": {
+  "headTop": [
+   252,
+   128
+  ],
+  "face": [
+   252,
+   206
+  ],
+  "neck": [
+   252,
+   288
+  ]
+ },
+ "study/study-loop/loop-04.png": {
+  "headTop": [
+   249,
+   128
+  ],
+  "face": [
+   249,
+   206
+  ],
+  "neck": [
+   249,
+   288
+  ]
+ },
+ "study/study-loop/loop-05.png": {
+  "headTop": [
+   249,
+   128
+  ],
+  "face": [
+   249,
+   206
+  ],
+  "neck": [
+   249,
+   288
+  ]
+ },
+ "study/study-loop/loop-06.png": {
+  "headTop": [
+   249,
+   128
+  ],
+  "face": [
+   249,
+   206
+  ],
+  "neck": [
+   249,
+   288
+  ]
+ },
+ "study/study-loop/loop-07.png": {
+  "headTop": [
+   249,
+   128
+  ],
+  "face": [
+   249,
+   206
+  ],
+  "neck": [
+   249,
+   288
+  ]
+ },
+ "study/study-exit/exit-01.png": {
+  "headTop": [
+   250,
+   128
+  ],
+  "face": [
+   250,
+   207
+  ],
+  "neck": [
+   250,
+   288
+  ]
+ },
+ "study/study-exit/exit-02.png": {
+  "headTop": [
+   250,
+   128
+  ],
+  "face": [
+   250,
+   207
+  ],
+  "neck": [
+   250,
+   288
+  ]
+ },
+ "study/study-exit/exit-03.png": {
+  "headTop": [
+   248,
+   128
+  ],
+  "face": [
+   248,
+   229
+  ],
+  "neck": [
+   248,
+   380
+  ]
+ },
+ "study/study-exit/exit-04.png": {
+  "headTop": [
+   250,
+   128
+  ],
+  "face": [
+   250,
+   207
+  ],
+  "neck": [
+   250,
+   288
+  ]
+ },
+ "study/study-exit/exit-05.png": {
+  "headTop": [
+   251,
+   152
+  ],
+  "face": [
+   251,
+   234
+  ],
+  "neck": [
+   251,
+   320
+  ]
+ },
+ "study/study-blink/typing.png": {
+  "headTop": [
+   249,
+   128
+  ],
+  "face": [
+   249,
+   206
+  ],
+  "neck": [
+   249,
+   288
+  ]
+ },
+ "study/study-blink/writing.png": {
+  "headTop": [
+   252,
+   128
+  ],
+  "face": [
+   252,
+   206
+  ],
+  "neck": [
+   252,
+   288
+  ]
+ },
+ "weekly-review/frames/letter/open-flap.png": {
+  "headTop": [
+   255,
+   124
+  ],
+  "face": [
+   255,
+   196
+  ],
+  "neck": [
+   255,
+   268
+  ]
+ },
+ "weekly-review/frames/letter/pull-letter.png": {
+  "headTop": [
+   254,
+   124
+  ],
+  "face": [
+   254,
+   197
+  ],
+  "neck": [
+   254,
+   272
+  ]
+ },
+ "weekly-review/frames/letter/read-ah.png": {
+  "headTop": [
+   255,
+   124
+  ],
+  "face": [
+   255,
+   197
+  ],
+  "neck": [
+   255,
+   276
+  ]
+ },
+ "weekly-review/frames/letter/read-closed.png": {
+  "headTop": [
+   255,
+   124
+  ],
+  "face": [
+   255,
+   194
+  ],
+  "neck": [
+   255,
+   272
+  ]
+ },
+ "weekly-review/frames/letter/read-oh.png": {
+  "headTop": [
+   256,
+   124
+  ],
+  "face": [
+   256,
+   197
+  ],
+  "neck": [
+   256,
+   276
+  ]
+ },
+ "weekly-review/frames/letter/stop-closed.png": {
+  "headTop": [
+   255,
+   124
+  ],
+  "face": [
+   255,
+   197
+  ],
+  "neck": [
+   255,
+   272
+  ]
+ },
+ "weekly-review/frames/letter/walk-left.png": {
+  "headTop": [
+   255,
+   124
+  ],
+  "face": [
+   255,
+   197
+  ],
+  "neck": [
+   255,
+   272
+  ]
+ },
+ "weekly-review/frames/letter/walk-right.png": {
+  "headTop": [
+   255,
+   124
+  ],
+  "face": [
+   255,
+   197
+  ],
+  "neck": [
+   255,
+   272
+  ]
+ },
+ "weekly-review/frames/table/blink.png": {
+  "headTop": [
+   255,
+   132
+  ],
+  "face": [
+   255,
+   203
+  ],
+  "neck": [
+   255,
+   272
+  ]
+ },
+ "weekly-review/frames/table/clear.png": {
+  "headTop": [
+   253,
+   132
+  ],
+  "face": [
+   253,
+   204
+  ],
+  "neck": [
+   253,
+   272
+  ]
+ },
+ "weekly-review/frames/table/folded-in.png": {
+  "headTop": [
+   254,
+   128
+  ],
+  "face": [
+   254,
+   203
+  ],
+  "neck": [
+   254,
+   280
+  ]
+ },
+ "weekly-review/frames/table/folded-out.png": {
+  "headTop": [
+   254,
+   128
+  ],
+  "face": [
+   254,
+   202
+  ],
+  "neck": [
+   254,
+   280
+  ]
+ },
+ "weekly-review/frames/table/ready.png": {
+  "headTop": [
+   254,
+   132
+  ],
+  "face": [
+   254,
+   203
+  ],
+  "neck": [
+   254,
+   268
+  ]
+ },
+ "weekly-review/frames/table/unfold.png": {
+  "headTop": [
+   254,
+   128
+  ],
+  "face": [
+   254,
+   203
+  ],
+  "neck": [
+   254,
+   272
+  ]
+ },
+ "weekly-review/frames/table/write-a.png": {
+  "headTop": [
+   254,
+   132
+  ],
+  "face": [
+   254,
+   204
+  ],
+  "neck": [
+   254,
+   272
+  ]
+ },
+ "weekly-review/frames/table/write-b.png": {
+  "headTop": [
+   254,
+   132
+  ],
+  "face": [
+   254,
+   203
+  ],
+  "neck": [
+   254,
+   272
+  ]
+ },
+ "weekly-review/frames/treats/cookie-bite.png": {
+  "headTop": [
+   249,
+   124
+  ],
+  "face": [
+   249,
+   194
+  ],
+  "neck": [
+   249,
+   268
+  ]
+ },
+ "weekly-review/frames/treats/cookie-grip.png": {
+  "headTop": [
+   251,
+   120
+  ],
+  "face": [
+   251,
+   194
+  ],
+  "neck": [
+   251,
+   268
+  ]
+ },
+ "weekly-review/frames/treats/taste-1.png": {
+  "headTop": [
+   251,
+   120
+  ],
+  "face": [
+   251,
+   190
+  ],
+  "neck": [
+   251,
+   272
+  ]
+ },
+ "weekly-review/frames/treats/taste-2.png": {
+  "headTop": [
+   253,
+   120
+  ],
+  "face": [
+   253,
+   196
+  ],
+  "neck": [
+   253,
+   276
+  ]
+ },
+ "weekly-review/frames/treats/taste-3.png": {
+  "headTop": [
+   252,
+   120
+  ],
+  "face": [
+   252,
+   197
+  ],
+  "neck": [
+   252,
+   280
+  ]
+ },
+ "weekly-review/frames/treats/taste-4.png": {
+  "headTop": [
+   253,
+   120
+  ],
+  "face": [
+   253,
+   196
+  ],
+  "neck": [
+   253,
+   276
+  ]
+ },
+ "weekly-review/frames/treats/tea-grip.png": {
+  "headTop": [
+   260,
+   124
+  ],
+  "face": [
+   260,
+   195
+  ],
+  "neck": [
+   260,
+   264
+  ]
+ },
+ "weekly-review/frames/treats/tea-sip.png": {
+  "headTop": [
+   250,
+   124
+  ],
+  "face": [
+   250,
+   187
+  ],
+  "neck": [
+   250,
+   252
+  ]
+ }
+}
