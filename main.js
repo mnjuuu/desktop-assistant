@@ -52,7 +52,8 @@ function normalizeNotification(d) {
   const title = str(d.title) || str(d.text, 500)
   if (!title) return null
   return {
-    notificationId, taskId, test: d.test === true, type: d.type === 'recommendation' ? 'recommendation' : 'task',
+    notificationId, taskId, test: d.test === true, type: ['recommendation', 'event'].includes(d.type) ? d.type : 'task',
+    start: validDate(d.start), end: validDate(d.end), location: str(d.location, 80),
     priority: PRIORITIES.has(d.priority) ? d.priority : null,
     title, detail: str(d.detail, 500), tag: str(d.tag, 40), source: str(d.source, 40),
     dueAt: validDate(d.dueAt), url: safeUrl(d.url) || urlInText(d.text, d.detail, d.title), suggest: normalizeSuggest(d.suggest), ...planFields(d),
@@ -535,7 +536,8 @@ function readBriefing(inboxPath, date) {
         taskId, notificationId: n ? n.notificationId : '', test: n ? n.test : d.test === true,
         done: (!!taskId && state.completed.includes(taskId)) || ((state.briefingChecked || {})[date] || []).includes(str(it.title)), snoozedUntil,
         added: (state.added || {})[taskId || 'brief:' + str(it.title)] || null, suggest: normalizeSuggest(it.suggest),
-        type: it.type === 'recommendation' ? 'recommendation' : 'task',
+        type: ['recommendation', 'event'].includes(it.type) ? it.type : 'task',
+        start: validDate(it.start), end: validDate(it.end), location: str(it.location, 80),
         priority: PRIORITIES.has(it.priority) ? it.priority : null,
         title: str(it.title), detail: str(it.detail, 500), tag: str(it.tag, 40), source: str(it.source, 40),
         dueAt: validDate(it.dueAt), url: safeUrl(it.url) || urlInText(it.detail, it.title), ...planFields(it)
@@ -1113,6 +1115,7 @@ ipcMain.on('mail-preview', (event, kind) => {
   } else {
     sendToRenderer('mailbox-notifications', [
       { notificationId: 'preview-1', taskId: 'preview-1', preview: true, priority: 'P1', tag: t[1], title: '인공지능개론 과제 3 제출', suggest: { title: '인공지능개론 과제 3 제출하기' }, suggestedStartAt: at(21, 0), estimatedMinutes: 90, detail: 'I-Class 과제 — 아직 제출 안 함, 오늘 마감이에요', source: 'I-Class', dueAt: at(23, 59), url: 'https://example.com', createdAt: new Date().toISOString() },
+      { notificationId: 'preview-ev', taskId: 'preview-ev', preview: true, type: 'event', tag: t[0], title: '김도국 교수님 랩미팅', start: at(16, 30, 1), end: at(17, 30, 1), location: '하-305', source: 'mail', createdAt: new Date().toISOString() },
       { notificationId: 'preview-rec', taskId: 'preview-rec', preview: true, type: 'recommendation', priority: 'P3', title: '모사재인 AI 신사업 기획 인턴', detail: '서울 출근, 최소 한 달. ITGO 경험을 써볼 만해요', source: 'dot', dueAt: at(23, 59, 7), url: 'https://example.com', createdAt: new Date().toISOString() },
       { notificationId: 'preview-2', taskId: 'preview-2', preview: true, priority: 'P2', tag: t[2] || t[0], title: '근로 시간표 제출', detail: '학생지원팀 메일 — 다음 학기 근로 가능 시간 회신', source: 'mail', dueAt: at(18, 0, 2), createdAt: new Date().toISOString() },
       { notificationId: 'preview-3', taskId: 'preview-3', preview: true, priority: 'P2', tag: t[0], title: 'I-Class 새 공지: 기말고사 범위 안내', source: 'I-Class', url: 'https://example.com', createdAt: new Date().toISOString() }

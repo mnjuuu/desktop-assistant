@@ -416,6 +416,8 @@
       flex: none; width: 16px; height: 16px; padding: 0; box-sizing: border-box; border-radius: 50%;
       border: 1.5px solid var(--pc, #b4b2a9); background: transparent; color: #fff; font-size: 9px; line-height: 13px; cursor: pointer;
     }
+    .mck.evdot { border: none; background: none !important; cursor: pointer; position: relative; }
+    .mck.evdot::after { content: ''; position: absolute; left: 4px; top: 4px; width: 8px; height: 8px; border-radius: 50%; background: var(--ev); }
     .mck.rec { border: none; color: #b0aca2; font-size: 12px; line-height: 16px; background: none !important; }
     .mck:hover { background: color-mix(in srgb, var(--pc, #b4b2a9) 18%, transparent); }
     .mrow.done .mck, .mrow.checking .mck { background: #639922; border-color: #639922; }
@@ -1391,9 +1393,13 @@
       ck.style.setProperty('--pc', PCOLOR[it.priority] || '#b4b2a9')
       ck.setAttribute('aria-label', '완료 체크')
       if (it.done || checking) ck.textContent = '✓'
-      const rec = it.type === 'recommendation'
+      const rec = it.type === 'recommendation', ev = it.type === 'event'
       if (rec) { ck.className = 'mck rec'; ck.textContent = '✦'; ck.setAttribute('aria-label', '추천') }
-      ck.addEventListener('click', (e) => { e.stopPropagation(); if (rec) { row.click(); return } if (!it.done && !checking) startCheck(it, id, kind) })
+      if (ev) {   // 일정: 체크 대신 그 캘린더 색 점
+        ck.className = 'mck evdot'; ck.textContent = ''; ck.setAttribute('aria-label', '일정')
+        const info = tagInfo(it.tag); ck.style.setProperty('--ev', (info && info.color) || '#b4b2a9')
+      }
+      ck.addEventListener('click', (e) => { e.stopPropagation(); if (rec || ev) { row.click(); return } if (!it.done && !checking) startCheck(it, id, kind) })
 
       const body = document.createElement('div')
       body.className = 'mbody'
@@ -1415,7 +1421,9 @@
       } else if (it.done) add('완료')
       else {
         if (it.snoozedUntil) { const u = new Date(it.snoozedUntil); add(`⏰ ${u.getMonth() + 1}/${u.getDate()} ${hm(u)}까지`) }
-        if (it.dueAt) { const d = dueShort(it.dueAt); const sp = document.createElement('span'); if (d.urgent) sp.className = 'due'; sp.textContent = d.text; add(sp) }
+        if (ev && it.start) { const a = new Date(it.start); add(`${dueShort(it.start).text.replace(/ 마감$/, '')}${it.end ? '–' + hm(new Date(it.end)) : ''}`) }
+        else if (it.dueAt) { const d = dueShort(it.dueAt); const sp = document.createElement('span'); if (d.urgent) sp.className = 'due'; sp.textContent = d.text; add(sp) }
+        if (ev && it.location) add(it.location)
         if (it.estimatedMinutes) add(`⏱ ${minLabel(it.estimatedMinutes)}`)
         if (it.added) { const sp = document.createElement('span'); sp.className = 'madded'; sp.textContent = addedLabel(it.added); add(sp) }
         if (it.url) {
@@ -1430,7 +1438,7 @@
       body.append(title, meta)
 
       r.append(ck, body)
-      if (!it.added && !it.done) {   // 한 번 추가한 줄은 + 를 다시 안 보여 줌 (중복 추가 방지)
+      if (!it.added && !it.done && it.type !== 'recommendation') {   // 한 번 추가한 줄은 + 를 다시 안 보여 줌 (중복 추가 방지). 추천은 보관함으로
         const plus = document.createElement('button')
         plus.className = 'mplus' + (addOpenFor === id ? ' on' : '')
         plus.textContent = '+'
@@ -1484,7 +1492,7 @@
     let addDraft = null
     function buildAddPanel(it) {
       const sg = it.suggest || {}
-      const startAt = it.suggestedStartAt || sg.remindAt || null
+      const startAt = it.suggestedStartAt || sg.remindAt || (it.type === 'event' ? it.start : null) || null
       const link = (it.tag && tagCfg.map && tagCfg.map[it.tag]) || null
       const key = it.taskId || it.notificationId || 'brief:' + it.title
       if (!addDraft || addDraft.key !== key) {
@@ -1515,6 +1523,11 @@
         ...cals.map(c => ({ v: 'c:' + c.name, name: c.name, color: c.color, kind: '캘린더' }))]
       if (!D.where && places.length) {
         const linked = (() => {
+          if (it.type === 'event') {   // 일정은 캘린더로: 닷 제안 → 분류에 연결한 캘린더 → 태그 이름과 같은 캘린더
+            if (sg.calendar) return 'c:' + sg.calendar
+            if (link && link.calendar) return 'c:' + link.calendar
+            if (it.tag) return 'c:' + it.tag
+          }
           if (sg.type === 'calendar' && sg.calendar) return 'c:' + sg.calendar
           if (link && link.saveTo === 'calendar' && link.calendar) return 'c:' + link.calendar
           if (link && link.saveTo === 'reminder' && link.reminderList) return 'r:' + link.reminderList
@@ -1634,7 +1647,8 @@
         const choice = D.where, due = D.when
         const target = choice.startsWith('c:') ? 'event' : 'reminder'
         const where = target === 'event' ? '캘린더' : '미리알림'
-        const endAt = target === 'event' ? (it.estimatedMinutes ? new Date(due.getTime() + it.estimatedMinutes * 60000).toISOString() : sg.end || null) : null
+        const endAt = target === 'event' ? (it.type === 'event' && it.end && it.start && new Date(it.start).getTime() === due.getTime() ? it.end
+          : it.estimatedMinutes ? new Date(due.getTime() + it.estimatedMinutes * 60000).toISOString() : sg.end || null) : null
         D.saving = true; rerender()
         const res = await ipcRenderer.invoke('reminder-add', {
           target, taskId: it.taskId || '', notificationId: it.notificationId || '', test: it.test || false, preview,
@@ -1728,9 +1742,10 @@
         wrap.appendChild(acts)
         return wrap
       }
+      const rowId = kind === 'notify' ? it.notificationId : 'b' + (it.taskId || it.title)
+      if (!it.added) acts.append(btn('추가', () => { addOpenFor = rowId; addDraft = null; mailOpenId = null; snoozeOpenFor = null; renderMail() }, 'primary'))   // 일정 → 캘린더, 할 일 → 미리알림
       if (kind === 'notify') acts.append(btn('읽음', () => resolveMail(it, 'seen')))
-      if (kind === 'notify') acts.append(btn('보관', () => archiveMail(it)))
-      if (kind === 'notify') acts.append(btn('관심 없음', () => dismissMail(it)))
+      if (kind === 'notify' && it.type !== 'event') acts.append(btn('관심 없음', () => dismissMail(it)))
       acts.append(btn('미루기', () => { snoozeOpenFor = snoozeOpenFor === it.notificationId ? null : it.notificationId; renderMail() }))
       wrap.appendChild(acts)
       if (snoozeOpenFor === it.notificationId) {
@@ -2330,7 +2345,9 @@
       mailMore.style.display = 'none'
       mailFootText.textContent = ''
       if (mailMode === 'notify') {
-        setMailHead(`아씨, 새 할 일이 ${mailItems.length}개 있어욥~`)
+        const cnt = (t) => mailItems.filter(x => (x.type || 'task') === t).length
+        const parts = [['event', '일정'], ['task', '할 일'], ['recommendation', '추천']].map(([t, n]) => cnt(t) ? `${n} ${cnt(t)}개` : '').filter(Boolean)
+        setMailHead(parts.length > 1 ? `아씨, 새 소식이 왔어욥~ ${parts.join(' · ')}` : `아씨, 새 ${parts[0] ? parts[0].replace(/ (\d+)개$/, '이 $1개') : '할 일이 ' + mailItems.length + '개'} 있어욥~`)
         mailItems.sort(byPriority).forEach(it => mailList.appendChild(buildRow(it, it.notificationId, 'notify')))
       } else if (mailMode === 'briefing' && currentBriefing) {
         setMailHead(currentBriefing.text || '아씨, 오늘 브리핑이에욥')
