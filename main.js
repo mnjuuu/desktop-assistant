@@ -8,6 +8,9 @@ const fs = require('fs')
 const os = require('os')
 const https = require('https')
 const { createOverlay: createFocusPile } = require('./focus-pile/main-overlay')
+// 등록한 IPC 처리기를 main 안에서도 다시 부를 수 있게 모아 둠 (두기 채팅의 [웅] 실행용)
+const HANDLERS = {}
+{ const h = ipcMain.handle.bind(ipcMain); ipcMain.handle = (ch, fn) => { HANDLERS[ch] = fn; return h(ch, fn) } }
 let focusPile = null
 
 
@@ -2557,4 +2560,137 @@ ipcMain.on('blog-answer', (event, { answer }) => {
 // macOS는 창을 닫아도 앱이 살아있는 게 일반적이라 예외 처리
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
+})
+
+
+// ── 두기 채팅: 꾹 누르기 / 메뉴 💬 ──────────────────────────
+// 두기가 가진 자료(앞뒤 계획·진도·보관함·두기 메모)만 넘겨 claude -p(구독)로 대답. 바꾸는 일은 제안만 하고 [웅]을 눌러야 실행.
+const SLOT_KO = { morning: '오전', afternoon: '낮', evening: '저녁' }
+const WK_KO = ['일', '월', '화', '수', '목', '금', '토']
+function memoPath() { const c = loadConfig(); return c.mailboxFolder ? path.join(c.mailboxFolder, '두기-메모.md') : null }
+function hm(x) { if (!x) return ''; const d = new Date(x); return isNaN(d) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
+let chatRefs = {}   // 대답에서 고른 할 일 번호 → 실제 항목
+async function chatContext() {
+  chatRefs = {}
+  const lines = []
+  const now = new Date(), today = localDate()
+  lines.push(`지금: ${today} (${WK_KO[now.getDay()]}) ${hm(now)}`)
+  let n = 0
+  for (let k = -1; k <= 7; k++) {
+    const d = new Date(today + 'T00:00:00'); d.setDate(d.getDate() + k)
+    const date = localDate(d)
+    let r = null
+    try { r = await HANDLERS['plan-day'](null, date) } catch {}
+    const plan = r && r.plan
+    if (!plan) continue
+    const rows = []
+    for (const [slot, items] of Object.entries(plan.slots || {})) {
+      for (const it of items) {
+        if (it.status === 'moved') continue
+        const ref = `t${++n}`; chatRefs[ref] = { ...it, date, fromSlot: slot }
+        const time = it.start ? `${hm(it.start)}~${hm(it.end)}` : it.at ? `마감 ${hm(it.at)}` : it.window || ''
+        const st = it.done ? '완료' : it.status === 'past' ? '지난 일정' : it.status === 'overdue' ? '마감 지남' : ''
+        rows.push(`  [${ref}] ${SLOT_KO[slot] || slot} · ${it.kind === 'fixed' ? '일정' : it.kind === 'deadline' ? '마감' : '할 일'} · ${it.title}${it.subject ? ` (과목 ${it.subject})` : ''}${time ? ` · ${time}` : ''}${it.minutes ? ` · 약 ${it.minutes}분` : ''}${st ? ` · ${st}` : ''}${it.studyOk ? ' · 공부 가능' : ''}`)
+      }
+    }
+    for (const it of plan.leftovers || []) { const ref = `t${++n}`; chatRefs[ref] = { ...it, date: it.date || date, fromSlot: it.slot || 'morning' }; rows.push(`  [${ref}] 지난날 남은 일 · ${it.title} (원래 ${it.fromLabel})`) }
+    const dp = plan.dayplan
+    if (dp && k >= 0) {
+      const must = Object.values(dp.slots || {}).flatMap(sl => sl.must || []).map(x => x.title).filter(Boolean)
+      if (must.length) rows.push(`  닷 하루 계획(${dp.status === 'confirmed' ? '확정' : '제안'}) 꼭 할 범위: ${must.join(', ')}`)
+    }
+    if (rows.length) lines.push(`\n## ${date} (${WK_KO[d.getDay()]})${k === 0 ? ' 오늘' : k === -1 ? ' 어제' : k === 1 ? ' 내일' : ''}`, ...rows)
+  }
+  try {
+    const subs = subjectSummary(today)
+    if (subs.length) {
+      lines.push('\n## 과목 진도')
+      for (const s of subs) lines.push(`- ${s.subject}: 목표 ${s.goalTitle} · 한 데까지 ${s.done || '기록 없음'} · 다음 ${s.nextStep || '-'} · 중간 목표 ${s.milestone.date} ${s.milestone.through || ''} · ${({ ahead: '앞서 있음', ontrack: '순조로움', behind: '조금 밀림', unknown: '' })[s.pace]}${s.examDate ? ` · 시험 ${s.examDate}` : ''}`)
+    }
+  } catch {}
+  try {
+    const arch = archiveList().filter(x => !x.past).slice(0, 12)
+    if (arch.length) { lines.push('\n## 보관함'); for (const a of arch) lines.push(`- ${a.title || a.text || ''}${a.dueAt ? ` · 마감 ${localDate(new Date(a.dueAt))} ${hm(a.dueAt)}` : ''}`) }
+  } catch {}
+  try {
+    const mp = memoPath()
+    if (mp && fs.existsSync(mp)) { const m = fs.readFileSync(mp, 'utf8').trim().split('\n').slice(-30).join('\n'); if (m) lines.push('\n## 두기 메모 (전에 들은 말)', m) }
+  } catch {}
+  return lines.join('\n')
+}
+const CHAT_RULES = `너는 맥 바탕화면 비서 캐릭터 "두기"다. 사용자(민주)와 짧게 대화한다.
+말투: 한국어, 문장 앞에 가끔 "아씨,"를 붙이고 끝은 "~욥/~에욥/~해욥"처럼 귀엽게. 2~4문장, 짧게. 마크다운 쓰지 마.
+아래 '두기 자료'에 있는 것만 사실로 말한다. [t3] 같은 번호는 actions에만 쓰고 reply에는 절대 쓰지 마. 바꾸는 제안을 할 땐 reply에 '[웅]을 누르면 바꿀게욥'처럼 짧게. 없는 건 모른다고 말한다. 도구는 쓰지 마.
+할 수 있는 일(사용자가 원할 때만 actions로 제안, 실제 실행은 사용자가 [웅]을 눌러야 됨):
+- move: 할 일·일정을 다른 날짜/칸으로 옮기기 {"type":"move","ref":"t3","to":"YYYY-MM-DD","slot":"morning|afternoon|evening"}
+- delete: 계획에서 빼기 {"type":"delete","ref":"t3"}
+- check: 완료 체크 {"type":"check","ref":"t3"}
+- study: 열품타 공부 시작 {"type":"study","subject":"과목 이름","ref":"t3(있으면)"}
+계획을 새로 짜거나 우선순위를 고민하는 등 판단이 필요한 얘기는 직접 정하지 말고 닷(주간 계획 담당 AI)과 얘기하자고 하며 toDot을 true로.
+사용자가 앞으로 계획에 참고할 사실(약속, 컨디션, 어려운 단원, 선호 등)을 말하면 memo에 한 줄로 적는다(없으면 null).
+반드시 JSON 하나만 출력: {"reply":"...","actions":[],"memo":null,"toDot":false}`
+let chatChild = null
+ipcMain.handle('chat-ask', async (event, { history, text }) => {
+  if (typeof text !== 'string' || !text.trim()) return { ok: false }
+  if (chatChild) { try { chatChild.kill() } catch {} chatChild = null }
+  const ctx = await chatContext()
+  const hist = (Array.isArray(history) ? history : []).slice(-12).map(m => `${m.role === 'user' ? '민주' : '두기'}: ${str(m.text, 600)}`).join('\n')
+  const prompt = `${CHAT_RULES}\n\n# 두기 자료\n${ctx}\n\n# 지금까지 대화\n${hist || '(없음)'}\n\n민주: ${text.trim().slice(0, 1000)}\n\nJSON:`
+  const env = { ...process.env, ANTHROPIC_API_KEY: '' }
+  delete env.CLAUDECODE
+  const cwd = path.join(app.getPath('userData'), 'chat')
+  try { fs.mkdirSync(cwd, { recursive: true }) } catch {}
+  return await new Promise((resolve) => {
+    const child = spawn(require('path').join(require('os').homedir(), '.local', 'bin', 'claude'), ['-p', '--output-format', 'json', '--model', 'claude-haiku-5-5',
+      '--disallowedTools', 'Bash', 'Edit', 'Write', 'Read', 'Glob', 'Grep', 'WebFetch', 'WebSearch', 'Task', 'NotebookEdit'], { env, cwd })
+    chatChild = child
+    let out = '', err = ''
+    const timer = setTimeout(() => { try { child.kill() } catch {} }, 90 * 1000)
+    child.stdout.on('data', c => { out += c })
+    child.stderr.on('data', c => { err += c })
+    child.on('error', () => { clearTimeout(timer); resolve({ ok: false, error: 'spawn' }) })
+    child.on('close', () => {
+      clearTimeout(timer)
+      if (chatChild === child) chatChild = null
+      let result = ''
+      try { result = JSON.parse(out).result || '' } catch { result = out }
+      const m = String(result).match(/\{[\s\S]*\}/)
+      let j = null
+      try { j = m ? JSON.parse(m[0]) : null } catch {}
+      if (!j || typeof j.reply !== 'string') return resolve(result.trim() ? { ok: true, reply: String(result).trim().slice(0, 800), actions: [] } : { ok: false, error: err.slice(0, 200) || 'empty' })
+      const actions = (Array.isArray(j.actions) ? j.actions : []).filter(a => a && ['move', 'delete', 'check', 'study'].includes(a.type)).slice(0, 5).map(a => {
+        const it = chatRefs[a.ref] || null
+        const label = a.type === 'study' ? `열품타 ${a.subject || (it && it.subject) || ''} 공부 시작`
+          : !it ? null
+          : a.type === 'move' ? `'${it.title}' → ${md(a.to || '')} ${SLOT_KO[a.slot] || ''}`
+          : a.type === 'delete' ? `'${it.title}' 계획에서 빼기` : `'${it.title}' 완료 체크`
+        if (!label || (a.type === 'move' && (!/^\d{4}-\d{2}-\d{2}$/.test(a.to || '') || !SLOT_KO[a.slot]))) return null
+        return { type: a.type, ref: a.ref || '', to: a.to || '', slot: a.slot || '', subject: str(a.subject || (it && it.subject) || '', 60), title: it ? it.title : '', label }
+      }).filter(Boolean)
+      if (typeof j.memo === 'string' && j.memo.trim()) {
+        const mp = memoPath()
+        if (mp && !TEST_DIR) try { fs.appendFileSync(mp, `${fs.existsSync(mp) ? '' : '# 두기 메모 — 두기 채팅에서 들은 말 (닷이 계획 짤 때 참고)\n\n'}- ${localDate()} ${hm(new Date())} ${j.memo.trim().replace(/\n/g, ' ').slice(0, 200)}\n`) } catch {}
+      }
+      resolve({ ok: true, reply: j.reply.trim().slice(0, 800), actions, memo: typeof j.memo === 'string' && j.memo.trim() ? j.memo.trim().slice(0, 200) : null, toDot: j.toDot === true })
+    })
+    child.stdin.end(prompt)
+  })
+})
+ipcMain.handle('chat-apply', async (event, a) => {
+  const it = a && chatRefs[a.ref]
+  if (!a || (!it && a.type !== 'study')) return { ok: false }
+  if (a.type === 'move') return HANDLERS['plan-move'](null, { ...it, to: a.to, slot: a.slot, fromSlot: it.fromSlot, date: it.date })
+  if (a.type === 'delete') return HANDLERS['plan-delete'](null, it)
+  if (a.type === 'check') return HANDLERS['plan-check'](null, it)
+  return { ok: true, study: { subject: a.subject, title: it ? it.title : a.subject } }
+})
+ipcMain.on('chat-cancel', () => { if (chatChild) { try { chatChild.kill() } catch {} chatChild = null } })
+// [닷 열기]: 나눈 얘기 요약을 복사하고 설정의 닷 대화를 염
+ipcMain.handle('chat-to-dot', (event, history) => {
+  const { clipboard } = require('electron')
+  const rows = (Array.isArray(history) ? history : []).slice(-10).map(m => `- ${m.role === 'user' ? '나' : '두기'}: ${str(m.text, 300).replace(/\n/g, ' ')}`)
+  clipboard.writeText(`두기랑 나눈 얘기 (${localDate()} ${hm(new Date())})\n${rows.join('\n')}\n\n이거 보고 같이 정해줘.`)
+  const u = planSettings().dotUrl
+  if (u) shell.openExternal(u)
+  return { ok: true, opened: !!u }
 })

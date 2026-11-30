@@ -73,6 +73,45 @@
       object-fit: contain;
     }
 
+    #chat-card { position: absolute; bottom: 168px; left: 50%; width: 300px; margin-left: -150px; box-sizing: border-box; padding: 9px 10px 9px 12px; background: var(--glass); border: 0.5px solid rgba(255,255,255,.85); border-radius: 14px; box-shadow: 0 6px 22px rgba(0,0,0,.14); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); font-family: var(--font); font-size: 12px; color: #222; z-index: 26; display: none; flex-direction: column; gap: 7px; transform-origin: bottom center; -webkit-app-region: no-drag; }
+    #chat-card.show { display: flex; animation: balloon-in 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) forwards; }
+    #chat-card::after { content: ''; position: absolute; bottom: -7px; left: 50%; margin-left: -7px; border: 7px solid transparent; border-bottom: none; border-top-color: var(--glass); }
+    #ch-head { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; }
+    #ch-head span { flex: 1; display: flex; align-items: center; gap: 6px; }
+    #ch-head span::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #e8833a; }
+    #ch-dot { padding: 2px 9px; border-radius: 99px; border: 0.5px solid rgba(0,0,0,.14); background: rgba(255,255,255,.6); font: inherit; font-size: 10.5px; font-weight: 400; color: #555; cursor: pointer; }
+    #ch-close { width: 20px; height: 20px; border: none; border-radius: 50%; background: none; color: #999; font-size: 11px; cursor: pointer; }
+    #ch-close:hover, #ch-dot:hover { background: rgba(0,0,0,.06); color: #444; }
+    #ch-log { max-height: 300px; min-height: 40px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; margin: 0 -4px; padding: 0 4px; }
+    .ch-msg { max-width: 86%; padding: 6px 10px; border-radius: 12px; line-height: 1.5; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; }
+    .ch-msg.me { align-self: flex-end; background: #3a3a3a; color: #fff; border-bottom-right-radius: 4px; }
+    .ch-msg.dugi { align-self: flex-start; background: rgba(255,255,255,.75); border: 0.5px solid rgba(0,0,0,.06); border-bottom-left-radius: 4px; }
+    .ch-msg.wait { color: #999; letter-spacing: 2px; animation: ch-blink 1s infinite; }
+    @keyframes ch-blink { 50% { opacity: .35; } }
+    .ch-sub { align-self: flex-start; display: flex; flex-direction: column; gap: 4px; max-width: 92%; }
+    .ch-act { white-space: pre-wrap; padding: 6px 9px; border-radius: 10px; background: rgba(255,255,255,.55); border: 0.5px dashed rgba(0,0,0,.18); font-size: 11.5px; line-height: 1.45; }
+    .ch-act.done { border-style: solid; color: #777; }
+    .ch-btns { display: flex; gap: 5px; flex-wrap: wrap; }
+    .ch-btns button, .ch-chip { padding: 3px 10px; border-radius: 99px; border: 0.5px solid rgba(0,0,0,.14); background: rgba(255,255,255,.7); font: inherit; font-size: 11px; color: #333; cursor: pointer; }
+    .ch-btns button.pri { background: #3a3a3a; color: #fff; border-color: #3a3a3a; }
+    .ch-chip:hover, .ch-btns button:hover { filter: brightness(.96); }
+    .ch-note { font-size: 10.5px; color: #8a8a8a; padding-left: 2px; }
+    #ch-input { display: flex; align-items: flex-end; gap: 6px; padding: 4px 4px 4px 10px; border-radius: 14px; background: rgba(255,255,255,.8); border: 0.5px solid rgba(0,0,0,.1); }
+    #ch-text { flex: 1; resize: none; border: none; outline: none; background: none; font: inherit; font-size: 12px; line-height: 1.45; max-height: 76px; padding: 3px 0; color: #222; }
+    #ch-send { flex: none; width: 24px; height: 24px; border-radius: 50%; border: none; background: #3a3a3a; color: #fff; font-size: 13px; cursor: pointer; }
+    #ch-send:disabled { opacity: .35; cursor: default; }
+    #character.lp-pop { animation: lp-pop .32s ease-out; }
+    @keyframes lp-pop { 0% { transform: scale(1); } 35% { transform: scale(.95, 1.04); } 70% { transform: scale(1.03, .98); } 100% { transform: scale(1); } }
+
+    #menu-ring { position: fixed; z-index: 29; -webkit-app-region: no-drag; }
+    .ring-item { position: fixed; padding: 0; border: none; background: transparent; cursor: pointer; transform-origin: 50% 100%; -webkit-app-region: no-drag; will-change: transform, left, top; }
+    .ring-item img, .ring-item svg { width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; }
+    .ring-item.front { filter: drop-shadow(0 4px 8px rgba(0,0,0,.18)); }
+    .ring-item.pop { animation: ring-in .32s cubic-bezier(.34,1.56,.64,1) both; }
+    @keyframes ring-in { from { opacity: 0; translate: 0 14px; } to { translate: 0 0; } }
+    #ring-track { position: fixed; border-radius: 50%; border: 1px solid rgba(255,255,255,.9); background: radial-gradient(closest-side, rgba(255,255,255,.0) 70%, rgba(255,255,255,.35)); box-shadow: 0 1px 0 rgba(0,0,0,.06), inset 0 -1px 0 rgba(0,0,0,.05); pointer-events: none; animation: ring-in .32s ease-out both; }
+    #ring-label { position: fixed; z-index: 52; transform: translateX(-50%); padding: 3px 10px; border-radius: 99px; background: var(--glass); border: 0.5px solid rgba(255,255,255,.85); box-shadow: 0 2px 8px rgba(0,0,0,.1); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); font-family: var(--font); font-size: 11px; color: #333; white-space: nowrap; pointer-events: none; }
+
     #character.notif-active {
       cursor: pointer;
     }
@@ -969,6 +1008,11 @@
     </div>
   </div>
   <div id="bubble"></div>
+  <div id="chat-card">
+    <div id="ch-head"><span>두기랑 얘기</span><button id="ch-dot" title="나눈 얘기를 복사하고 닷 대화를 열어요">닷 열기</button><button id="ch-close" title="닫기">✕</button></div>
+    <div id="ch-log"></div>
+    <div id="ch-input"><textarea id="ch-text" rows="1" placeholder="물어보거나 시켜 봐욥"></textarea><button id="ch-send" title="보내기">↑</button></div>
+  </div>
   <div id="mail-card">
     <button id="mail-close" aria-label="닫기">✕</button>
     <div id="mail-head"></div>
@@ -1341,9 +1385,7 @@
       }
       if (menuOpen) {
         menuOpen = false
-        if (menuIconBtn) { menuIconBtn.remove(); menuIconBtn = null }
-        if (blogIconBtn) { blogIconBtn.remove(); blogIconBtn = null }
-      if (planIconBtn) { planIconBtn.remove(); planIconBtn = null }
+        removeRing()
       }
       if (isBlogWaiting) hideBlogWaitingBubble()
       showBlogForm(imagePaths)
@@ -3264,9 +3306,6 @@
       if (sleepOn) playMotion('G2')
     })
 
-    let menuIconBtn = null
-    let blogIconBtn = null
-    let planIconBtn = null
 
     // 📅 하루 계획 아이콘: 두기 정수리 정중앙 위, 수첩과 같은 크기(높이 84), 두기와의 간격은 노트북·수첩과 같은 18px
     const PLAN_ICON = 84, PLAN_ICON_W = Math.round(84 * 366 / 414), MENU_GAP = 18
@@ -3287,12 +3326,11 @@
       }
       im.src = src
     })()
-    setInterval(() => document.body.classList.toggle('menu-open', !!planIconBtn), 150)
+    setInterval(() => document.body.classList.toggle('menu-open', !!ringEl), 150)
     // 메뉴 달력 → 하루 계획: 편지 없이 바로 상 펴고 앉아서 필기·차·과자, 카드를 닫으면 상 접고 대기
     function openPlanFromMenu() {
       menuOpen = false
-      for (const b of [menuIconBtn, blogIconBtn, planIconBtn]) if (b) b.remove()
-      menuIconBtn = blogIconBtn = planIconBtn = null
+      removeRing()
       openPlan()
       if (yptStudy || edge) { playMotion('F3', () => playMotion(getIdleMotion())); return }
       playMotion('F3', () => {
@@ -3301,6 +3339,254 @@
         wrReview()
       })
     }
+    // ── 두기 채팅 (꾹 누르기 / 메뉴 💬) ──
+    const chatCard = document.getElementById('chat-card'), chatLog = document.getElementById('ch-log')
+    const chatText = document.getElementById('ch-text'), chatSend = document.getElementById('ch-send')
+    let chatHistory = [], chatLastAt = 0, chatBusy = false
+    function onLongPress() {
+      characterEl.classList.remove('lp-pop'); void characterEl.offsetWidth; characterEl.classList.add('lp-pop')
+      setTimeout(() => characterEl.classList.remove('lp-pop'), 400)
+      if (menuOpen) { menuOpen = false; removeRing(); playMotion('F3', () => playMotion(getIdleMotion())) }
+      openChat()
+    }
+    function openChat() {
+      if (edge) { showBubble('아씨, 밖으로 꺼내 주면 얘기해욥!', 2500); return }
+      if (mailMode) closeMailCard(true)
+      if (chatCard.classList.contains('show')) { chatText.focus(); return }
+      if (Date.now() - chatLastAt > 30 * 60 * 1000) chatHistory = []   // 30분 지나면 새 대화
+      renderChat()
+      chatCard.classList.add('show')
+      setTimeout(() => chatText.focus(), 60)
+    }
+    function closeChat() {
+      chatCard.classList.remove('show')
+      if (chatBusy) { ipcRenderer.send('chat-cancel'); chatBusy = false }
+    }
+    function chatEl(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e }
+    function renderChat() {
+      chatLog.innerHTML = ''
+      if (!chatHistory.length) {
+        chatLog.appendChild(chatEl('div', 'ch-msg dugi', '아씨, 뭐 궁금해욥?\n계획 옮기기나 공부 시작도 시켜 줘욥'))
+        const sub = chatEl('div', 'ch-sub'), row = chatEl('div', 'ch-btns')
+        for (const q of ['오늘 할 일 뭐야?', '지금 뭐 하면 돼?', '이번 주 남은 거 알려줘']) {
+          const b = chatEl('button', 'ch-chip', q); b.addEventListener('click', (e) => { e.stopPropagation(); sendChat(q) }); row.appendChild(b)
+        }
+        sub.appendChild(row); chatLog.appendChild(sub)
+      }
+      chatHistory.forEach((m, idx) => {
+        chatLog.appendChild(chatEl('div', 'ch-msg ' + (m.role === 'user' ? 'me' : 'dugi'), m.text))
+        if (m.role !== 'dugi') return
+        const sub = chatEl('div', 'ch-sub')
+        if (m.actions && m.actions.length) {
+          const box = chatEl('div', 'ch-act' + (m.applied ? ' done' : ''))
+          box.textContent = m.actions.map(a => '· ' + a.label).join('\n') + (m.applied ? `\n${m.applied}` : '')
+          sub.appendChild(box)
+          if (!m.applied) {
+            const row = chatEl('div', 'ch-btns')
+            const yes = chatEl('button', 'pri', '웅'), no = chatEl('button', '', '아니')
+            yes.addEventListener('click', (e) => { e.stopPropagation(); applyChat(m) })
+            no.addEventListener('click', (e) => { e.stopPropagation(); m.applied = '안 바꿨어욥'; renderChat() })
+            row.append(yes, no); sub.appendChild(row)
+          }
+        }
+        if (m.memo) sub.appendChild(chatEl('div', 'ch-note', '📝 메모해 뒀어욥: ' + m.memo))
+        if (m.toDot && idx === chatHistory.length - 1) {
+          const row = chatEl('div', 'ch-btns'), b = chatEl('button', '', '닷이랑 얘기하기')
+          b.addEventListener('click', (e) => { e.stopPropagation(); chatToDot() }); row.appendChild(b); sub.appendChild(row)
+        }
+        if (sub.childNodes.length) chatLog.appendChild(sub)
+      })
+      if (chatBusy) chatLog.appendChild(chatEl('div', 'ch-msg dugi wait', '···'))
+      chatSend.disabled = chatBusy
+      chatLog.scrollTop = chatLog.scrollHeight
+    }
+    async function sendChat(text) {
+      text = (text || '').trim()
+      if (!text || chatBusy) return
+      const history = chatHistory.map(m => ({ role: m.role, text: m.text }))
+      chatHistory.push({ role: 'user', text })
+      chatText.value = ''; chatText.style.height = ''
+      chatBusy = true; chatLastAt = Date.now()
+      renderChat()
+      const r = await ipcRenderer.invoke('chat-ask', { history, text }).catch(() => null)
+      if (!chatBusy) return   // 닫는 사이 취소
+      chatBusy = false; chatLastAt = Date.now()
+      if (!r || !r.ok) chatHistory.push({ role: 'dugi', text: '아씨, 지금은 대답을 못 하겠어욥. 조금 뒤에 다시 물어봐 줘욥' })
+      else chatHistory.push({ role: 'dugi', text: r.reply, actions: r.actions || [], memo: r.memo, toDot: r.toDot })
+      renderChat()
+    }
+    async function applyChat(m) {
+      const done = [], study = []
+      for (const a of m.actions) {
+        const r = await ipcRenderer.invoke('chat-apply', a).catch(() => null)
+        if (r && r.study) study.push(r.study)
+        else done.push(r && r.ok !== false)
+      }
+      m.applied = done.length && done.every(Boolean) ? '바꿔 뒀어욥! 닷한테도 기록이 가요' : done.length ? '일부는 못 바꿨어욥' : '시작할게욥!'
+      renderChat()
+      if (mailMode === 'plan') renderMail()
+      if (study.length) { closeChat(); startTaskStudy({ subject: study[0].subject, title: study[0].title || study[0].subject }) }
+    }
+    async function chatToDot() {
+      const r = await ipcRenderer.invoke('chat-to-dot', chatHistory.map(m => ({ role: m.role, text: m.text })))
+      showBubble(r && r.opened ? '아씨, 나눈 얘기 복사해 뒀어욥!\n닷 대화에 붙여 넣어 줘욥' : '아씨, 복사는 해 뒀어욥!\n설정에 닷 대화 링크를 넣어 주면 바로 열어 줄게욥', 4500)
+    }
+    chatSend.addEventListener('click', (e) => { e.stopPropagation(); sendChat(chatText.value) })
+    chatText.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendChat(chatText.value) }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeChat() }
+    })
+    chatText.addEventListener('input', () => { chatText.style.height = ''; chatText.style.height = Math.min(76, chatText.scrollHeight) + 'px' })
+    document.getElementById('ch-close').addEventListener('click', (e) => { e.stopPropagation(); closeChat() })
+    document.getElementById('ch-dot').addEventListener('click', (e) => { e.stopPropagation(); chatToDot() })
+    chatCard.addEventListener('click', (e) => e.stopPropagation())
+
+    // ── 링 메뉴: 두기 머리 위에 비스듬한 고리, 좌우로 돌려서 정면 것을 누름 ──
+    const CHAT_ICON_SVG = `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="cb" cx="38%" cy="30%" r="75%"><stop offset="0" stop-color="#fffefb"/><stop offset=".65" stop-color="#f6efe4"/><stop offset="1" stop-color="#e3d6c4"/></radialGradient><radialGradient id="cd" cx="35%" cy="30%" r="70%"><stop offset="0" stop-color="#a8dcb6"/><stop offset="1" stop-color="#6fae83"/></radialGradient><filter id="cs" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="3" stdDeviation="2.5" flood-color="#8a7560" flood-opacity=".35"/></filter></defs><g filter="url(#cs)"><path d="M50 16c-21 0-37 12.5-37 29 0 9.5 5.6 17.8 14.4 23l-3.6 13.4 14.6-8.6c3.7.9 7.6 1.3 11.6 1.3 21 0 37-12.6 37-29.1S71 16 50 16z" fill="url(#cb)"/></g><circle cx="35" cy="45" r="6" fill="url(#cd)"/><circle cx="50" cy="45" r="6" fill="url(#cd)"/><circle cx="65" cy="45" r="6" fill="url(#cd)"/><ellipse cx="38" cy="27" rx="12" ry="4.5" fill="#fff" opacity=".7" transform="rotate(-12 38 27)"/></svg>`
+    const RING_ITEMS = [
+      { key: 'plan', label: '하루 계획', src: 'assets/icons/plan-calendar.png', w: PLAN_ICON_W, h: PLAN_ICON, act: () => openPlanFromMenu() },
+      { key: 'laptop', label: '잠자기 방지', src: 'assets/icons/starlight-open.png', w: 120, h: 120, pad: 18, act: () => onKeepWorkingClick() },
+      { key: 'chat', label: '두기랑 얘기', svg: CHAT_ICON_SVG, w: 76, h: 76, act: () => { menuOpen = false; removeRing(); playMotion('F3', () => playMotion(getIdleMotion())); openChat() } },
+      { key: 'blog', label: '블로그', src: 'assets/icons/blog-menu.png', w: BLOG_ICON_W, h: BLOG_ICON_H, act: () => onBlogMenuClick() },
+    ]
+    const RING_RX = 98, RING_RY = 26
+    let ringEl = null, ringAngle = 0, ringTarget = 0, ringRaf = 0, ringNodes = [], ringLabel = null, ringTrack = null
+    let lastRingIndex = 0   // 마지막으로 정면이던 것 — 다음에 열 때 그대로
+    function ringBase() {
+      const scale = characterEl.offsetWidth / 512
+      const top = headTopCache ? headTopCache.y : 60
+      return { cx: characterEl.offsetLeft + 256 * scale, bottom: characterEl.offsetTop + top * scale - MENU_GAP - MENU_SPACE + 4 }
+    }
+    function ringFrontIndex() { const n = RING_ITEMS.length; return ((Math.round(ringTarget) % n) + n) % n }
+    function ringLayout() {
+      if (!ringEl) return
+      const { cx, bottom } = ringBase(), n = RING_ITEMS.length
+      ringNodes.forEach((node, i) => {
+        const it = RING_ITEMS[i]
+        const th = (i - ringAngle) * 2 * Math.PI / n
+        const depth = (Math.cos(th) + 1) / 2   // 1 정면, 0 뒤
+        const sc = 0.5 + 0.5 * depth
+        const x = cx + RING_RX * Math.sin(th)
+        const b = bottom - (1 - depth) * RING_RY * 2 + (it.pad || 0) * sc
+        node.style.left = `${x - it.w / 2}px`
+        node.style.top = `${b - it.h}px`
+        node.style.transform = `scale(${sc.toFixed(3)})`
+        node.style.opacity = (0.3 + 0.7 * depth).toFixed(2)
+        node.style.zIndex = String(30 + Math.round(depth * 20))
+        node.style.filter = depth < 0.6 ? `blur(${((0.6 - depth) * 2).toFixed(1)}px) saturate(${(0.6 + depth * 0.6).toFixed(2)})` : ''
+        node.classList.toggle('front', i === ringFrontIndex())
+      })
+      if (ringTrack) {
+        ringTrack.style.left = `${cx - RING_RX - 14}px`; ringTrack.style.width = `${(RING_RX + 14) * 2}px`
+        ringTrack.style.top = `${bottom - RING_RY * 2 - 8}px`; ringTrack.style.height = `${RING_RY * 2 + 20}px`
+      }
+      if (ringLabel) {
+        ringLabel.textContent = RING_ITEMS[ringFrontIndex()].label
+        ringLabel.style.left = `${cx}px`
+        ringLabel.style.top = `${bottom - RING_RY * 2 - 112}px`
+      }
+    }
+    function ringAnimate() {
+      cancelAnimationFrame(ringRaf)
+      const step = () => {
+        const d = ringTarget - ringAngle
+        ringAngle = Math.abs(d) < 0.002 ? ringTarget : ringAngle + d * 0.22
+        ringLayout()
+        if (ringAngle !== ringTarget && ringEl) ringRaf = requestAnimationFrame(step)
+      }
+      ringRaf = requestAnimationFrame(step)
+    }
+    function ringRotate(steps) { ringTarget = Math.round(ringTarget) + steps; ringAnimate() }
+    function ringGoTo(i) {   // 가까운 쪽으로 돌기
+      const n = RING_ITEMS.length
+      let d = ((i - Math.round(ringTarget)) % n + n) % n
+      if (d > n / 2) d -= n
+      ringRotate(d)
+    }
+    function ringActivate() {
+      if (menuAnimating || !ringEl) return
+      lastRingIndex = ringFrontIndex()
+      RING_ITEMS[lastRingIndex].act()
+    }
+    function buildRing() {
+      removeRing()
+      ringEl = document.createElement('div'); ringEl.id = 'menu-ring'
+      const { cx, bottom } = ringBase()
+      ringEl.style.left = `${cx - 150}px`; ringEl.style.top = `${bottom - RING_RY * 2 - 116}px`
+      ringEl.style.width = '300px'; ringEl.style.height = `${RING_RY * 2 + 132}px`
+      document.body.appendChild(ringEl)
+      ringNodes = RING_ITEMS.map((it, i) => {
+        const b = document.createElement('button'); b.className = 'ring-item'; b.title = it.label
+        b.style.width = `${it.w}px`; b.style.height = `${it.h}px`
+        if (it.svg) b.innerHTML = it.svg
+        else { const im = document.createElement('img'); im.src = it.src; im.draggable = false; b.appendChild(im) }
+        b.addEventListener('click', (e) => {
+          e.stopPropagation()
+          if (ringDragMoved) return
+          if (i === ringFrontIndex()) ringActivate(); else ringGoTo(i)
+        })
+        document.body.appendChild(b)
+        return b
+      })
+      ringLabel = document.createElement('div'); ringLabel.id = 'ring-label'; document.body.appendChild(ringLabel)
+      ringTrack = document.createElement('div'); ringTrack.id = 'ring-track'; ringEl.appendChild(ringTrack)
+      ringAngle = ringTarget = lastRingIndex
+      ringLayout()
+      ringEl.classList.add('pop'); ringNodes.forEach(nd => nd.classList.add('pop'))
+    }
+    function removeRing() {
+      cancelAnimationFrame(ringRaf)
+      if (ringEl) { lastRingIndex = ringFrontIndex(); ringEl.remove() }
+      ringNodes.forEach(nd => nd.remove()); ringNodes = []
+      if (ringLabel) ringLabel.remove()
+      ringEl = null; ringLabel = null; ringTrack = null
+    }
+    // 링 위치에서 집기 모션을 시작하도록 정면 아이콘의 자리 (정면일 때만)
+    function ringFrontPos(key) {
+      if (!ringEl) return null
+      const i = RING_ITEMS.findIndex(x => x.key === key)
+      if (i !== ringFrontIndex()) return null
+      const r = ringNodes[i].getBoundingClientRect()
+      return { left: r.left, top: r.top }
+    }
+    // 돌리기: 트랙패드 좌우 스크롤·휠, 끌기, ←/→
+    let ringWheelAcc = 0, ringWheelAt = 0, ringDrag = null, ringDragMoved = false
+    document.addEventListener('wheel', (e) => {
+      if (!ringEl || menuAnimating) return
+      const v = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY
+      const now = Date.now()
+      if (now - ringWheelAt > 260) ringWheelAcc = 0
+      ringWheelAt = now
+      ringWheelAcc += v
+      if (Math.abs(ringWheelAcc) >= 34) { ringRotate(ringWheelAcc > 0 ? 1 : -1); ringWheelAcc = 0; ringWheelAt = now + 120 }
+    }, { passive: true })
+    document.addEventListener('mousedown', (e) => {
+      ringDragMoved = false
+      if (!ringEl || e.button !== 0) return
+      if (!ringEl.contains(e.target) && !ringNodes.some(nd => nd.contains(e.target))) return
+      ringDrag = { x: e.clientX, start: ringTarget }
+    }, true)
+    document.addEventListener('mousemove', (e) => {
+      if (!ringDrag || !ringEl) return
+      const dx = e.clientX - ringDrag.x
+      if (Math.abs(dx) > 5) ringDragMoved = true
+      if (!ringDragMoved) return
+      cancelAnimationFrame(ringRaf)
+      ringAngle = ringDrag.start - dx / 80
+      ringLayout()
+    })
+    document.addEventListener('mouseup', () => {
+      if (!ringDrag) return
+      ringDrag = null
+      if (ringDragMoved) { ringTarget = Math.round(ringAngle); ringAnimate(); setTimeout(() => { ringDragMoved = false }, 0) }
+    })
+    document.addEventListener('keydown', (e) => {
+      if (!ringEl || menuAnimating) return
+      if (e.key === 'ArrowLeft') { e.preventDefault(); ringRotate(-1) }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); ringRotate(1) }
+      else if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); ringActivate() }
+    })
+
     function computePlanIconPosition() {
       const scale = characterEl.offsetWidth / 512
       const top = headTopCache ? headTopCache.y : 60
@@ -3315,50 +3601,7 @@
       menuAnimating = true
       menuOpen = true
       playMotion('F1', () => {
-        // 맥북(오른쪽)
-        menuIconBtn = document.createElement('button')
-        menuIconBtn.id = 'menu-icon-btn'
-        const img = document.createElement('img')
-        img.id = 'keep-working-icon'
-        img.src = 'assets/icons/starlight-open.png'
-        img.draggable = false
-        menuIconBtn.appendChild(img)
-        const pos = computeMenuIconPosition()
-        menuIconBtn.style.left = `${pos.left}px`
-        menuIconBtn.style.top  = `${pos.top}px`
-        document.body.appendChild(menuIconBtn)
-        menuIconBtn.addEventListener('click', onKeepWorkingClick)
-
-        // 수첩(왼쪽)
-        blogIconBtn = document.createElement('button')
-        blogIconBtn.id = 'menu-icon-btn'
-        blogIconBtn.style.cssText = `position:fixed; width:${BLOG_ICON_W}px; height:${BLOG_ICON_H}px; background:transparent; border:none; padding:0; cursor:pointer; -webkit-app-region:no-drag;`
-        const blogImg = document.createElement('img')
-        blogImg.src = 'assets/icons/blog-menu.png'
-        blogImg.draggable = false
-        blogImg.style.cssText = `width:${BLOG_ICON_W}px; height:${BLOG_ICON_H}px; object-fit:contain; display:block;`
-        blogIconBtn.appendChild(blogImg)
-        const bpos = computeBlogIconPosition()
-        blogIconBtn.style.left = `${bpos.left}px`
-        blogIconBtn.style.top  = `${bpos.top}px`
-        document.body.appendChild(blogIconBtn)
-        blogIconBtn.addEventListener('click', onBlogMenuClick)
-
-        // 달력(정수리 위) — 하루 계획
-        planIconBtn = document.createElement('button')
-        planIconBtn.id = 'menu-icon-btn'
-        planIconBtn.style.cssText = `position:fixed; width:${PLAN_ICON_W}px; height:${PLAN_ICON}px; background:transparent; border:none; padding:0; cursor:pointer; -webkit-app-region:no-drag;`
-        const planImg = document.createElement('img')
-        planImg.src = 'assets/icons/plan-calendar.png'
-        planImg.draggable = false
-        planImg.style.cssText = `width:${PLAN_ICON_W}px; height:${PLAN_ICON}px; object-fit:contain; display:block;`
-        planIconBtn.appendChild(planImg)
-        const ppos = computePlanIconPosition()
-        planIconBtn.style.left = `${ppos.left}px`
-        planIconBtn.style.top = `${ppos.top}px`
-        document.body.appendChild(planIconBtn)
-        planIconBtn.addEventListener('click', (e) => { e.stopPropagation(); openPlanFromMenu() })
-
+        buildRing()
         menuAnimating = false
         playMotion('F2')
       })
@@ -3367,9 +3610,7 @@
     function closeMenu() {
       if (!menuOpen) return
       menuOpen = false
-      if (menuIconBtn) { menuIconBtn.remove(); menuIconBtn = null }
-      if (blogIconBtn) { blogIconBtn.remove(); blogIconBtn = null }
-      if (planIconBtn) { planIconBtn.remove(); planIconBtn = null }
+      removeRing()
       playMotion('F3', () => {
         playMotion(getIdleMotion())
       })
@@ -3381,10 +3622,8 @@
       menuOpen = false
 
       // 버튼 제거 전 위치 저장 → held icon 초기 위치에 사용
-      const menuPos = computeMenuIconPosition()
-      if (menuIconBtn) { menuIconBtn.remove(); menuIconBtn = null }
-      if (blogIconBtn) { blogIconBtn.remove(); blogIconBtn = null }
-      if (planIconBtn) { planIconBtn.remove(); planIconBtn = null }
+      const menuPos = ringFrontPos('laptop') || computeMenuIconPosition()
+      removeRing()
 
       const grabMotion = manifest.motions.find(m => m.id === 'G0')
       const pickup = grabMotion && grabMotion.pickup
@@ -3479,6 +3718,7 @@
 
     let imagePickerOpen = false
     let clickTimer = null
+    let longPressTimer = null
     async function handleCharacterClick() {
       if (currentNotif) return   // 우편함 카드는 줄마다 골라야 닫힘
       if (menuAnimating) return
@@ -3510,18 +3750,28 @@
       isCharDragging = false
       charMouseStart = { x: e.clientX, y: e.clientY }
       e.preventDefault()
+      // 꾹 누르기(0.5초, 안 움직임) → 두기랑 얘기
+      clearTimeout(longPressTimer)
+      longPressTimer = setTimeout(() => {
+        if (!charMouseStart || isCharDragging) return
+        charMouseStart = null
+        if (clickTimer) { clearTimeout(clickTimer); clickTimer = null }
+        onLongPress()
+      }, 500)
     })
 
     document.addEventListener('mousemove', (e) => {
       if (!charMouseStart) return
       const dist = Math.hypot(e.clientX - charMouseStart.x, e.clientY - charMouseStart.y)
       if (dist >= 6) {
+        clearTimeout(longPressTimer)
         isCharDragging = true
         ipcRenderer.send('drag-window', { dx: e.movementX, dy: e.movementY })
       }
     })
 
     document.addEventListener('mouseup', (e) => {
+      clearTimeout(longPressTimer)
       if (!charMouseStart) return
       const wasClick = !isCharDragging
       charMouseStart = null
@@ -3540,7 +3790,7 @@
 
     // 외부 클릭/ESC로 메뉴 닫기
     document.addEventListener('click', (e) => {
-      if (menuOpen && e.target !== characterEl && (!menuIconBtn || !menuIconBtn.contains(e.target)) && (!blogIconBtn || !blogIconBtn.contains(e.target)) && (!planIconBtn || !planIconBtn.contains(e.target))) closeMenu()
+      if (menuOpen && e.target !== characterEl && (!ringEl || !ringEl.contains(e.target))) closeMenu()
       if (actionBubble.style.display !== 'none' && !actionBubble.contains(e.target) && e.target !== characterEl) closeActionBubble()
     })
     document.addEventListener('keydown', (e) => {
@@ -3842,9 +4092,7 @@
       if (!res || !res.side || edge) return
       if (menuOpen) {   // 메뉴 아이콘은 숨기 전에 치움
         menuOpen = false
-        if (menuIconBtn) { menuIconBtn.remove(); menuIconBtn = null }
-        if (blogIconBtn) { blogIconBtn.remove(); blogIconBtn = null }
-      if (planIconBtn) { planIconBtn.remove(); planIconBtn = null }
+        removeRing()
       }
       if (wrActive) { wrSeq++; wrActive = false; weeklyReading = false; wrClearFx(); characterEl.classList.remove('wr-walk'); characterEl.style.transform = '' }
       const side = res.side, wa = res.workArea
@@ -4125,10 +4373,8 @@
       if (menuAnimating) return
       menuAnimating = true
       menuOpen = false
-      const restPos = computeBlogIconPosition()
-      if (menuIconBtn) { menuIconBtn.remove(); menuIconBtn = null }
-      if (blogIconBtn) { blogIconBtn.remove(); blogIconBtn = null }
-      if (planIconBtn) { planIconBtn.remove(); planIconBtn = null }
+      const restPos = ringFrontPos('blog') || computeBlogIconPosition()
+      removeRing()
       isIdle = false
       pickUpNotebook(restPos, () => {
         menuAnimating = false
