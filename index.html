@@ -3471,7 +3471,7 @@
     // ── 링 메뉴: 두기 머리 위에 비스듬한 고리, 좌우로 돌려서 정면 것을 누름 ──
     const RING_ITEMS = [
       { key: 'plan', label: '하루 계획', src: 'assets/icons/plan-calendar.png', w: PLAN_ICON_W, h: PLAN_ICON, act: () => openPlanFromMenu() },
-      { key: 'laptop', label: '잠자기 방지', src: 'assets/icons/starlight-open.png', w: 120, h: 120, pad: 18, act: () => onKeepWorkingClick() },
+      { key: 'laptop', label: '잠자기 방지', src: 'assets/icons/starlight-open.png', w: 120, h: 120, pad: 18, artTop: 26, act: () => onKeepWorkingClick() },
       { key: 'chat', label: '두기랑 얘기', src: 'assets/icons/chat-ring.png', w: 84, h: Math.round(84 * 379 / 424), act: () => { menuOpen = false; removeRing(); playMotion('F3', () => playMotion(getIdleMotion())); openChat() } },
       { key: 'blog', label: '블로그', src: 'assets/icons/blog-ring.png', w: 104, h: Math.round(104 * 281 / 424), act: () => onBlogMenuClick() },
     ]
@@ -3509,7 +3509,8 @@
       if (ringLabel) {
         ringLabel.textContent = RING_ITEMS[ringFrontIndex()].label
         ringLabel.style.left = `${cx}px`
-        ringLabel.style.top = `${bottom - RING_RY * 2 - 112}px`
+        const f = RING_ITEMS[ringFrontIndex()]
+        ringLabel.style.top = `${bottom - f.h + (f.pad || 0) + (f.artTop || 0) - 26}px`   // 정면 아이콘 그림 바로 위
       }
     }
     function ringAnimate() {
