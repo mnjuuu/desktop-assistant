@@ -232,3 +232,49 @@ I-Class·메일에 직접 접속하지 않아. 응답(`receipts/`) 규칙과 파
 ```
 - **노션에서 지우기·옮기기는 닷이 해 줘.** 다음 확정본을 다시 보낼 땐 지운 항목은 빼고, 옮긴 항목은 새 날짜·칸에 넣어 줘 (같은 `id` 유지).
 
+
+### 5-8. 목표 지키기 — 확정본에 더할 선택 항목 (없으면 두기는 지금처럼 표시만 해)
+두기가 목표일(1회독·문제풀이 완료)을 지키도록 낮에 한 번 챙기고, 밤엔 밀린 일 하나의 변경안을 보여 주려고 써. **추측해서 넣지 말고 근거가 있을 때만** 넣어 줘.
+
+```json
+{
+  "schemaVersion": 1, "kind": "weekly-plan", "weekId": "2026-W49", "weekStart": "2026-11-30", "confirmedAt": "...",
+  "goals": [
+    { "goalId": "ai-1st", "title": "인공지능개론 1회독", "targetDate": "2026-12-05" },
+    { "goalId": "nlp-1st", "title": "자연어처리 1회독", "targetDate": "2026-12-04" }
+  ],
+  "days": {
+    "2026-11-30": {
+      "studySlots": {
+        "morning":   { "minutes": 60 },
+        "evening":   { "minutes": 40 }
+      },
+      "evening": [
+        { "id": "w49-mon-evening-2", "title": "인공지능개론 05강 6번", "detail": "...",
+          "goalId": "ai-1st", "subject": "인공지능개론", "sequenceId": "ai-lec05", "seq": 6,
+          "estimatedMinutes": 25, "priority": "P1", "notionBlockId": "..." }
+      ]
+    },
+    "2026-12-06": { "studySlots": { "afternoon": { "minutes": 60, "reserve": true } } }
+  }
+}
+```
+
+| 칸 | 어디 | 뜻 |
+|---|---|---|
+| `goals[]` | 맨 위 | `goalId`·`title`·`targetDate`(YYYY-MM-DD). 큰 목표만 (1회독 완료, 문제풀이 완료 등) |
+| `studySlots` | 날짜마다 | 칸(`morning`/`afternoon`/`evening`)별 **공부에 쓸 수 있는 분**. 할 일을 옮겨도 칸 길이는 안 바뀜. 이동·식사·근로 중 틈·다른 일정 대비 시간·수면(목표 7.5시간, 최소 7시간)은 빼고 적어 줘 |
+| `reserve: true` | studySlots 칸 | 사용자가 일부러 비워 둔 **예비 칸**. 밀린 일을 넣을 때만 씀 |
+| `goalId` | 할 일 | 그 할 일이 속한 목표 (해당할 때만) |
+| `subject` | 할 일 | **열품타 과목 이름 그대로** (예: 오소응, 인공지능개론). 낮 알림의 [지금 시작]이 이 과목으로 열품타를 켜 |
+| `sequenceId` + `seq` | 할 일 | 순서가 있는 묶음만 (예: 같은 강의의 5.6 → 5.7). 밀 때 이 순서를 지켜. 과제 제출·독립 복습엔 넣지 마 |
+| `estimatedMinutes` | 할 일 | 예상 분 |
+| `priority` | 할 일 | `P1`~`P3` |
+| `dueBy` + `dueKind` | 할 일 | 근거 있을 때만. `hard` = 실제 마감(두기가 절대 안 옮김) / `target` = 공부 목표일 |
+
+두기가 하는 일과 receipts
+- 하루 계획 맨 위: 목표마다 `인공지능개론 1회독 · 토 · 약 20분 부족` / `여유 있음`
+- 낮: 이 칸을 놓치면 목표 여유가 없어지는 할 일이 시작 기록 없이 남았을 때 칸마다 한 번 [지금 시작]/[20분 뒤]/[이미 했어]
+- 공부를 멈출 때 진행 정도([안 함]/[절반]/[거의]/[다 했어])를 묻고 남은 분은 실제 공부 시간으로 계산 → receipts `action: "plan-progress"` `{ weekId, planItemId, progress: "none"|"half"|"almost"|"done", studiedMinutes, remainingMinutes }`
+- 밤: 밀린 일 중 영향 큰 것 하나만 변경안 → 사용자가 고른 대로 `plan-move` (5-6절) 또는 미배정 `action: "plan-unassign"` `{ weekId, planItemId, remainingMinutes }`. **미배정은 일요일 계획 때 다시 넣어 줘.** 범위를 나누면 `plan-split` `{ weekId, planItemId, parts: [{ title, minutes, to: { date, slot } | null }] }`
+- 사용자가 누르기 전엔 아무것도 안 바꿔. `hard` 마감은 안 옮겨.
