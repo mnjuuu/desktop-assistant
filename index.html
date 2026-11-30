@@ -3008,7 +3008,7 @@
       playMotion('C5', async () => {
         let result = null, ok = 0, firstUrl = null, lastErr = null
         for (const n of notes) {   // PDF마다 페이지 하나
-          const r = await ipcRenderer.invoke('create-notion-note', { subjectPageId: subject.pageId, title: n.title, markdownContent: n.markdownContent })
+          const r = await ipcRenderer.invoke('create-notion-note', { subjectPageId: subject.pageId, title: n.title, markdownContent: n.markdownContent, outputPath: n.outputPath })   // 성공하면 md는 휴지통으로
           if (r.success) { ok++; firstUrl = firstUrl || r.url } else lastErr = r
         }
         result = ok === notes.length ? { success: true, url: firstUrl } : ok ? { success: true, url: firstUrl, some: `${notes.length}개 중 ${ok}개만 올라갔어욥` } : lastErr
@@ -3042,6 +3042,7 @@
 
     document.getElementById('btn-skip-notion').addEventListener('click', () => {
       hideSubjectPicker()
+      for (const n of (Array.isArray(pendingNote) ? pendingNote : pendingNote ? [pendingNote] : [])) ipcRenderer.send('note-skip', n.outputPath)   // 안 올림 — 파일은 남김
       pendingNote = null
       playMotion('D1', () => { isIdle = true; playMotion(getIdleMotion()) })
     })
@@ -3063,6 +3064,47 @@
       showBubble('아씨, 다 됐어욥!\n노션에 올릴게욥~', 4000)
       playMotion('C5', () => { showSubjectPicker() }, 2.5)
     })
+
+    // 켤 때: 저번에 끊긴 PDF 정리는 이어서, 정리는 됐는데 못 올린 노트는 노션에 올리고 성공하면 md 삭제
+    async function resumeNotes() {
+      if (!isIdle || yptStudy || edge || menuOpen || mailMode) { setTimeout(resumeNotes, 30000); return }
+      const r = await ipcRenderer.invoke('note-resume-get').catch(() => null)
+      if (!r) return
+      if (r.pending.length) {
+        isIdle = false
+        showBubble(`아씨, 저번에 못 올린 노트가 ${r.pending.length}개 있어욥!\n노션에 이어서 올릴게욥`, 4000)
+        startTimer()
+        playMotion('C3')   // PDF 작업과 같은 모션: 작업 중 → 끝나면 완료(D1)·실패(D3)
+        const subjects = await ipcRenderer.invoke('get-notion-subjects').catch(() => []) || []
+        const norm = (x) => String(x || '').replace(/\s+/g, '')
+        const unmatched = []
+        let ok = 0, firstUrl = null
+        for (const n of r.pending) {   // 과목은 노트가 있는 폴더 이름으로 (예: 오픈소스응용프로그래밍)
+          const sub = subjects.find(sj => norm(sj.name) === norm(n.folder)) || subjects.find(sj => norm(n.folder).includes(norm(sj.name)) || norm(sj.name).includes(norm(n.folder)))
+          if (!sub) { unmatched.push(n); continue }
+          const res = await ipcRenderer.invoke('create-notion-note', { subjectPageId: sub.pageId, title: n.title, markdownContent: n.markdownContent, outputPath: n.outputPath })
+          if (res.success) { ok++; firstUrl = firstUrl || res.url }
+        }
+        stopTimer()
+        if (unmatched.length) {   // 폴더로 과목을 못 정한 건 직접 고르기
+          pendingNote = unmatched
+          playMotion('C5', () => {}, 2.5)
+          showBubble(`아씨, ${ok ? ok + '개는 올렸어욥! ' : ''}나머지 ${unmatched.length}개는\n어느 과목에 올릴까욥?`, 4000)
+          showSubjectPicker()
+        } else {
+          const back = () => { isIdle = true; playMotion(getIdleMotion()) }
+          if (ok) playMotion('D1', back); else playMotion(manifest.motions.some(m => m.id === 'D3') ? 'D3' : getIdleMotion(), back)
+          showBubble(ok === r.pending.length ? `아씨, 못 올린 노트 ${ok}개 다 올렸어욥!` : `아씨, ${r.pending.length}개 중 ${ok}개만 올라갔어욥...\n나머진 다음에 다시 해볼게욥`, 4500)
+        }
+        if (r.job) setTimeout(() => resumeNotes(), 8000)   // 끊긴 정리는 그다음에
+        return
+      }
+      if (r.job) {
+        showBubble('아씨, 저번에 PDF 정리하다 끊겼어욥!\n이어서 할게욥', 3500)
+        setTimeout(() => processPDFs(r.job.pdfPaths), 1500)
+      }
+    }
+    setTimeout(resumeNotes, 8000)
 
     ipcRenderer.on('process-error', () => {
       if (pdfQueue) {   // 따로 만들기 중 하나가 실패하면 그건 건너뛰고 다음 PDF로

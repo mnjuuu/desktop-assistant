@@ -804,7 +804,8 @@ app.whenReady().then(() => {
   if (config.mailboxFolder) startMailboxWatcher(config.mailboxFolder)
 })
 
-app.on('before-quit', () => focusPile?.shutdown())
+let appQuitting = false
+app.on('before-quit', () => { appQuitting = true; focusPile?.shutdown() })
 ipcMain.on('quit-app', () => app.quit())
 
 ipcMain.on('drag-window', (event, { dx, dy }) => {
@@ -1710,7 +1711,27 @@ ipcMain.handle('fetch-notion-subjects', async () => {
   return { success: true, subjects: subjects.length > 0 ? subjects : DEFAULT_SUBJECTS }
 })
 
-ipcMain.handle('create-notion-note', async (event, { subjectPageId, title, markdownContent }) => {
+// 못 올린 노트 정리: 성공하면 md를 휴지통으로 (실패하면 남겨 두고 다음에 다시)
+function settleNote(outputPath, uploaded) {
+  if (!outputPath) return
+  const st = loadState()
+  st.pendingNotes = (st.pendingNotes || []).filter(n => n.outputPath !== outputPath)
+  saveState(st)
+  if (uploaded) shell.trashItem(outputPath).catch(() => {})
+}
+ipcMain.on('note-skip', (event, outputPath) => settleNote(outputPath, false))   // 노션 건너뛰기 — 파일은 남김
+// 켤 때: 끊긴 PDF 작업 / 정리는 됐는데 못 올린 노트
+ipcMain.handle('note-resume-get', () => {
+  const st = loadState()
+  const job = st.pdfJob && (st.pdfJob.pdfPaths || []).every(p => fs.existsSync(p)) ? st.pdfJob : null
+  const pending = (st.pendingNotes || []).filter(n => fs.existsSync(n.outputPath)).map(n => {
+    const folder = path.basename(path.dirname(n.outputPath))
+    return { ...n, folder, markdownContent: fs.readFileSync(n.outputPath, 'utf8') }
+  })
+  if (!job && st.pdfJob) { delete st.pdfJob; saveState(st) }
+  return { job, pending }
+})
+ipcMain.handle('create-notion-note', async (event, { subjectPageId, title, markdownContent, outputPath }) => {
   const config = loadConfig()
   const token = config.notionToken
   if (!token) return { success: false, error: 'no_token' }
@@ -1731,12 +1752,14 @@ ipcMain.handle('create-notion-note', async (event, { subjectPageId, title, markd
     const r = await notionRequest('PATCH', `blocks/${pageId}/children`, { children: blocks.slice(i, i + 100) }, token)
     if (r.object === 'error') return { success: false, error: r.message, partial: true, url: result.url }
   }
+  settleNote(outputPath, true)
   return { success: true, url: result.url, id: pageId }
 })
 
 ipcMain.handle('open-url', (event, url) => { shell.openExternal(url) })
 
 ipcMain.handle('cancel-pdf', () => {
+  { const st = loadState(); delete st.pdfJob; saveState(st) }   // 직접 취소한 건 이어하지 않음
   if (currentPdfChild) {
     currentPdfChild.kill()
     currentPdfChild = null
@@ -1762,6 +1785,7 @@ ipcMain.on('process-pdfs', (event, pdfPaths) => {
   const outputDir = path.dirname(pdfPaths[0])
   const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
   const outputPath = path.join(outputDir, `lecture-note-${timestamp}.md`)
+  { const st = loadState(); st.pdfJob = { pdfPaths, startedAt: new Date().toISOString() }; saveState(st) }   // 끊기면 다음에 켤 때 이어서
 
   const env = { ...process.env, ANTHROPIC_API_KEY: '' }
   delete env.CLAUDECODE
@@ -1842,6 +1866,7 @@ ipcMain.on('process-pdfs', (event, pdfPaths) => {
 
     if (code !== 0 || !finalResult.trim()) {
       console.error(`[PDF] claude 종료 코드: ${code}, 결과 길이: ${finalResult.length}`)
+      if (!appQuitting) { const st = loadState(); delete st.pdfJob; saveState(st) }   // 두기가 꺼지면서 끊긴 것만 다음에 이어서
       sendToRenderer('process-error')
       return
     }
@@ -1851,6 +1876,7 @@ ipcMain.on('process-pdfs', (event, pdfPaths) => {
     t(`MD 저장 완료 — ${outputPath}`)
 
     const noteTitle = path.basename(pdfPaths[0], '.pdf')
+    { const st = loadState(); delete st.pdfJob; st.pendingNotes = [...(st.pendingNotes || []).filter(n => n.outputPath !== outputPath), { outputPath, title: noteTitle, createdAt: new Date().toISOString() }]; saveState(st) }
     sendToRenderer('process-done', { outputPath, title: noteTitle, markdownContent: finalResult })
   })
 })
