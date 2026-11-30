@@ -436,6 +436,25 @@
     .nextbox { margin: 8px 0 4px !important; padding: 10px 11px !important; border-radius: 12px !important; }
     .nextt { font-size: 13px !important; }
     #mail-card .msec { margin-top: 11px; }
+    /* 하루 계획 카드 간격 — 시안과 같게 */
+    #mail-card.planmode { padding: 14px 14px 12px; border-radius: 16px; }
+    #mail-card.planmode #mail-close { top: 10px; right: 10px; }
+    #mail-card.planmode #mail-head.phead { margin-bottom: 2px; }
+    #mail-card.planmode .nextbox { margin: 12px 0 2px !important; padding: 12px 13px !important; }
+    #mail-card.planmode .nextk { font-size: 10.5px; margin-bottom: 2px; }
+    #mail-card.planmode .msec { margin: 16px 0 6px; font-size: 11px; color: #999; font-weight: 400; }
+    #mail-card.planmode .pit { padding: 7px 0; gap: 10px; }
+    #mail-card.planmode .pit .pck { margin-top: 0; align-self: center; }
+    #mail-card.planmode .pbarc { height: 15px; }
+    #mail-card.planmode .pextra { margin: 4px 0 2px 23px; }
+    #mail-card.planmode .riskbox { margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; }
+    #mail-card.planmode .risktxt { font-size: 12px; }
+    #mail-card.planmode .riskopt { padding: 6px 10px; }
+    #mail-card.planmode .subchips { margin: 10px 0 0; gap: 6px; }
+    #mail-card.planmode .subchip { padding: 5px 11px; font-size: 11px; }
+    #mail-card.planmode .pfoot { margin-top: 14px; padding-top: 10px; font-size: 11px; }
+    #mail-card.planmode .pslot { padding: 8px 2px 6px; }
+    #mail-card.planmode .subkv { gap: 8px 10px; margin-top: 14px; }
     .dpbar { display: flex; align-items: center; gap: 8px; margin: 2px 0 6px; }
     .dpbadge { font-size: 10.5px; padding: 2px 8px; border-radius: 99px; background: rgba(232,131,58,.14); color: #a5551c; }
     .dpbar .asave { margin-left: auto; padding: 2px 12px; font-size: 11px; }
@@ -2925,6 +2944,7 @@
       planPickAnchor = null
       if (mailMode !== 'plan') { const f = document.getElementById('mp-float'); if (f) f.remove() }
       mailCard.classList.toggle('locked', mailMode === 'plan-arrived')   // 웅/아니 고를 때까지 닫기 없음
+      mailCard.classList.toggle('planmode', mailMode === 'plan' || mailMode === 'subject')   // 하루 계획은 여백 넉넉히 (시안 간격)
       mailList.innerHTML = ''
       mailMore.style.display = 'none'
       mailFootText.textContent = ''
