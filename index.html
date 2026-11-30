@@ -4812,7 +4812,7 @@
       applyYptFocus(res)
       isIdle = false
       document.body.classList.add('studying')
-      document.getElementById('study-subject').textContent = yptStudy.subject || '과목 확인 중'
+      document.getElementById('study-subject').textContent = yptStudy.subject || '공부 중'
       setStudyColor()
       studyWidgetEl.classList.add('show')
       lastStudyText = ''
@@ -4894,7 +4894,11 @@
       beginStudyMode(s.name, s.seconds, res)
       if (pendingStudyTask && yptStudy) { yptStudy.task = pendingStudyTask; pendingStudyTask = null }   // ③ 이 공부가 어떤 할 일인지
       const rest = restText(res)
-      showBubble(rest ? `아씨, ${rest} 쉬고 왔어욥!\n${s.name} 다시 화이팅이에요` : `아씨, 열품타 ${s.name} 시작했어욥!\n화이팅이에요`, rest ? 4000 : 3000)
+      const restMin = (() => { const h = /(\d+)\s*시간/.exec(rest), m = /(\d+)\s*분/.exec(rest); return (h ? +h[1] * 60 : 0) + (m ? +m[1] : 0) })()
+      const restShort = rest.replace(/\s*\d+\s*초/, '').trim() || rest
+      showBubble(!rest ? `아씨, 열품타 ${s.name} 시작했어욥!\n화이팅이에요`
+        : restMin >= 60 ? `아씨, ${restShort} 만에 돌아오셨군요!\n${s.name} 시작할게요`
+        : `아씨, ${restShort} 쉬고 왔어욥!\n${s.name} 다시 화이팅이에요`, rest ? 4500 : 3000)
       playMotion('S1', () => playMotion('S2'))
     }
 

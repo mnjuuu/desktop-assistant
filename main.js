@@ -1623,7 +1623,15 @@ function runYpt(args) {
     return new Promise(resolve => {
       execFile(bin, args, { timeout: 30000 }, (err, stdout) => {
         const line = String(stdout || '').trim().split('\n').pop()
-        try { resolve(JSON.parse(line)) } catch { resolve({ ok: false, error: err ? 'helper_failed' : 'bad_output' }) }
+        let res
+        try { res = JSON.parse(line) } catch { return resolve({ ok: false, error: err ? 'helper_failed' : 'bad_output' }) }
+        // 공부 중 과목을 못 읽었으면 화면 글자 중 아는 과목 이름 찾기 (정확히 같은 것 → 포함된 것)
+        if (res && res.running && !res.subject && Array.isArray(res.texts)) {
+          const names = loadConfig().yptSubjectNames || []
+          const t = res.texts.map(x => String(x).trim())
+          res.subject = names.find(n => t.includes(n)) || names.find(n => t.some(x => x.includes(n))) || undefined
+        }
+        resolve(res)
       })
     })
   })

@@ -269,6 +269,9 @@ func runningInfo(_ s: Screen) -> [String: Any] {
     var d: [String: Any] = ["ok": true, "running": true]
     if let f = s.focus { d["focus"] = f; d["focusSeconds"] = seconds(f) ?? 0 }
     if let n = s.runningSubject { d["subject"] = n }
+    else {   // 오른쪽 목록이 안 보이면 공부 화면의 짧은 글자들을 넘겨서 두기가 아는 과목 이름과 맞춤
+        d["texts"] = Array(Set(s.main.filter { $0.role == "AXStaticText" && !$0.label.isEmpty && !$0.label.contains("\n") && $0.label.count <= 30 && !isTime($0.label) }.map { $0.label })).prefix(40).map { $0 }
+    }
     return d
 }
 
