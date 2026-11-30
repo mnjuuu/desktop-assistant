@@ -130,21 +130,19 @@
 
     /* ⑤ 시험 주간 D-day (A0) */
     .exblk { display: flex; align-items: center; gap: 14px; padding: 12px 14px; margin: 8px 0 4px; border-radius: 14px; background: #fff; border: 0.5px solid rgba(0,0,0,.1); }
-    .exd { text-align: center; min-width: 40px; color: #A32D2D; }
+    .exd { flex: none; width: 58px; color: #A32D2D; font-size: 21px; font-weight: 700; letter-spacing: -.4px; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
     .exd.amb { color: #BA7517; }
-    .exd small { display: block; font-size: 11px; line-height: 1.1; }
-    .exd b { display: block; font-size: 26px; font-weight: 600; line-height: 1; }
     .exln { width: 0.5px; align-self: stretch; background: rgba(0,0,0,.12); }
     .ext { font-size: 13px; font-weight: 600; word-break: keep-all; }
     .exs { font-size: 11px; color: #8a8a8a; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .exlist { padding: 4px 14px; margin: 8px 0 4px; border-radius: 14px; background: #fff; border: 0.5px solid rgba(0,0,0,.1); }
-    .exlist .exr { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
-    .exlist .exr + .exr { border-top: 0.5px solid rgba(0,0,0,.08); }
-    .exlist .exd { min-width: 34px; }
-    .exlist .exd b { font-size: 19px; }
+    .exlist { padding: 0 16px; margin: 8px 0 4px; border-radius: 14px; background: #fff; border: 0.5px solid rgba(0,0,0,.1); }
+    .exlist .exr { display: flex; align-items: center; gap: 12px; height: 46px; }
+    .exlist .exr + .exr, .exlist .exmore { border-top: 0.5px solid rgba(0,0,0,.08); }
+    .exlist .exd { font-size: 18px; width: 50px; }
+    .exlist .exln { align-self: center; height: 22px; }
     .exlist .ext { flex: 1; min-width: 0; font-size: 12.5px; }
     .exlist .exs { margin: 0; }
-    .exmore { font-size: 11px; color: #8a8a8a; padding: 2px 0 6px 46px; }
+    .exmore { font-size: 11px; color: #8a8a8a; height: 34px; display: flex; align-items: center; padding-left: 74px; }
     #study-dday { font-size: 11px; font-weight: 600; color: #A32D2D; display: none; }
     #study-dday.amb { color: #BA7517; }
     #study-dday.show { display: inline; }
@@ -3495,10 +3493,10 @@
     async function refreshExam() { examInfo = await ipcRenderer.invoke('exam-week').catch(() => []) || []; renderStudyDday() }
     refreshExam(); setInterval(refreshExam, 30 * 60 * 1000)
     const ddCls = (d) => d <= 3 ? '' : ' amb'
-    const exDateLabel = (v) => { const d = new Date(v + 'T00:00:00'); return `${d.getMonth() + 1}월 ${d.getDate()}일 ${WEEK[d.getDay()]}요일` }
+    const exDateLabel = (v) => { const d = new Date(v + 'T00:00:00'); return `${d.getMonth() + 1}/${d.getDate()} ${WEEK[d.getDay()]}` }
     function examBlock(x) {   // A0: 왼쪽 D- / 큰 숫자, 세로선, 과목·날짜·단계
       const b = document.createElement('div'); b.className = 'exblk'
-      b.innerHTML = `<div class="exd${ddCls(x.dday)}"><small>D-</small><b>${x.dday === 0 ? 'day' : x.dday}</b></div><div class="exln"></div><div style="min-width:0"><div class="ext"></div><div class="exs"></div></div>`
+      b.innerHTML = `<div class="exd${ddCls(x.dday)}">${x.dday === 0 ? 'D-day' : 'D-' + x.dday}</div><div class="exln"></div><div style="min-width:0"><div class="ext"></div><div class="exs"></div></div>`
       b.querySelector('.ext').textContent = `${x.subject} ${x.examName}`
       b.querySelector('.exs').textContent = [exDateLabel(x.examDate), x.phase ? `${x.phase} 단계` : ''].filter(Boolean).join(' · ')
       return b
@@ -3509,7 +3507,7 @@
       const w = document.createElement('div'); w.className = 'exlist'
       for (const x of examInfo.slice(0, 3)) {
         const c = document.createElement('div'); c.className = 'exr'
-        c.innerHTML = `<div class="exd${ddCls(x.dday)}"><small>D-</small><b>${x.dday === 0 ? 'day' : x.dday}</b></div><div class="exln"></div><div class="ext"></div><div class="exs"></div>`
+        c.innerHTML = `<div class="exd${ddCls(x.dday)}">${x.dday === 0 ? 'D-day' : 'D-' + x.dday}</div><div class="exln"></div><div class="ext"></div><div class="exs"></div>`
         c.querySelector('.ext').textContent = `${x.subject} ${x.examName}`
         const d = new Date(x.examDate + 'T00:00:00'); c.querySelector('.exs').textContent = `${d.getMonth() + 1}/${d.getDate()} ${WEEK[d.getDay()]}`
         w.appendChild(c)
