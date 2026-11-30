@@ -383,3 +383,45 @@ I-Class·메일에 직접 접속하지 않아. 응답(`receipts/`) 규칙과 파
 | `risks[]` | 중간 목표가 위험할 때만. **주말에 자동으로 몰지 말고** 무엇을 옮길지 선택지로. 두기가 보여 주고 사용자가 고른 걸 receipts `action: "dayplan-choice"` `{ date, goalId, optionId }`로 돌려줘. 노션 반영은 닷이 |
 - 이어 하기는 다시 시작할 지점이 분명할 때만 (`resumeFrom`이 있거나 `steps` 단위로 끝났을 때).
 - 시간 연장은 자동으로 하지 마. 나중에 필요하면 실제 여유가 있는 칸만 최대 15분까지 사용자 승인 후.
+
+## 7. 주간 실제 기록 — 두기가 보냄 (receipts `action: "weekly-report"`)
+
+일요일 저녁 8시에 두기가 요약 카드를 보여 주고, 사용자가 **[닷에게 보내기]**를 누르면 `receipts/receipt--weekly-report-<weekId>-<숫자>.json`이 생겨. 닷은 다음 주 계획을 짜기 전에 가장 최근 것을 읽어 줘. 우클릭 "이번 주 기록 보내기"로 주중에 보낼 수도 있어서 같은 주에 여러 개일 수 있어(가장 늦은 `sentAt` 기준).
+
+```json
+{
+  "schemaVersion": 1, "kind": "receipt", "action": "weekly-report",
+  "receiptId": "weekly-report-2026-W49-1796100000000",
+  "weekId": "2026-W49", "weekStart": "2026-11-30", "sentAt": "2026-12-06T20:12:00+09:00",
+  "studyMinutes": 860, "plannedMinutes": 1195, "ratio": 72,
+  "tasksDone": 13, "tasksTotal": 18, "moved": 4,
+  "distractionMinutes": 47, "booms": 3,
+  "subjects": {
+    "인공지능개론": { "plannedMinutes": 360, "actualMinutes": 250, "doneThrough": "05강 9번까지" },
+    "자연어처리": { "plannedMinutes": 390, "actualMinutes": 360, "doneThrough": "L18·19 5~8번까지" }
+  },
+  "days": {
+    "2026-12-01": {
+      "studyMinutes": { "인공지능개론": 70, "자연어처리": 85 },
+      "tasksDone": 3, "tasksTotal": 4,
+      "distractionMinutes": 12, "booms": 1,
+      "studyTimeAsks": [ { "slot": "morning", "answer": "start" }, { "slot": "evening", "answer": "snooze" } ]
+    }
+  }
+}
+```
+
+| 항목 | 뜻 |
+| --- | --- |
+| `studyMinutes` / `subjects[].actualMinutes` | 열품타 실제 공부 시간(두기가 하루에 읽은 값 중 최대). 열품타를 못 읽은 날은 빠질 수 있음 |
+| `plannedMinutes` | 그 주 할 일의 `estimatedMinutes`(없으면 시간 범위) 합 — 지난 날짜만 |
+| `ratio` | 실제 ÷ 계획 (%) |
+| `tasksDone` / `tasksTotal` / `moved` | 오늘까지의 할 일 완료 수 / 전체 / 다른 날로 옮긴 수 |
+| `distractionMinutes` / `booms` | 딴짓 다이너마이트가 센 시간 / 터진 횟수 (공부 중 + 계획한 공부할 시간) |
+| `studyTimeAsks` | 공부할 시간 알림에 고른 것: `start` 시작 · `snooze` 10분 뒤 · `skip` 오늘은 쉴래 · `shown` 답 없음 |
+| `doneThrough` | 그 과목 마지막 진도 기록 |
+
+닷에게 부탁:
+- `ratio`가 낮거나 `skip`·`snooze`가 많은 요일·시간대는 다음 주에 분량을 줄이거나 다른 시간대로.
+- 계획 대비 실제가 크게 모자란 과목은 남은 진도와 시험 날짜(6-1 `exams`)를 보고 다음 주 목표를 다시 잡아 줘. 주말에 몰지 말 것.
+- 이 기록은 숫자만 참고하고, 사용자를 탓하는 말은 쓰지 말 것.

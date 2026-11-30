@@ -128,6 +128,43 @@
     #dy-note.show { display: block; }
     body.shake { animation: dy-shake .12s 6; }
 
+    /* ⑤ 시험 주간 D-day (A0) */
+    .exblk { display: flex; align-items: center; gap: 14px; padding: 12px 14px; margin: 8px 0 4px; border-radius: 14px; background: #fff; border: 0.5px solid rgba(0,0,0,.1); }
+    .exd { text-align: center; min-width: 40px; color: #A32D2D; }
+    .exd.amb { color: #BA7517; }
+    .exd small { display: block; font-size: 11px; line-height: 1.1; }
+    .exd b { display: block; font-size: 26px; font-weight: 600; line-height: 1; }
+    .exln { width: 0.5px; align-self: stretch; background: rgba(0,0,0,.12); }
+    .ext { font-size: 13px; font-weight: 600; word-break: keep-all; }
+    .exs { font-size: 11px; color: #8a8a8a; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .exlist { padding: 4px 14px; margin: 8px 0 4px; border-radius: 14px; background: #fff; border: 0.5px solid rgba(0,0,0,.1); }
+    .exlist .exr { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
+    .exlist .exr + .exr { border-top: 0.5px solid rgba(0,0,0,.08); }
+    .exlist .exd { min-width: 34px; }
+    .exlist .exd b { font-size: 19px; }
+    .exlist .ext { flex: 1; min-width: 0; font-size: 12.5px; }
+    .exlist .exs { margin: 0; }
+    .exmore { font-size: 11px; color: #8a8a8a; padding: 2px 0 6px 46px; }
+    #study-dday { font-size: 11px; font-weight: 600; color: #A32D2D; display: none; }
+    #study-dday.amb { color: #BA7517; }
+    #study-dday.show { display: inline; }
+    #study-dot { align-self: center; }
+    #study-widget.has-goal #study-dot { align-self: flex-start; margin-top: 5px; }
+    /* ② 주간 기록 요약 */
+    .wr-top { display: flex; gap: 22px; margin: 12px 2px 16px; }
+    .wr-lbl { font-size: 11px; color: #8a8a8a; white-space: nowrap; }
+    .wr-big { font-size: 22px; font-weight: 600; letter-spacing: -.3px; line-height: 1.2; }
+    .wr-big small { font-size: 13px; font-weight: 500; }
+    .wr-subj { margin: 0 2px 12px; }
+    .wr-subj .row { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
+    .wr-subj .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 7px; vertical-align: 1px; }
+    .wr-bar { height: 6px; border-radius: 3px; background: rgba(0,0,0,.08); overflow: hidden; margin-top: 6px; }
+    .wr-bar span { display: block; height: 100%; border-radius: 3px; }
+    .wr-tiles { display: flex; gap: 8px; margin: 16px 0 6px; }
+    .wr-tiles div { flex: 1; background: rgba(0,0,0,.04); border-radius: 12px; padding: 9px 6px 10px; text-align: center; }
+    .wr-tiles b { display: block; font-size: 15px; font-weight: 600; margin-top: 1px; }
+    .exeve .row { display: flex; justify-content: space-between; gap: 10px; padding: 4px 2px; font-size: 12px; }
+
     #menu-ring { position: fixed; z-index: 29; -webkit-app-region: no-drag; }
     .ring-item { position: fixed; padding: 0; border: none; background: transparent; cursor: pointer; transform-origin: 50% 100%; -webkit-app-region: no-drag; will-change: transform, left, top; }
     .ring-item img, .ring-item svg { width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; }
@@ -332,7 +369,7 @@
     }
     #mail-close { position: absolute; top: 6px; right: 7px; width: 20px; height: 20px; border: none; border-radius: 50%; background: none; color: #999; font-size: 11px; cursor: pointer; }
     #mail-close:hover { background: rgba(0, 0, 0, 0.06); color: #555; }
-    #mail-head { flex: none; display: flex; gap: 6px; align-items: flex-start; padding-right: 18px; margin-bottom: 5px; font-size: 12.5px; line-height: 1.45; word-break: keep-all; }
+    #mail-head { flex: none; display: flex; gap: 6px; align-items: flex-start; padding-right: 18px; margin-bottom: 5px; font-size: 12.5px; line-height: 1.45; word-break: keep-all; white-space: pre-line; }
     #mail-head::before { content: ''; flex: none; width: 6px; height: 6px; margin-top: 6px; border-radius: 50%; background: #e8833a; }
     #mail-list { flex: 1 1 auto; min-height: 0; max-height: 460px; overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
     .mrow { padding: 6px 4px; border-top: 0.5px solid var(--glass-line); border-radius: 8px; cursor: pointer; transition: opacity .22s, transform .22s; }
@@ -1040,7 +1077,7 @@
     <div id="wr-thought" class="thought" hidden><img alt="" class="clay-cloud" src="assets/weekly-review/effects/thought-cloud.png"><div class="clay-icons"><img alt="" src="assets/weekly-review/effects/thought-paper.png"><img alt="" src="assets/weekly-review/effects/thought-calendar.png"><img alt="" src="assets/weekly-review/effects/thought-check.png"></div></div>
     <div id="wr-flowers" class="flowers" hidden><svg viewBox="0 0 100 100"><g class="bloom" fill="#ee9fc7"><circle cx="24" cy="31" r="1.7"/><circle cx="22.5" cy="33" r="1.7"/><circle cx="25.5" cy="33" r="1.7"/><circle cx="24" cy="32.5" r="1" fill="#ffe5a6"/></g><g class="bloom" fill="#f6b5d1"><circle cx="72" cy="28" r="1.7"/><circle cx="70.5" cy="30" r="1.7"/><circle cx="73.5" cy="30" r="1.7"/><circle cx="72" cy="29.5" r="1" fill="#ffe5a6"/></g></svg></div>
   </div>
-  <div id="study-widget"><span id="study-dot"></span><span id="sw-main"><span id="sw-row"><span id="study-subject"></span><span id="study-time" aria-label="00:00:00"></span></span><span id="study-goal"></span></span><span class="sw-sep"></span><button id="study-stop" title="정지">■</button><button id="study-allow" title="허용 모드 — 켜면 설정해 둔 앱·사이트를 이번 공부 동안 끄지 않아요">🔒</button></div>
+  <div id="study-widget"><span id="study-dot"></span><span id="sw-main"><span id="sw-row"><span id="study-subject"></span><span id="study-time" aria-label="00:00:00"></span><span id="study-dday"></span></span><span id="study-goal"></span></span><span class="sw-sep"></span><button id="study-stop" title="정지">■</button><button id="study-allow" title="허용 모드 — 켜면 설정해 둔 앱·사이트를 이번 공부 동안 끄지 않아요">🔒</button></div>
 
   <div id="study-goal-panel"></div>
   <div id="dynamite"><img class="dy-base" src="assets/dynamite/X0_dynamite_base.png" draggable="false"><img class="dy-spark" src="assets/dynamite/X0_spark_01.png" draggable="false"><div class="dy-disp"></div></div>
@@ -2283,6 +2320,15 @@
     }
     function renderNudge() {
       const c = nudge, it = c.item
+      if (c.kind === 'start' && c.exam) {   // ⑤ 시험 주간: 시작하자마자, [30분만 할게]
+        const dd = c.exam.dday === 0 ? 'D-day' : `D-${c.exam.dday}`
+        setMailHead(`아씨, ${c.exam.subject} 시험 ${dd}예요!\n${SLOT_KO[c.slot]} 공부할 시간이에요.\n${it.title}부터 할까요?`)
+        cardButtons([
+          ['30분만 할게', () => { ipcRenderer.send('study-start-answer', { key: c.key, answer: 'start' }); closeMailCard(false); startTaskStudy(it); studyLimit30 = Date.now() }],
+          ['10분 뒤', () => { ipcRenderer.send('study-start-answer', { key: c.key, answer: 'snooze' }); closeMailCard(false) }],
+          ['시작', () => { ipcRenderer.send('study-start-answer', { key: c.key, answer: 'start' }); closeMailCard(false); startTaskStudy(it) }, true]])
+        return
+      }
       if (c.kind === 'start') {   // ① 공부할 시간 알림
         setMailHead(`아씨, ${SLOT_KO[c.slot]} 공부할 시간이에요!\n${it.title}부터 할까요?`)
         cardButtons([
@@ -2317,6 +2363,23 @@
       isIdle = false
       startStudy(s)
     }
+    // [30분만 할게]: 30분 지나면 한 번 "더 할까요?"
+    let studyLimit30 = 0
+    setInterval(() => {
+      if (!studyLimit30) return
+      if (!yptStudy) { if (Date.now() - studyLimit30 > 60000) studyLimit30 = 0; return }
+      if (Date.now() - studyLimit30 < 30 * 60000 || yptBusy) return
+      studyLimit30 = 0
+      const yes = document.getElementById('btn-action-yes'), no = document.getElementById('btn-action-no')
+      actionMsg.textContent = '아씨, 30분 했어요!\n조금 더 할까요?'
+      yes.textContent = '더 할게'; no.textContent = '여기까지'
+      const restore = () => { yes.textContent = '웅'; no.textContent = '아니'; actionEscCancel = null }
+      actionEscCancel = () => { closeActionBubble(); restore() }
+      yes.onclick = () => { closeActionBubble(); restore(); showBubble('아씨, 최고예요!', 2000) }
+      no.onclick = () => { closeActionBubble(); restore(); stopStudy() }
+      document.getElementById('action-btns').style.display = 'flex'
+      showActionBubble()
+    }, 20000)
     // 공부 중: 예상 시간이 지나면 한 번만 묻기
     setInterval(() => {
       const t = yptStudy && yptStudy.task
@@ -2596,6 +2659,7 @@
       planItemsByKey = new Map()
       const dp = planData.dayplan
       const isTodayPlan = planDate === today
+      if (isTodayPlan) { const ex = examStrip(); if (ex) mailList.appendChild(ex) }
       // 다음에 할 공부 + [공부 시작] (오늘만)
       const next = isTodayPlan ? nextStudyOf(planData) : null
       if (next) {
@@ -3136,6 +3200,7 @@
           briefingNext = null
           ipcRenderer.invoke('plan-day', ymd(new Date())).then(r => { briefingNext = r && r.ok && r.plan ? nextStudyOf(r.plan) : null; if (mailMode === 'briefing' && briefingNext) renderMail() }).catch(() => {})
         }
+        for (const x of examInfo) mailList.appendChild(examBlock(x))
         if (briefingNext) {
           const box = document.createElement('div'); box.className = 'nextbox'
           const txt = document.createElement('div'); txt.className = 'nexttxt'
@@ -3170,6 +3235,10 @@
         }
       } else if (mailMode === 'weekly' && weeklyDraft) {
         renderWeeklyDraft()
+      } else if (mailMode === 'weekreport' && weekRep) {
+        renderWeekReport()
+      } else if (mailMode === 'exameve' && examEve) {
+        renderExamEve()
       } else if (mailMode === 'plan-arrived' && planArrived) {
         const a = planArrived
         setMailHead(a.revised ? '아씨! 계획표가 수정됐어요 확인해볼까요?' : a.started ? '아씨! 이번 주 계획표가 도착했어요 확인해볼까요?' : '아씨! 다음주 계획표가 도착했어요 확인해볼까요?')
@@ -3263,6 +3332,12 @@
         nudge = nudgeWaiting
         nudgeWaiting = null
         openMailCard('nudge', null, false)
+      } else if (examEveWaiting && !yptStudy) {
+        examEve = examEveWaiting; examEveWaiting = null
+        openMailCard('exameve', null, false)
+      } else if (weekReportWaiting && !yptStudy) {
+        weekRep = weekReportWaiting; weekReportWaiting = null
+        openMailCard('weekreport', null, false)
       } else if (wrapupWaiting && !yptStudy) {   // 공부 중이면 끝난 뒤에
         const d = wrapupWaiting
         wrapupWaiting = null
@@ -3415,6 +3490,86 @@
         wrReview()
       })
     }
+    // ── ⑤ 시험 주간 ──
+    let examInfo = []
+    async function refreshExam() { examInfo = await ipcRenderer.invoke('exam-week').catch(() => []) || []; renderStudyDday() }
+    refreshExam(); setInterval(refreshExam, 30 * 60 * 1000)
+    const ddCls = (d) => d <= 3 ? '' : ' amb'
+    const exDateLabel = (v) => { const d = new Date(v + 'T00:00:00'); return `${d.getMonth() + 1}월 ${d.getDate()}일 ${WEEK[d.getDay()]}요일` }
+    function examBlock(x) {   // A0: 왼쪽 D- / 큰 숫자, 세로선, 과목·날짜·단계
+      const b = document.createElement('div'); b.className = 'exblk'
+      b.innerHTML = `<div class="exd${ddCls(x.dday)}"><small>D-</small><b>${x.dday === 0 ? 'day' : x.dday}</b></div><div class="exln"></div><div style="min-width:0"><div class="ext"></div><div class="exs"></div></div>`
+      b.querySelector('.ext').textContent = `${x.subject} ${x.examName}`
+      b.querySelector('.exs').textContent = [exDateLabel(x.examDate), x.phase ? `${x.phase} 단계` : ''].filter(Boolean).join(' · ')
+      return b
+    }
+    function examStrip() {   // 하루 계획 맨 위: 한 과목이면 블록, 여러 과목이면 나눠서
+      if (!examInfo.length) return null
+      if (examInfo.length === 1) return examBlock(examInfo[0])
+      const w = document.createElement('div'); w.className = 'exlist'
+      for (const x of examInfo.slice(0, 3)) {
+        const c = document.createElement('div'); c.className = 'exr'
+        c.innerHTML = `<div class="exd${ddCls(x.dday)}"><small>D-</small><b>${x.dday === 0 ? 'day' : x.dday}</b></div><div class="exln"></div><div class="ext"></div><div class="exs"></div>`
+        c.querySelector('.ext').textContent = `${x.subject} ${x.examName}`
+        const d = new Date(x.examDate + 'T00:00:00'); c.querySelector('.exs').textContent = `${d.getMonth() + 1}/${d.getDate()} ${WEEK[d.getDay()]}`
+        w.appendChild(c)
+      }
+      if (examInfo.length > 3) { const m = document.createElement('div'); m.className = 'exmore'; m.textContent = `외 ${examInfo.length - 3}과목 (${examInfo.slice(3).map(x => x.subject).join(' · ')})`; w.appendChild(m) }
+      return w
+    }
+    function renderStudyDday() {
+      const el = document.getElementById('study-dday')
+      const x = yptStudy && examInfo.find(e => e.subject === yptStudy.subject)
+      el.className = x ? 'show' + ddCls(x.dday) : ''
+      el.textContent = x ? (x.dday === 0 ? 'D-day' : `D-${x.dday}`) : ''
+    }
+    // 시험 전날 밤 카드 (밤 마무리 대신)
+    let examEveWaiting = null, examEve = null
+    ipcRenderer.on('exam-eve', (e, list) => { examEveWaiting = list; showNextNotif() })
+    function renderExamEve() {
+      const x = examEve[0]
+      setMailHead(`아씨, 내일 ${examEve.map(e => e.subject).join(' · ')} ${x.examName}이에요!`)
+      const box = document.createElement('div'); box.className = 'exeve'
+      for (const e of examEve) {
+        if (examEve.length > 1) { const h = document.createElement('div'); h.className = 'msec'; h.textContent = e.subject; box.appendChild(h) }
+        const row = (k, v) => { const r = document.createElement('div'); r.className = 'row'; const a = document.createElement('span'); a.className = 'wr-lbl'; a.textContent = k; const b = document.createElement('span'); b.textContent = v; r.append(a, b); box.appendChild(r) }
+        row('완료한 범위', e.done ? `${String(e.done).replace(/까지$/, '')}까지` : '기록 없음')
+        row('못 한 범위', e.left ? `${e.left}개` : '없음')
+        if (e.weekMinutes != null) row('이번 주 공부', minLabel(e.weekMinutes))
+      }
+      const m = document.createElement('div'); m.style.cssText = 'margin:8px 2px 2px;font-size:12px;line-height:1.5'
+      m.innerHTML = '푹 자는 게 마지막 공부예요.<br>7시간 이상 자요'
+      box.appendChild(m); mailList.appendChild(box)
+      cardButtons([['알겠어', () => closeMailCard(false), true]])
+    }
+    // ② 주간 기록 요약 → [닷에게 보내기]
+    let weekReportWaiting = null, weekRep = null
+    ipcRenderer.on('week-report-time', async (e, weekId) => { const r = await ipcRenderer.invoke('week-report-get', weekId).catch(() => null); if (r) { weekReportWaiting = r; showNextNotif() } else showBubble('아씨, 이번 주 계획이 없어서 보낼 기록이 없어요', 3000) })
+    const hm2 = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`
+    function renderWeekReport() {
+      const r = weekRep
+      setMailHead('아씨, 이번 주 기록이에요')
+      const sub = document.createElement('div'); sub.className = 'wr-lbl'; sub.style.margin = '2px 0 0 12px'; sub.textContent = '닷이 다음 주 계획에 반영해요'; mailList.appendChild(sub)
+      const top = document.createElement('div'); top.className = 'wr-top'
+      const h = Math.floor(r.studyMinutes / 60), mm = r.studyMinutes % 60
+      top.innerHTML = `<div><div class="wr-lbl">공부 시간</div><div class="wr-big">${h}<small>시간</small> ${mm}<small>분</small></div></div>` + (r.ratio != null ? `<div><div class="wr-lbl">계획 대비</div><div class="wr-big">${r.ratio}<small>%</small></div></div>` : '')
+      mailList.appendChild(top)
+      const subs = Object.entries(r.subjects).filter(([, v]) => v.plannedMinutes || v.actualMinutes).sort((a, b) => b[1].plannedMinutes - a[1].plannedMinutes).slice(0, 6)
+      for (const [name, v] of subs) {
+        const col = (r.colors || {})[name] || '#9a9a9a'
+        const w = document.createElement('div'); w.className = 'wr-subj'
+        const pct = v.plannedMinutes ? Math.min(100, Math.round(v.actualMinutes / v.plannedMinutes * 100)) : 100
+        w.innerHTML = `<div class="row"><span><span class="dot" style="background:${col}"></span><span class="nm"></span></span><span class="wr-lbl">${hm2(v.actualMinutes)}${v.plannedMinutes ? ' / ' + hm2(v.plannedMinutes) : ''}</span></div><div class="wr-bar"><span style="width:${pct}%;background:${col}"></span></div>`
+        w.querySelector('.nm').textContent = name
+        mailList.appendChild(w)
+      }
+      const t = document.createElement('div'); t.className = 'wr-tiles'
+      t.innerHTML = `<div><span class="wr-lbl">할 일</span><b>${r.tasksDone}/${r.tasksTotal}</b></div><div><span class="wr-lbl">미룬 일</span><b>${r.moved}개</b></div><div><span class="wr-lbl">딴짓 폭발</span><b>${r.booms}번</b></div>`
+      mailList.appendChild(t)
+      cardButtons([['나중에', () => { closeMailCard(false); showBubble('아씨, 우클릭 메뉴에서 다시 보낼 수 있어요', 2800) }],
+        ['닷에게 보내기', async () => { const res = await ipcRenderer.invoke('week-report-send', r.weekId); closeMailCard(false); showBubble(res && res.ok ? '아씨, 닷한테 보냈어요!\n다음 주 계획에 반영될 거예요' : '아씨, 보내지 못했어요... 우편함 폴더를 확인해 줘요', 3500) }, true]])
+    }
+
     // ── ② 딴짓 다이너마이트 ──
     const dynEl = document.getElementById('dynamite'), dynDisp = dynEl.querySelector('.dy-disp'), dynBoom = document.getElementById('dy-boom')
     const dynSpark = dynEl.querySelector('.dy-spark'), dynNote = document.getElementById('dy-note')
@@ -4922,6 +5077,7 @@
         document.getElementById('study-subject').textContent = yptStudy.subject
         setStudyColor()
         loadStudyGoal()
+        renderStudyDday()
       }
       if (Number.isFinite(res.focusSeconds) && res.focusSeconds >= 0) {
         yptStudy.baseSec = Math.floor(res.focusSeconds)
@@ -5044,6 +5200,7 @@
       setStudyColor()
       studyWidgetEl.classList.add('show')
       loadStudyGoal()
+      renderStudyDday()
       lastStudyText = ''
       renderStudyTime()
       clearInterval(studyTickTimer)

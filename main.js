@@ -718,12 +718,15 @@ function studyStartCandidate(at) {
   const cur = studyTimeNow(at)
   if (!cur) return null
   const t = at ? new Date(at).getTime() : Date.now()
-  if (t < cur.start + 5 * 60000) return null
+  const names = loadConfig().yptSubjectNames || []
+  const sj = cur.item.subject || names.find(n => String(cur.item.title || '').includes(n)) || ''
+  const exam = sj ? examWeek().find(x => x.subject === sj) || null : null
+  if (t < cur.start + (exam ? 0 : 5) * 60000) return null   // 시험 주간 과목이면 시작하자마자
   const st = (loadState().studyStartAsk || {})[cur.key] || {}
   if (st.skip || st.done) return null
   if (st.shown && !(st.snoozeUntil && t >= new Date(st.snoozeUntil).getTime() && !st.snoozeShown)) return null
   if (st.snoozeUntil && t < new Date(st.snoozeUntil).getTime()) return null
-  return { kind: 'start', key: cur.key, slot: cur.slot, item: cur.item, startAt: new Date(cur.start).toISOString() }
+  return { kind: 'start', key: cur.key, slot: cur.slot, item: { ...cur.item, subject: sj || cur.item.subject }, startAt: new Date(cur.start).toISOString(), exam }
 }
 // 지금이 계획한 공부할 시간인지: { key, slot, item, start } (수업·근로 중, 예비 시간, 계획 없음이면 null)
 function studyTimeNow(at) {
@@ -850,17 +853,23 @@ ipcMain.handle('plan-next-fixed', () => {
 })
 
 // 밤 11시 한 번 (오늘 계획이 있을 때)
-setInterval(() => {
+setInterval(async () => {
   const now = new Date()
   if (now.getHours() !== 23 || !mainWin) return
   const today = localDate(now)
   const state = loadState()
   if ((state.wrapupShown || {})[today]) return
+  const eve = examWeek(today).filter(x => x.dday === 1)
   const { plan } = daySlots(today)
-  if (!plan) return
+  if (!plan && !eve.length) return
   state.wrapupShown = { ...(state.wrapupShown || {}), [today]: true }
   for (const k of Object.keys(state.wrapupShown)) if (k < localDate(new Date(Date.now() - 14 * 864e5))) delete state.wrapupShown[k]
   saveState(state)
+  if (eve.length) {   // 내일 시험이면 밤 마무리 대신 시험 카드
+    const wr = await weekReport()
+    sendToRenderer('exam-eve', eve.map(x => ({ ...x, weekMinutes: wr && wr.subjects[x.subject] ? wr.subjects[x.subject].actualMinutes : null, left: (() => { const s = subjectSummary(today).find(y => y.subject === x.subject); return s && s.left > 0 ? s.left : 0 })() })))
+    return
+  }
   sendToRenderer('plan-wrapup-time', today)
 }, 60 * 1000)
 
@@ -1261,6 +1270,7 @@ ipcMain.on('show-context-menu', (event, opts = {}) => {
   if (!opts.studying) menu.append(new MenuItem({ label: `🗂 보관함${archiveCount()}`, click: showArchive }))
   if (!opts.studying) menu.append(new MenuItem({ label: '📅 다음 주 초안 열기', click: reopenWeeklyDraft }))
   if (!opts.studying) menu.append(new MenuItem({ label: '🌙 오늘 마무리', click: () => sendToRenderer('plan-wrapup-time', localDate()) }))
+  if (!opts.studying) menu.append(new MenuItem({ label: '📊 이번 주 기록 보내기', click: () => sendToRenderer('week-report-time') }))
   menu.append(new MenuItem({ label: '⚙️ 설정…', click: openSettings }))
   menu.append(new MenuItem({ type: 'separator' }))
   menu.append(new MenuItem({ label: '종료', click: () => app.quit() }))
@@ -1706,6 +1716,7 @@ function runYpt(args) {
 
 // 목록을 읽을 때마다 과목 이름을 기억 — 설정 창의 색상 목록에 씀
 function rememberSubjects(res) {
+  if (res && res.ok && Array.isArray(res.subjects) && res.subjects.length) logStudySeconds(res.subjects)
   if (res && res.ok && Array.isArray(res.subjects) && res.subjects.length) {
     const c = loadConfig(); c.yptSubjectNames = res.subjects.map(s => s.name); saveConfig(c)
     // 시험 과목인지 아직 안 정한 과목이 있으면 한 번 물어보기
@@ -2885,6 +2896,7 @@ setInterval(async () => {
     }
     const step = dyn.prevAt ? Math.min(15, Math.max(1, (now - dyn.prevAt) / 1000)) : 0
     dyn.prevAt = now; dyn.lastSeen = now; dyn.target = target
+    dynLogAdd(step, 0)
     const first = !dyn.on
     dyn.used += step; dyn.on = true
     const remain = Math.max(0, Math.round(total - dyn.used))
@@ -2892,6 +2904,7 @@ setInterval(async () => {
     if (remain <= 0) {
       dyn.booming = true
       sendToRenderer('dynamite', { state: 'boom', label: target.label, item: cur.item, studying: !!cur.studying })
+      dynLogAdd(0, 1)
       if (fg.dropHeads && focusPile && studyActive) void focusPile.testDrop({ silent: true })
       await new Promise(r => setTimeout(r, 2600))   // 두기가 손잡이 누르는 동안
       let res = { ok: true }
@@ -2906,3 +2919,123 @@ setInterval(async () => {
     }
   } finally { dyn.busy = false }
 }, 3000)
+
+
+// ── 하루 기록 (주간 기록용): 과목별 열품타 공부 초(그날 읽은 값 중 최대), 딴짓 초·폭발 횟수 ──
+function logStudySeconds(subjects) {
+  const st = loadState(), d = localDate()
+  st.studyLog = st.studyLog || {}
+  const day = st.studyLog[d] = st.studyLog[d] || {}
+  let changed = false
+  for (const x of subjects) { const v = Math.round(x.seconds || 0); if (x.name && v > (day[x.name] || 0)) { day[x.name] = v; changed = true } }
+  if (!changed) return
+  for (const k of Object.keys(st.studyLog)) if (k < localDate(new Date(Date.now() - 40 * 864e5))) delete st.studyLog[k]
+  saveState(st)
+}
+const dynDay = { date: '', sec: 0, booms: 0, dirty: 0 }
+function dynLogAdd(sec, booms) {
+  const d = localDate()
+  if (dynDay.date !== d) { flushDynLog(); dynDay.date = d; dynDay.sec = 0; dynDay.booms = 0 }
+  dynDay.sec += sec; dynDay.booms += booms; dynDay.dirty++
+  if (booms || dynDay.dirty >= 10) flushDynLog()
+}
+function flushDynLog() {
+  if (!dynDay.date || !dynDay.dirty) return
+  const st = loadState()
+  st.dynLog = st.dynLog || {}
+  const prev = st.dynLog[dynDay.date] || { sec: 0, booms: 0 }
+  st.dynLog[dynDay.date] = { sec: prev.sec + dynDay.sec, booms: prev.booms + dynDay.booms }
+  dynDay.sec = 0; dynDay.booms = 0; dynDay.dirty = 0
+  saveState(st)
+}
+app.on('before-quit', flushDynLog)
+
+// ── ② 주간 기록 → 닷 (일요일 저녁 8시에 요약 카드, [닷에게 보내기]를 눌러야 receipts weekly-report) ──
+async function weekReport(weekId) {
+  flushDynLog()
+  const today = localDate()
+  let p = null
+  for (let k = 0; k >= -7 && !p; k--) { const d = new Date(today + 'T00:00:00'); d.setDate(d.getDate() + k); const q = findPlanFor(localDate(d)); if (q && (!weekId || q.weekId === weekId)) p = q }
+  if (!p) return null
+  const st = loadState(), dates = []
+  for (let i = 0; i < 7; i++) { const d = new Date(p.weekStart + 'T00:00:00'); d.setDate(d.getDate() + i); dates.push(localDate(d)) }
+  const names = loadConfig().yptSubjectNames || []
+  const subjOf = (it) => it.subject || names.find(n => String(it.title || '').includes(n)) || ''
+  const subjects = {}, days = {}
+  let total = 0, done = 0, moved = 0
+  const ask = st.studyStartAsk || {}
+  for (const date of dates) {
+    let slots = daySlots(date).slots
+    if (date <= today) { try { const r = await HANDLERS['plan-day'](null, date); if (r && r.plan) slots = r.plan.slots } catch {} }   // 노션에서 체크한 것까지
+    const tasks = Object.values(slots).flat().filter(it => it.kind === 'task')
+    const actual = (st.studyLog || {})[date] || {}
+    const dl = (st.dynLog || {})[date] || { sec: 0, booms: 0 }
+    days[date] = { studyMinutes: Object.fromEntries(Object.entries(actual).map(([k, v]) => [k, Math.round(v / 60)])), tasksDone: 0, tasksTotal: 0,
+      distractionMinutes: Math.round(dl.sec / 60), booms: dl.booms,
+      studyTimeAsks: ['morning', 'afternoon', 'evening'].map(sl => { const a = ask[`${date}:${sl}`]; return a ? { slot: sl, answer: a.skip ? 'skip' : a.done ? 'start' : a.snoozeUntil ? 'snooze' : 'shown' } : null }).filter(Boolean) }
+    for (const it of tasks) {
+      if (it.status === 'moved') { moved++; continue }
+      if (date > today) continue
+      total++; days[date].tasksTotal++
+      if (it.done) { done++; days[date].tasksDone++ }
+      const sj = subjOf(it)
+      if (sj) { subjects[sj] = subjects[sj] || { plannedMinutes: 0, actualMinutes: 0 }; subjects[sj].plannedMinutes += it.estimatedMinutes || windowMinutes(it.window) || 0 }
+    }
+    for (const [k, v] of Object.entries(actual)) { subjects[k] = subjects[k] || { plannedMinutes: 0, actualMinutes: 0 }; subjects[k].actualMinutes += Math.round(v / 60) }
+  }
+  for (const [k, v] of Object.entries(subjects)) { v.doneThrough = ((st.lastProgress || {})[k] || {}).doneThrough || null; if (!v.plannedMinutes && !v.actualMinutes) delete subjects[k] }
+  const studyMin = Object.values(subjects).reduce((a, v) => a + v.actualMinutes, 0)
+  const planMin = Object.values(subjects).reduce((a, v) => a + v.plannedMinutes, 0)
+  const dist = dates.reduce((a, d) => a + (days[d].distractionMinutes || 0), 0), booms = dates.reduce((a, d) => a + (days[d].booms || 0), 0)
+  return { weekId: p.weekId, weekStart: p.weekStart, test: p.test, studyMinutes: studyMin, plannedMinutes: planMin, ratio: planMin ? Math.round(studyMin / planMin * 100) : null,
+    tasksDone: done, tasksTotal: total, moved, distractionMinutes: dist, booms, subjects, days, colors: loadConfig().yptColors || {} }
+}
+ipcMain.handle('week-report-get', (event, weekId) => weekReport(weekId))
+ipcMain.handle('week-report-send', async (event, weekId) => {
+  const r = await weekReport(weekId)
+  if (!r) return { ok: false }
+  const c = loadConfig()
+  if (!c.mailboxFolder) return { ok: false, error: 'no_mailbox' }
+  if (TEST_DIR) return { ok: true, test: true }
+  const { colors, ...body } = r
+  const dir = path.join(c.mailboxFolder, 'receipts')
+  try { fs.mkdirSync(dir, { recursive: true }) } catch {}
+  const receiptId = `weekly-report-${r.weekId}-${Date.now()}`
+  const out = { schemaVersion: 1, kind: 'receipt', receiptId, action: 'weekly-report', ...body, sentAt: new Date().toISOString() }
+  const fp = path.join(dir, `receipt--${receiptId}.json`)
+  try { fs.writeFileSync(fp + '.tmp', JSON.stringify(out, null, 2)); fs.renameSync(fp + '.tmp', fp) } catch { return { ok: false } }
+  const st = loadState(); st.weekReportSent = { ...(st.weekReportSent || {}), [r.weekId]: new Date().toISOString() }; saveState(st)
+  return { ok: true }
+})
+setInterval(async () => {   // 일요일 저녁 8시 이후 한 번
+  const now = new Date()
+  if (!mainWin || now.getDay() !== 0 || now.getHours() < 20 || studyActive) return
+  const r = await weekReport()
+  if (!r) return
+  const st = loadState()
+  if ((st.weekReportShown || {})[r.weekId] || (st.weekReportSent || {})[r.weekId]) return
+  st.weekReportShown = { ...(st.weekReportShown || {}), [r.weekId]: new Date().toISOString() }
+  saveState(st)
+  sendToRenderer('week-report-time', r.weekId)
+}, 60 * 1000)
+
+// ── ⑤ 시험 주간: 시험 7일 전부터 그 과목 (D-day·지금 단계) ──
+function examWeek(date) {
+  const today = date || localDate()
+  const out = []
+  for (const s of subjectSummary(today)) {
+    if (!s.examDate) continue
+    const d = Math.round((new Date(s.examDate + 'T00:00:00') - new Date(today + 'T00:00:00')) / 864e5)
+    if (d < 0 || d > 7) continue
+    const ph = (s.phases || []).find(x => x.start <= today && today <= x.end)
+    out.push({ subject: s.subject, examName: s.examName || '시험', examDate: s.examDate, dday: d, phase: ph ? ph.title : '', nextStep: s.nextStep || '', done: s.done || '' })
+  }
+  const c = loadConfig()   // 설정에서만 정한 시험(닷 계획에 없는 과목)
+  for (const [name, v] of Object.entries(c.examSubjects || {})) {
+    if (!v || !v.exam || !v.examDate || out.some(x => x.subject === name)) continue
+    const d = Math.round((new Date(v.examDate + 'T00:00:00') - new Date(today + 'T00:00:00')) / 864e5)
+    if (d >= 0 && d <= 7) out.push({ subject: name, examName: v.examName || '시험', examDate: v.examDate, dday: d, phase: '', nextStep: '', done: ((loadState().lastProgress || {})[name] || {}).doneThrough || '' })
+  }
+  return out.sort((a, b) => a.dday - b.dday)
+}
+ipcMain.handle('exam-week', (event, date) => examWeek(date))
