@@ -1228,7 +1228,8 @@
       }
       if (pdfPaths.length > 0) {
         if (isBlogWaiting) cancelBlogWaiting()
-        processPDFs(pdfPaths)
+        if (pdfPaths.length > 1) askPdfSplit(pdfPaths)   // 여러 개면 한 페이지로 / PDF마다 따로 물어봄
+        else processPDFs(pdfPaths)
         return
       }
       if (imagePaths.length === 0) {
@@ -1289,10 +1290,25 @@
       showFrame()
     }
 
-    function processPDFs(pdfPaths) {
+    // PDF 여러 개: 노션에 한 페이지로 합칠지, PDF마다 페이지를 따로 만들지
+    let pdfQueue = null   // 따로: { paths, i, notes: [] }
+    function askPdfSplit(pdfPaths) {
+      const yes = document.getElementById('btn-action-yes'), no = document.getElementById('btn-action-no')
+      const restore = () => { yes.textContent = '웅'; no.textContent = '아니' }
+      actionMsg.textContent = `아씨, PDF가 ${pdfPaths.length}개예욥!\n노션에 어떻게 올릴까욥?`
+      yes.textContent = 'PDF마다 따로'
+      no.textContent = '한 페이지로'
+      yes.onclick = () => { closeActionBubble(); restore(); pdfQueue = { paths: pdfPaths, i: 0, notes: [] }; processPDFs([pdfPaths[0]], `1/${pdfPaths.length}`) }
+      no.onclick = () => { closeActionBubble(); restore(); pdfQueue = null; processPDFs(pdfPaths) }
+      document.getElementById('action-btns').style.display = 'flex'
+      hideBubble()
+      showActionBubble()
+    }
+    function processPDFs(pdfPaths, progress = '') {
       isIdle = false
       startTimer()
-      showBubble(`아씨 얼른 준비해보겠습니다요`, 4000)
+      showBubble(progress ? `아씨, ${progress} 정리 중이에욥~` : `아씨 얼른 준비해보겠습니다요`, 4000)
+      if (progress && pdfQueue && pdfQueue.i > 0) { playMotion('C3'); ipcRenderer.send('process-pdfs', pdfPaths); return }   // 두 번째부터는 바로 이어서
       playB2WithProp(() => {
         playMotion('C3')
         ipcRenderer.send('process-pdfs', pdfPaths)
@@ -2985,19 +3001,20 @@
     async function onSubjectSelected(subject) {
       hideSubjectPicker()
       if (!pendingNote) return
-      const { title, markdownContent } = pendingNote
-      showBubble('아씨, 노션으로\n올리는 중이에욥~', 6000)
+      const notes = Array.isArray(pendingNote) ? pendingNote : [pendingNote]
+      showBubble(notes.length > 1 ? `아씨, 노션에 ${notes.length}개\n올리는 중이에욥~` : '아씨, 노션으로\n올리는 중이에욥~', 6000)
       playMotion('C5', async () => {
-        const result = await ipcRenderer.invoke('create-notion-note', {
-          subjectPageId: subject.pageId,
-          title,
-          markdownContent
-        })
+        let result = null, ok = 0, firstUrl = null, lastErr = null
+        for (const n of notes) {   // PDF마다 페이지 하나
+          const r = await ipcRenderer.invoke('create-notion-note', { subjectPageId: subject.pageId, title: n.title, markdownContent: n.markdownContent })
+          if (r.success) { ok++; firstUrl = firstUrl || r.url } else lastErr = r
+        }
+        result = ok === notes.length ? { success: true, url: firstUrl } : ok ? { success: true, url: firstUrl, some: `${notes.length}개 중 ${ok}개만 올라갔어욥` } : lastErr
         if (result.success) {
           playMotion('D1', () => { isIdle = true; playMotion(getIdleMotion()) })
           setTimeout(() => {
             const notionUrl = result.url
-            actionMsg.textContent = '아씨, 노션 완료욥!\n페이지 열까욥?'
+            actionMsg.textContent = result.some ? `아씨, ${result.some}\n첫 페이지 열까욥?` : notes.length > 1 ? `아씨, 노션에 ${notes.length}개 다 올렸어욥!\n첫 페이지 열까욥?` : '아씨, 노션 완료욥!\n페이지 열까욥?'
             document.getElementById('btn-action-yes').onclick = async () => {
               closeActionBubble()
               await ipcRenderer.invoke('open-url', notionUrl)
@@ -3028,6 +3045,17 @@
     })
 
     ipcRenderer.on('process-done', (event, data) => {
+      if (pdfQueue) {   // 따로 만들기: 다 정리한 뒤 과목은 한 번만 고름
+        pdfQueue.notes.push(data)
+        pdfQueue.i++
+        if (pdfQueue.i < pdfQueue.paths.length) { processPDFs([pdfQueue.paths[pdfQueue.i]], `${pdfQueue.i + 1}/${pdfQueue.paths.length}`); return }
+        stopTimer()
+        pendingNote = pdfQueue.notes
+        pdfQueue = null
+        showBubble(`아씨, ${pendingNote.length}개 다 됐어욥!\n노션에 따로따로 올릴게욥~`, 4000)
+        playMotion('C5', () => { showSubjectPicker() }, 2.5)
+        return
+      }
       stopTimer()
       pendingNote = data
       showBubble('아씨, 다 됐어욥!\n노션에 올릴게욥~', 4000)
@@ -3035,6 +3063,13 @@
     })
 
     ipcRenderer.on('process-error', () => {
+      if (pdfQueue) {   // 따로 만들기 중 하나가 실패하면 그건 건너뛰고 다음 PDF로
+        pdfQueue.i++
+        if (pdfQueue.i < pdfQueue.paths.length) { showBubble('아씨, 하나는 실패했어욥... 다음 거 할게욥', 3000); processPDFs([pdfQueue.paths[pdfQueue.i]], `${pdfQueue.i + 1}/${pdfQueue.paths.length}`); return }
+        const notes = pdfQueue.notes
+        pdfQueue = null
+        if (notes.length) { stopTimer(); pendingNote = notes; playMotion('C5', () => { showSubjectPicker() }, 2.5); return }
+      }
       stopTimer()
       showBubble('아씨, 뭔가 터졌어욥...\n다시 시도해봐욥', 5000)
       isIdle = true
