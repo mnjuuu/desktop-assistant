@@ -1590,9 +1590,35 @@ function runYpt(args) {
 function rememberSubjects(res) {
   if (res && res.ok && Array.isArray(res.subjects) && res.subjects.length) {
     const c = loadConfig(); c.yptSubjectNames = res.subjects.map(s => s.name); saveConfig(c)
+    // 시험 과목인지 아직 안 정한 과목이 있으면 한 번 물어보기
+    const unset = c.yptSubjectNames.filter(n => !(c.examSubjects || {})[n])
+    if (unset.length) setTimeout(() => sendToRenderer('exam-setup-needed', unset), 1500)
   }
   return res
 }
+// ── 시험 과목 (로드맵은 시험 과목만) — 설정 안 한 과목만 묻고, 설정에서 언제든 수정. 바뀌면 닷에게 subject-setup ──
+ipcMain.handle('exam-subjects-get', () => {
+  const c = loadConfig()
+  return { names: c.yptSubjectNames || [], map: c.examSubjects || {} }
+})
+ipcMain.handle('exam-subjects-set', (event, list) => {
+  if (!Array.isArray(list)) return { ok: false }
+  const c = loadConfig()
+  c.examSubjects = c.examSubjects || {}
+  for (const x of list) {
+    const name = str(x && x.name, 60)
+    if (!name) continue
+    const prev = c.examSubjects[name] || {}
+    const next = { exam: !!x.exam, examDate: /^\d{4}-\d{2}-\d{2}$/.test(x.examDate || '') ? x.examDate : '', examName: str(x.examName, 30) || prev.examName || '', setAt: new Date().toISOString() }
+    c.examSubjects[name] = next
+    if (prev.exam !== next.exam || prev.examDate !== next.examDate) {
+      writePlanReceipt('subject-setup', { weekId: '', id: name, title: name }, { subject: name, exam: next.exam, examDate: next.examDate || null, examName: next.examName || null, updatedAt: next.setAt })
+    }
+  }
+  saveConfig(c)
+  broadcast('exam-subjects-changed', { names: c.yptSubjectNames || [], map: c.examSubjects })
+  return { ok: true, map: c.examSubjects }
+})
 async function readStudyStatus(event, launch) {
   const gate = ownedStudyGate(event), token = gate?.mark()
   // Startup observation never launches YPT or builds a missing native helper.

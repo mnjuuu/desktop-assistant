@@ -395,6 +395,14 @@
     .wurow input:disabled { opacity: .4; }
     .wutitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .wuto { grid-column: 2; font-size: 11px; color: #777; font-variant-numeric: tabular-nums; }
+    .exrow { display: flex; align-items: center; gap: 8px; padding: 6px 2px; border-top: 0.5px solid var(--glass-line); font-size: 12px; }
+    .exdot { width: 8px; height: 8px; border-radius: 50%; background: #c8c6bf; flex: none; }
+    .exname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .exdate { padding: 2px 8px; border-radius: 99px; border: 0.5px solid rgba(0,0,0,.18); background: #fff; font-family: var(--font); font-size: 11px; color: #333; outline: none; }
+    .exsw { position: relative; flex: none; width: 30px; height: 18px; padding: 0; border: none; border-radius: 99px; background: #d9d7d1; cursor: pointer; transition: background .15s; }
+    .exsw::after { content: ''; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: left .15s; }
+    .exsw.on { background: #3a3a3a; }
+    .exsw.on::after { left: 14px; }
     .rfhead { margin: 2px 0 6px; font-size: 12px; line-height: 1.5; color: #222; word-break: keep-all; }
     .rfmoves { padding: 5px 7px; border-radius: 8px; background: rgba(255,255,255,.6); }
     .rfrow { display: flex; flex-direction: column; padding: 2px 0; }
@@ -2014,6 +2022,48 @@
       if (await wrPlay(WR.decline, k)) wrStop()
     }
 
+    // ── 시험 과목 고르기: 처음 보는·설정 안 한 과목만 한 번 (설정에서 언제든 수정) ──
+    let examWaiting = null, examSetup = null
+    ipcRenderer.on('exam-setup-needed', (e, names) => {
+      let snooze = ''
+      try { snooze = localStorage.getItem('examAskSnooze') || '' } catch {}
+      if (snooze === ymd(new Date()) || !names.length) return   // [나중에] 누른 날은 다시 안 물음
+      examWaiting = names
+      showNextNotif()
+    })
+    function renderExamSetup() {
+      const E = examSetup
+      setMailHead('아씨, 시험 준비하는 과목을 켜줘욥!')
+      for (const name of E.names) {
+        const st = E.state[name]
+        const row = document.createElement('div'); row.className = 'exrow'
+        const dot = document.createElement('span'); dot.className = 'exdot'; if (yptColors[name]) dot.style.background = yptColors[name]
+        const nm = document.createElement('span'); nm.className = 'exname'; nm.textContent = name
+        row.append(dot, nm)
+        if (st.exam) {
+          const d = document.createElement('input'); d.type = 'date'; d.className = 'exdate'; d.value = st.examDate; d.title = '시험 날짜 (비우면 날짜 미정)'
+          d.addEventListener('click', (e) => e.stopPropagation())
+          d.addEventListener('change', () => { st.examDate = d.value })
+          row.appendChild(d)
+        }
+        const sw = document.createElement('button'); sw.className = 'exsw' + (st.exam ? ' on' : ''); sw.setAttribute('role', 'switch'); sw.setAttribute('aria-checked', String(st.exam)); sw.title = '시험 과목'
+        sw.addEventListener('click', (e) => { e.stopPropagation(); st.exam = !st.exam; renderMail() })
+        row.appendChild(sw)
+        mailList.appendChild(row)
+      }
+      const n = document.createElement('div'); n.className = 'mline'; n.style.marginTop = '6px'
+      n.textContent = '켜면 시험 날짜 칸이 생겨요 (비우면 날짜 미정) · 설정에서 언제든 바꿀 수 있어요'
+      mailList.appendChild(n)
+      cardButtons([
+        ['나중에', () => { try { localStorage.setItem('examAskSnooze', ymd(new Date())) } catch {} closeMailCard(false) }],
+        ['저장', async () => {
+          await ipcRenderer.invoke('exam-subjects-set', E.names.map(name => ({ name, ...E.state[name] })))
+          closeMailCard(false)
+          const k = E.names.filter(n => E.state[n].exam).length
+          showBubble(k ? `아씨, 시험 과목 ${k}개 기억해둘게욥!` : '아씨, 알겠어욥!', 2500)
+        }, true]])
+    }
+
     // ── ② 낮 알림 / ③ 공부 중·멈출 때 ──
     let nudgeWaiting = null, nudge = null, pendingStudyTask = null, progressAsk = null
     const SLOT_KO = { morning: '오전', afternoon: '낮', evening: '저녁' }
@@ -2686,6 +2736,8 @@
         if (!weeklyReading) mailList.appendChild(btns)
       } else if (mailMode === 'wrapup') {
         renderWrapup()
+      } else if (mailMode === 'examsetup' && examSetup) {
+        renderExamSetup()
       } else if (mailMode === 'nudge' && nudge) {
         renderNudge()
       } else if (mailMode === 'progress' && progressAsk) {
@@ -2748,6 +2800,10 @@
         const items = [...mailWaiting.values()]
         mailWaiting.clear()
         openMailCard('notify', items, true)
+      } else if (examWaiting && !yptStudy) {
+        examSetup = { names: examWaiting, state: Object.fromEntries(examWaiting.map(n => [n, { exam: false, examDate: '' }])) }
+        examWaiting = null
+        openMailCard('examsetup', null, false)
       } else if (nudgeWaiting && !yptStudy) {
         nudge = nudgeWaiting
         nudgeWaiting = null
