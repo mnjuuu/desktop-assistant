@@ -297,7 +297,7 @@ function applyPlanStatus(slots, date) {
 }
 // 지운 것 빼기 · 같은 날 칸을 바꾼 것 옮기기 · 시간 있는 것 먼저 정렬
 function finalizeSlots(slots) {
-  const del = loadState().planDeleted || {}
+  const st0 = loadState(), del = { ...(st0.planDeleted || {}), ...(st0.planUnassigned || {}) }   // 미배정도 하루 목록에선 빠짐
   const all = Object.entries(slots).flatMap(([k, arr]) => arr.map(it => [k, it]))
   for (const k of Object.keys(slots)) slots[k] = []
   for (const [k, it] of all) {
@@ -330,7 +330,7 @@ async function planLeftovers(today) {
     if (!p) continue
     const slots = normalizePlanDay(p.weekId, date, p.days[date] || {}, p.done, p.test)
     for (const it of Object.values(slots).flat()) {
-      if (it.kind !== 'task' || it.done || moves[`${it.weekId}:${it.id}`] || (loadState().planDeleted || {})[`${it.weekId}:${it.id}`]) continue
+      if (it.kind !== 'task' || it.done || moves[`${it.weekId}:${it.id}`] || (loadState().planDeleted || {})[`${it.weekId}:${it.id}`] || (loadState().planUnassigned || {})[`${it.weekId}:${it.id}`]) continue
       out.push({ ...it, fromLabel: md(date) })
     }
   }
@@ -496,13 +496,154 @@ function proposeMoves(today, items) {
   }
   return out
 }
+// ── ④ 밤 변경안: 밀린 일 중 목표 영향이 큰 것 하나 → 같은 진도 묶음을 순서대로 다음 칸부터 채움 (누르기 전엔 안 바꿈) ──
+const SLOT_ORDER = { morning: 0, afternoon: 1, evening: 2 }
+function slotKey(date, slot) { return `${date}#${SLOT_ORDER[slot]}` }
+function reflowProposal(today) {
+  const st = loadState(), del = st.planDeleted || {}, una = st.planUnassigned || {}, prog = st.planProgress || {}
+  const goals = goalStatus(today)
+  if (!goals.length) return null
+  const gById = Object.fromEntries(goals.map(g => [g.goalId, g]))
+  // 오늘까지(지난 7일 포함) 못 한, 목표 걸린 할 일 후보
+  const cands = []
+  for (let k = -7; k <= 0; k++) {
+    const d = new Date(today + 'T00:00:00'); d.setDate(d.getDate() + k)
+    const date = localDate(d)
+    for (const it of Object.values(daySlots(date).slots).flat()) {
+      if (it.kind !== 'task' || it.done || it.status === 'moved' || !it.goalId || !gById[it.goalId]) continue
+      const key = `${it.weekId}:${it.id}`
+      if (del[key] || una[key]) continue
+      cands.push({ ...it, at: date, remaining: remainingMin(it) || it.estimatedMinutes || 30, pushes: (prog[key] || {}).pushes || 0 })
+    }
+  }
+  if (!cands.length) return null
+  // 영향 큰 순: 목표 부족분 → 목표일 가까움 → 우선순위 → 진도 앞
+  const pr = (p) => ({ P1: 0, P2: 1, P3: 2 }[p] ?? 3)
+  cands.sort((a, b) => (gById[b.goalId].shortMin - gById[a.goalId].shortMin) || gById[a.goalId].targetDate.localeCompare(gById[b.goalId].targetDate) || (pr(a.priority) - pr(b.priority)) || ((a.seq ?? 0) - (b.seq ?? 0)))
+  const x = cands[0], g = gById[x.goalId]
+  const others = cands.length - 1
+  // 내일부터 목표일+7일까지, 이 묶음(같은 sequenceId, 없으면 같은 목표)의 할 일과 칸
+  const sameGroup = (it) => it.kind === 'task' && !it.done && it.status !== 'moved' && !del[`${it.weekId}:${it.id}`] && !una[`${it.weekId}:${it.id}`] &&
+    (x.sequenceId ? it.sequenceId === x.sequenceId : it.goalId === x.goalId)
+  const slotsList = []   // [{date, slot, cap, items}]
+  const reserves = []
+  const lastDate = (() => { const d = new Date(g.targetDate + 'T00:00:00'); d.setDate(d.getDate() + 7); return localDate(d) })()
+  for (let k = 1; ; k++) {
+    const d = new Date(today + 'T00:00:00'); d.setDate(d.getDate() + k)
+    const date = localDate(d)
+    if (date > lastDate) break
+    const { plan, slots } = daySlots(date)
+    const ss = studySlotsOf(plan, date)
+    for (const slot of ['morning', 'afternoon', 'evening']) {
+      const mine = (slots[slot] || []).filter(sameGroup)
+      if (ss[slot] && ss[slot].reserve && date <= g.targetDate) {
+        const used = (slots[slot] || []).filter(it => it.kind === 'task' && !it.done && it.status !== 'moved').reduce((a, it) => a + (remainingMin(it) || 0), 0)
+        if (ss[slot].minutes - used > 0) reserves.push({ date, slot, cap: ss[slot].minutes - used, cap0: ss[slot].minutes - used, reserve: true, items: [] })
+      }
+      if (!mine.length) continue
+      // 이 묶음이 이 칸에서 쓰기로 한 분 = 원래 놓인 할 일들의 분 (다른 과목 몫은 그대로)
+      const cap = mine.reduce((a, it) => a + (remainingMin(it) || it.estimatedMinutes || 30), 0)
+      slotsList.push({ date, slot, cap, items: mine.map(it => ({ ...it, remaining: remainingMin(it) || it.estimatedMinutes || 30 })) })
+    }
+  }
+  // 순서대로 줄 세우기: 밀린 일 x 먼저, 그다음 원래 순서
+  // 오늘까지 못 한 같은 묶음 할 일(x 포함)을 진도 순서대로 먼저, 그다음 앞으로 잡힌 것들
+  const missed = cands.filter(c => x.sequenceId ? c.sequenceId === x.sequenceId : c.goalId === x.goalId)
+  const bySeq = (a, b) => ((a.seq ?? 0) - (b.seq ?? 0)) || String(a.at || a.date).localeCompare(String(b.at || b.date))
+  const queue = [...missed.sort(bySeq), ...slotsList.flatMap(sl => sl.items).sort(bySeq)]
+  const placed = [], overflow = []
+  const bins = slotsList.map(sl => ({ ...sl, left: sl.cap, got: [] }))
+  let bi = 0
+  for (const it of queue) {
+    while (bi < bins.length && bins[bi].left < it.remaining && bins[bi].got.length) bi++   // 안 들어가면 다음 칸 (빈 칸이면 넘쳐도 넣음)
+    if (bi >= bins.length) { overflow.push(it); continue }
+    const b = bins[bi]
+    b.got.push(it); b.left -= it.remaining
+    placed.push({ item: it, to: { date: b.date, slot: b.slot } })
+  }
+  // 넘친 건 목표일 전 예비 칸에
+  const reserveUsed = []
+  for (const it of [...overflow]) {
+    const r = reserves.find(rv => rv.cap >= it.remaining)
+    if (!r) continue
+    r.cap -= it.remaining
+    overflow.splice(overflow.indexOf(it), 1)
+    placed.push({ item: it, to: { date: r.date, slot: r.slot }, reserve: true }); reserveUsed.push(it.id)
+  }
+  const moves = placed.filter(p => !(p.item.date === p.to.date && p.item.slot === p.to.slot) || missed.some(m => m.id === p.item.id))
+    .map(p => ({ id: p.item.id, weekId: p.item.weekId, title: p.item.title, minutes: p.item.remaining, from: { date: p.item.at || p.item.date, slot: p.item.slot }, to: p.to, reserve: !!p.reserve, item: p.item }))
+  // 실제 부족 분 = 목표일까지 줄 선 할 일 분 − 목표일까지 칸 분(예비 칸 포함). 어디까지 밀리는지는 late로 따로
+  const capToTarget = slotsList.filter(sl => sl.date <= g.targetDate).reduce((a, sl) => a + sl.cap, 0) + reserves.reduce((a, r) => a + (r.cap0 ?? 0), 0)
+  const needToTarget = queue.filter(it => (it.at || it.date) <= g.targetDate || missed.includes(it)).reduce((a, it) => a + it.remaining, 0)
+  const lateMin = Math.max(0, needToTarget - capToTarget)
+  const late = [...overflow, ...placed.filter(p => p.to.date > g.targetDate).map(p => p.item)]
+  return { item: { ...x, remaining: x.remaining }, goal: { goalId: g.goalId, title: g.title, targetDate: g.targetDate }, moves, overflow: overflow.map(o => ({ id: o.id, title: o.title, minutes: o.remaining })),
+    lateMin, lateUntil: late.length ? late[late.length - 1].title : null, pushes: x.pushes, others, reserveUsed: reserveUsed.length > 0 }
+}
+// 변경안 적용 (사용자가 [이대로] 눌렀을 때만)
+ipcMain.handle('plan-reflow-apply', async (event, prop) => {
+  if (!prop || !Array.isArray(prop.moves)) return { ok: false }
+  for (const m of prop.moves) {
+    const it = m.item
+    if (!it || !WEEK_RE.test(it.weekId || '')) continue
+    const st = loadState()
+    st.planMoves = st.planMoves || {}
+    const key = `${it.weekId}:${it.id}`
+    const from = st.planMoves[key]?.from || it.date
+    st.planMoves[key] = { from, fromSlot: it.slot, to: m.to.date, slot: m.to.slot, window: null, movedAt: new Date().toISOString(), start: null, end: null, at: null,
+      item: { id: it.id, weekId: it.weekId, kind: 'task', title: it.title, detail: it.detail || '', tag: it.tag || '', notionBlockId: it.notionBlockId || '', date: from, test: !!it.test,
+        goalId: it.goalId || '', subject: it.subject || '', sequenceId: it.sequenceId || '', seq: it.seq ?? null, estimatedMinutes: it.estimatedMinutes || null, priority: it.priority || null } }
+    if (it.id === prop.item.id) { st.planProgress = st.planProgress || {}; st.planProgress[key] = { ...(st.planProgress[key] || {}), remainingMinutes: prop.item.remaining, pushes: ((st.planProgress[key] || {}).pushes || 0) + 1 } }
+    saveState(st)
+    writePlanReceipt('plan-move', it, { kind: 'task', from: { date: from, slot: it.slot }, to: { date: m.to.date, slot: m.to.slot }, minutes: m.minutes, reason: 'reflow' })
+  }
+  return { ok: true }
+})
+// 미배정 (일요일에 닷이 다시 넣음)
+ipcMain.handle('plan-unassign', (event, it) => {
+  if (!it || !WEEK_RE.test(it.weekId || '')) return { ok: false }
+  const st = loadState()
+  st.planUnassigned = st.planUnassigned || {}
+  st.planUnassigned[`${it.weekId}:${it.id}`] = { title: it.title, minutes: it.remaining || null, at: new Date().toISOString() }
+  saveState(st)
+  writePlanReceipt('plan-unassign', it, { remainingMinutes: it.remaining || null })
+  return { ok: true }
+})
+// 범위 나누기: 앞부분은 변경안 자리, 뒷부분은 미배정으로
+ipcMain.handle('plan-split', (event, { item, firstMinutes, to }) => {
+  if (!item || !WEEK_RE.test(item.weekId || '')) return { ok: false }
+  const rest = Math.max(5, (item.remaining || 0) - firstMinutes)
+  const st = loadState()
+  const key = `${item.weekId}:${item.id}`
+  st.planProgress = st.planProgress || {}
+  st.planProgress[key] = { ...(st.planProgress[key] || {}), remainingMinutes: firstMinutes, split: true }
+  st.planUnassigned = st.planUnassigned || {}
+  st.planUnassigned[`${key}#rest`] = { title: `${item.title} (뒷부분)`, minutes: rest, at: new Date().toISOString(), splitOf: key }
+  saveState(st)
+  writePlanReceipt('plan-split', item, { parts: [{ title: `${item.title} (앞부분)`, minutes: firstMinutes, to: to || null }, { title: `${item.title} (뒷부분)`, minutes: rest, to: null }] })
+  return { ok: true }
+})
+function writePlanReceipt(action, it, extra) {
+  const config = loadConfig()
+  if (!config.mailboxFolder) return
+  const dir = path.join(config.mailboxFolder, 'receipts')
+  try { fs.mkdirSync(dir, { recursive: true }) } catch {}
+  const receiptId = `${action}-${it.weekId}-${String(it.id).replace(/[^\w-]/g, '_').slice(0, 50)}-${Date.now()}`
+  const r = { schemaVersion: 1, kind: 'receipt', receiptId, action, weekId: it.weekId, planItemId: it.id, title: str(it.title, 200), ...extra, test: !!it.test, actedAt: new Date().toISOString() }
+  const fp = path.join(dir, `receipt--${receiptId}.json`)
+  try { fs.writeFileSync(fp + '.tmp', JSON.stringify(r, null, 2)); fs.renameSync(fp + '.tmp', fp) } catch {}
+}
+ipcMain.handle('plan-unassigned-list', () => Object.entries(loadState().planUnassigned || {}).map(([k, v]) => ({ key: k, ...v })))
+
 // 밤 마무리: 오늘 계획 달성 + 못 한 일과 옮길 자리 제안
 ipcMain.handle('plan-wrapup', (event, date) => {
   const today = /^\d{4}-\d{2}-\d{2}$/.test(date || '') ? date : localDate()
   const { slots } = daySlots(today)
   const tasks = Object.values(slots).flat().filter(it => it.kind !== 'fixed' && it.status !== 'moved')
   const left = tasks.filter(it => !it.done && it.kind === 'task')
-  return { ok: true, date: today, total: tasks.length, done: tasks.filter(it => it.done).length, proposals: proposeMoves(today, left) }
+  const reflow = reflowProposal(today)
+  // 목표 데이터가 있으면 변경안 하나만, 없으면(예전 확정본) 지금처럼 빈 시간 제안
+  return { ok: true, date: today, total: tasks.length, done: tasks.filter(it => it.done).length, reflow, proposals: reflow || goalStatus(today).length ? [] : proposeMoves(today, left) }
 })
 // 지금 할 일: 지금 칸(없으면 그다음 칸)의 안 한 할 일
 ipcMain.handle('plan-now', () => {

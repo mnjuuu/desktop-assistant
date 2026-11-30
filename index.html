@@ -395,6 +395,15 @@
     .wurow input:disabled { opacity: .4; }
     .wutitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .wuto { grid-column: 2; font-size: 11px; color: #777; font-variant-numeric: tabular-nums; }
+    .rfhead { margin: 2px 0 6px; font-size: 12px; line-height: 1.5; color: #222; word-break: keep-all; }
+    .rfmoves { padding: 5px 7px; border-radius: 8px; background: rgba(255,255,255,.6); }
+    .rfrow { display: flex; flex-direction: column; padding: 2px 0; }
+    .rfrow + .rfrow { border-top: 0.5px solid rgba(0,0,0,.06); }
+    .rft { font-size: 12px; color: #222; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .rfto { font-size: 11px; color: #777; }
+    .rfrow.late .rfto { color: #b5443a; }
+    .rfgoal { margin-top: 6px; font-size: 11px; color: #3b6d11; }
+    .rfgoal.short { color: #b5443a; font-weight: 600; }
     .pgoal { display: flex; align-items: center; gap: 6px; margin: 3px 0; padding: 4px 8px; border-radius: 8px; background: rgba(255,255,255,.6); font-size: 11px; }
     .pgdot { width: 7px; height: 7px; border-radius: 50%; background: #c8c6bf; flex: none; }
     .pgname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #333; }
@@ -2021,13 +2030,13 @@
     function renderNudge() {
       const c = nudge, it = c.item
       setMailHead(c.tight
-        ? `아씨, ${SLOT_KO[c.slot]} 칸이 약 ${c.slotLeft}분 남았어욥. '${it.title}'은 할 수 있는 만큼만 하고, 나머지는 옮길까요?`
+        ? `아씨, ${SLOT_KO[c.slot]} 칸이 약 ${minLabel(c.slotLeft)} 남았어욥. '${it.title}'은 할 수 있는 만큼만 하고, 나머지는 옮길까요?`
         : `아씨, 지금 '${it.title}'을 해두면 ${c.goalTitle} 목표를 지킬 수 있어욥. 하나부터 같이 할까요?`)
       const info = document.createElement('div'); info.className = 'mline'; info.style.paddingLeft = '12px'
-      info.textContent = `${SLOT_KO[c.slot]} 칸 약 ${c.slotLeft}분 남음 · 할 일 약 ${c.remaining}분`
+      info.textContent = `${SLOT_KO[c.slot]} 칸 약 ${minLabel(c.slotLeft)} 남음 · 할 일 약 ${minLabel(c.remaining)}`
       mailList.appendChild(info)
       const start = ['지금 시작', () => { closeMailCard(false); startTaskStudy(it) }, true]
-      if (c.tight) cardButtons([['나머지 옮기기', () => { closeMailCard(false); openPlan(ymd(new Date())); setTimeout(() => { planOpenId = rowKeyOf(it); planPick = newPick(it); renderMail() }, 900) }], start])
+      if (c.tight) cardButtons([['나머지 옮기기', () => { closeMailCard(false); setTimeout(() => openWrapup(ymd(new Date())), 400) }], start])   // 밤 변경안과 같은 카드
       else cardButtons([
         ['이미 했어', async () => { closeMailCard(false); await ipcRenderer.invoke('plan-check', it); showBubble(`아씨, '${it.title}' 체크해뒀어욥!`, 2500) }],
         ['20분 뒤', () => { ipcRenderer.send('plan-nudge-snooze', { key: c.key, minutes: 20 }); closeMailCard(false) }],
@@ -2053,7 +2062,7 @@
       if ((Date.now() - t.startedAt) / 60000 < t.est) return
       t.askedOver = true
       const yes = document.getElementById('btn-action-yes'), no = document.getElementById('btn-action-no')
-      actionMsg.textContent = `아씨, 예상 ${t.est}분 지났어욥!\n거의 끝나가요?`
+      actionMsg.textContent = `아씨, 예상 ${minLabel(t.est)} 지났어욥!\n거의 끝나가요?`
       yes.textContent = '조금만 더'; no.textContent = '여기까지'
       const restore = () => { yes.textContent = '웅'; no.textContent = '아니'; actionEscCancel = null }
       actionEscCancel = () => { closeActionBubble(); restore() }
@@ -2080,7 +2089,7 @@
       if (p.step === 'level') {
         setMailHead(`아씨, '${it.title}' 얼마나 했어욥?`)
         const info = document.createElement('div'); info.className = 'mline'; info.style.paddingLeft = '12px'
-        info.textContent = `이번에 약 ${p.studied}분 공부했어욥`
+        info.textContent = `이번에 약 ${minLabel(p.studied)} 공부했어욥`
         mailList.appendChild(info)
         const pick = (level) => async () => {
           const rem = remainFor(level, p.studied, p.task.est)
@@ -2088,21 +2097,21 @@
           if (level === 'done') { await saveProgress(); ipcRenderer.invoke('plan-check', it); finishStop('아씨, 다 했어욥! 수고했어욥'); return }
           const nf = await ipcRenderer.invoke('plan-next-fixed').catch(() => ({}))
           if (level !== 'none' && rem <= 30 && (nf.minutes == null || nf.minutes > rem + 10)) { p.step = 'finish'; renderMail(); return }
-          await saveProgress(); finishStop(`아씨, 남은 약 ${rem}분은 기억해둘게욥`)
+          await saveProgress(); finishStop(`아씨, 남은 약 ${minLabel(rem)}은 기억해둘게욥`)
         }
         cardButtons([['안 함', pick('none')], ['절반', pick('half')], ['거의', pick('almost')], ['다 했어', pick('done'), true]])
         return
       }
-      setMailHead(`아씨, 남은 거 약 ${p.rem}분이면 끝나욥! 마저 하고 끝낼까요?`)
+      setMailHead(`아씨, 남은 거 약 ${minLabel(p.rem)}이면 끝나욥! 마저 하고 끝낼까요?`)
       cardButtons([
-        ['여기서 멈추기', async () => { await saveProgress(); finishStop(`아씨, 남은 약 ${p.rem}분은 기억해둘게욥`) }],
+        ['여기서 멈추기', async () => { await saveProgress(); finishStop(`아씨, 남은 약 ${minLabel(p.rem)}은 기억해둘게욥`) }],
         ['마저 하기', async () => {
           await saveProgress()
           closeMailCard(false)
           progressAsk = null
           const t = yptStudy && yptStudy.task
           if (t) { t.asked = false; t.askedOver = true }   // 다시 멈추면 또 묻고, 예상 초과 질문은 안 함
-          showBubble(`아씨, 화이팅! ${p.rem}분 뒤에 물어볼게욥`, 2500)
+          showBubble(`아씨, 화이팅! ${minLabel(p.rem)} 뒤에 물어볼게욥`, 2500)
           setTimeout(() => askDoneAfter(it, p.rem), p.rem * 60000)
         }, true]])
     }
@@ -2150,6 +2159,7 @@
       const time = w.studySec != null ? `공부 ${fmtKo(w.studySec).replace(/ \d+초$/, '')}` : ''
       const plan = w.total ? `계획 ${w.total}개 중 ${w.done}개 했어욥` : '오늘 계획이 없어욥'
       setMailHead(`아씨, 오늘 마무리해욥! ${[time, plan].filter(Boolean).join(' · ')}`)
+      if (w.reflow) { renderReflow(w); return }
       const props = w.proposals || []
       if (!props.length) {
         const n = document.createElement('div'); n.className = 'pnone'; n.textContent = w.total ? '못 한 일 없이 다 했어욥! 푹 쉬어욥' : '내일 계획은 달력 아이콘에서 볼 수 있어욥'
@@ -2191,6 +2201,48 @@
         btns.appendChild(go)
       }
       mailList.appendChild(btns)
+    }
+
+    // ④ 밤 변경안 하나: 밀린 일을 같은 진도 묶음 순서대로 다음 칸부터 — 누르기 전엔 안 바꿈
+    function dayLabel(date) {
+      const d = new Date(date + 'T00:00:00'), k = Math.round((d - new Date(new Date().toDateString())) / 864e5)
+      return k === 0 ? '오늘' : k === 1 ? '내일' : `${WEEK[d.getDay()]}요일`
+    }
+    function renderReflow(w) {
+      const r = w.reflow, x = r.item
+      const first = r.moves.find(m => m.id === x.id)
+      const head = document.createElement('div'); head.className = 'rfhead'
+      if (r.pushes >= 2) head.textContent = `'${x.title}'이 벌써 두 번 밀렸어욥. 또 옮기기 전에 범위를 나눠 볼까요?`
+      else if (first) head.textContent = `'${x.title}' 남은 약 ${minLabel(x.remaining)}을 ${dayLabel(first.to.date)} ${SLOT_KO[first.to.slot]} 칸에 둘까요?${r.moves.length > 1 ? ' 뒤 진도는 순서대로 한 칸씩 밀려욥.' : ''}`
+      else head.textContent = `'${x.title}' 남은 약 ${minLabel(x.remaining)}이 들어갈 칸이 없어욥.`
+      mailList.appendChild(head)
+      const box = document.createElement('div'); box.className = 'rfmoves'
+      for (const m of r.moves) {
+        const row = document.createElement('div'); row.className = 'rfrow'
+        row.innerHTML = ''
+        const t = document.createElement('span'); t.className = 'rft'; t.textContent = `${m.title}`
+        const to = document.createElement('span'); to.className = 'rfto'; to.textContent = `약 ${minLabel(m.minutes)} → ${dayLabel(m.to.date)} ${SLOT_KO[m.to.slot]}${m.reserve ? ' (예비 칸)' : ''}`
+        row.append(t, to); box.appendChild(row)
+      }
+      for (const o of r.overflow) {
+        const row = document.createElement('div'); row.className = 'rfrow late'
+        const t = document.createElement('span'); t.className = 'rft'; t.textContent = o.title
+        const to = document.createElement('span'); to.className = 'rfto'; to.textContent = `약 ${minLabel(o.minutes)} → 들어갈 칸 없음`
+        row.append(t, to); box.appendChild(row)
+      }
+      if (r.moves.length || r.overflow.length) mailList.appendChild(box)
+      const g = document.createElement('div'); g.className = 'rfgoal' + (r.lateMin > 0 ? ' short' : '')
+      g.textContent = r.lateMin > 0 ? `${r.goal.title} · ${dayLabel(r.goal.targetDate)} · 약 ${minLabel(r.lateMin)} 부족 (${r.lateUntil}까지 밀려욥)` : `${r.goal.title} · ${dayLabel(r.goal.targetDate)} · 목표는 그대로예욥`
+      mailList.appendChild(g)
+      if (r.others > 0) { const o = document.createElement('div'); o.className = 'mline'; o.style.marginTop = '4px'; o.textContent = `다른 못 한 일 ${r.others}개는 하루 계획의 '지난날 남은 일'에 있어욥`; mailList.appendChild(o) }
+      const reload = async () => { const nr = await ipcRenderer.invoke('plan-wrapup', w.date); wrapup = { ...wrapup, ...nr }; renderMail() }
+      const apply = async () => { await ipcRenderer.invoke('plan-reflow-apply', r); closeMailCard(false); showBubble('아씨, 옮겨뒀어욥! 내일 봐욥', 3000) }
+      const unassign = async () => { await ipcRenderer.invoke('plan-unassign', x); closeMailCard(false); showBubble('아씨, 미배정에 뒀어욥. 일요일에 닷이랑 다시 봐욥', 3200) }
+      const split = async () => { const half = Math.max(10, Math.round(x.remaining / 2)); await ipcRenderer.invoke('plan-split', { item: x, firstMinutes: half, to: first ? first.to : null }); showBubble(`아씨, 앞부분 ${minLabel(half)}만 남기고 뒷부분은 미배정에 뒀어욥`, 3000); reload() }
+      const other = () => { closeMailCard(false); openPlan(x.at || x.date); setTimeout(() => { planOpenId = rowKeyOf(x); planPick = newPick(x, ymd(new Date())); renderMail() }, 900) }
+      if (r.pushes >= 2) cardButtons([['그래도 옮기기', apply], ['범위 나누기', split, true]])
+      else if (r.lateMin > 0) cardButtons([['미배정', unassign], ['범위 나누기', split], ['이대로', apply, true]])
+      else cardButtons([['미배정', unassign], ['다른 칸', other], ['이대로', apply, true]])
     }
 
     // 확정 계획표 도착 알림 (웅 → 그 주 첫날 또는 오늘 계획 카드 / 아니 → 닫기)
@@ -2249,8 +2301,8 @@
         const c = yptColors[(g.title.split(' ')[0])] ; if (c) dot.style.background = c
         const name = document.createElement('span'); name.className = 'pgname'; name.textContent = `${g.title} · ${WEEK[t.getDay()]}`
         const st = document.createElement('span'); st.className = 'pgst' + (g.shortMin >= 5 ? ' short' : '')
-        st.textContent = g.shortMin >= 5 ? `약 ${g.shortMin}분 부족` : '여유 있음'
-        st.title = `남은 공부 약 ${g.needMin}분 · 잡아 둔 칸 약 ${g.capMin}분`
+        st.textContent = g.shortMin >= 5 ? `약 ${minLabel(g.shortMin)} 부족` : '여유 있음'
+        st.title = `남은 공부 약 ${minLabel(g.needMin)} · 잡아 둔 칸 약 ${minLabel(g.capMin)}`
         row.append(dot, name, st)
         mailList.appendChild(row)
       }
@@ -2261,7 +2313,7 @@
         box.className = 'pslot' + ((isToday && nowH >= h1) || planDate < today ? ' past' : '')
         const sh = document.createElement('div'); sh.className = 'psh' + (planCut && planTarget === key ? ' target' : ''); sh.append(label)
         const ss = planData.studySlots && planData.studySlots[key]
-        if (ss) { const m = document.createElement('span'); m.className = 'psmin'; m.textContent = ss.reserve ? `예비 칸 · 약 ${ss.minutes}분` : `공부 칸 약 ${ss.minutes}분`; sh.appendChild(m) }
+        if (ss) { const m = document.createElement('span'); m.className = 'psmin'; m.textContent = ss.reserve ? `예비 칸 · 약 ${minLabel(ss.minutes)}` : `공부 칸 약 ${minLabel(ss.minutes)}`; sh.appendChild(m) }
         if (planCut) sh.addEventListener('click', (e) => { e.stopPropagation(); planTarget = key; renderMail() })
         if (isToday && nowH >= h0 && nowH < h1) { const n = document.createElement('span'); n.className = 'pnow'; n.textContent = '지금'; sh.appendChild(n) }
         box.appendChild(sh)
@@ -2342,7 +2394,7 @@
         const st = document.createElement('span'); st.className = 'pst' + (it.status === 'overdue' ? ' red' : ''); st.textContent = STATUS_LABEL[it.status]; row.appendChild(st)
       } else if (it.kind === 'task' && !it.done && (it.minutes || it.progress)) {   // 예상(남은) 분 · 진행 정도
         const st = document.createElement('span'); st.className = 'pst'
-        st.textContent = [{ half: '절반 함', almost: '거의 함' }[it.progress], it.minutes ? `약 ${it.minutes}분` : ''].filter(Boolean).join(' · ')
+        st.textContent = [{ half: '절반 함', almost: '거의 함' }[it.progress], it.minutes ? `약 ${minLabel(it.minutes)}` : ''].filter(Boolean).join(' · ')
         row.appendChild(st)
       }
       if (planPick && planPick.key === key) planPickAnchor = row
@@ -4322,8 +4374,8 @@
     // 집중 모드 감시: 금지 앱·사이트를 오래 쓰면 두기가 알리고 (설정에 따라) 닫음
     ipcRenderer.on('focus-guard', (event, { label, minutes, close }) => {
       showBubble(close
-        ? `아씨, ${label} ${minutes}분 넘게 했어욥!\n5초 뒤에 두기가 닫을게욥`
-        : `아씨, ${label} ${minutes}분 넘게 했어욥!\n이제 공부하러 가욥`, 5000)
+        ? `아씨, ${label} ${minLabel(minutes)} 넘게 했어욥!\n5초 뒤에 두기가 닫을게욥`
+        : `아씨, ${label} ${minLabel(minutes)} 넘게 했어욥!\n이제 공부하러 가욥`, 5000)
     })
     ipcRenderer.on('focus-guard-done', (event, { label, ok, pending }) => {
       showBubble(!ok ? `아씨, ${label} 닫으려다 실패했어욥...`
