@@ -78,10 +78,10 @@
     label.switch { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; }
     input[type=checkbox] { width: 16px; height: 16px; }
     select { font: inherit; font-size: 12px; padding: 5px 6px; border-radius: 7px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
-    .link-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 6px; align-items: center; margin-top: 6px; font-size: 12px; }
+    .link-row { display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 8px; align-items: center; margin-top: 6px; font-size: 12px; }
     .link-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 6px; }
     .link-row .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
-    .link-row select { max-width: 120px; }
+    .link-row select { width: 200px; }
     .link-head { color: var(--sub); font-size: 11px; margin-top: 4px; }
     .tag-item { display: flex; align-items: center; gap: 7px; min-width: 0; }
     .tag-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -101,6 +101,8 @@
     }
     input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
     input[type=color]::-webkit-color-swatch { border: 1px solid var(--line); border-radius: 50%; }
+    .dropper { flex: none; width: 22px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--card); font-size: 11px; cursor: pointer; }
+    .screen-perm { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
     input[type=color].unset::-webkit-color-swatch { border: 1.5px dashed var(--sub); background: transparent !important; }
   </style>
 </head>
@@ -149,7 +151,7 @@
       <button id="btn-tags-load">맥 캘린더에서 불러오기</button>
     </div>
     <div class="sub-title">분류별 저장 위치</div>
-    <p class="desc" style="margin-top:2px">할 일 줄의 + 를 누르면 그 분류에 연결한 곳이 미리 골라져요. 저장은 고른 한 곳에만 해요.</p>
+    <p class="desc" style="margin-top:2px">분류(태그)마다 할 일을 넣을 곳을 하나 골라 두면, 그 분류의 할 일에서 + 를 눌렀을 때 그곳이 미리 골라져 있어요. 안 정해도 + 를 누를 때 고를 수 있고, 처음 저장할 때 자동으로 기억돼요.</p>
     <div id="link-list"></div>
   </section>
 
@@ -216,6 +218,10 @@
     <h2>⏱ 열품타 과목 색상</h2>
     <p class="desc">열품타에 설정한 색과 맞춰 주세요. 공부 현황 카드에서 과목 이름과 점에 쓰여요. 점선 동그라미는 아직 색이 없는 과목이에요.</p>
     <div class="colors" id="ypt-colors"></div>
+    <div class="screen-perm" id="screen-perm" style="display:none">
+      <span class="grow muted" id="screen-perm-text">💧 스포이드로 다른 창의 색을 집으려면 "화면 기록" 권한이 필요해요.</span>
+      <button id="btn-screen-perm">스포이드 권한 켜기</button>
+    </div>
     <div class="row" style="margin-top:10px">
       <div class="grow status" id="ypt-status" style="margin:0"></div>
       <button id="btn-ypt-load">열품타에서 과목 불러오기</button>
@@ -333,20 +339,13 @@
     // 분류별 저장 위치: 캘린더 하나·미리알림 목록 하나를 연결하고, + 를 누를 때 어느 쪽을 미리 고를지
     let remLists = null
     async function renderLinks(t) {
+      // 분류마다 칸 하나: 고른 곳이 그 분류 할 일의 + 기본 저장 위치 (미리알림 목록 또는 캘린더)
       const box = $('link-list')
       const names = Object.entries(t.map || {}).filter(([, v]) => v.enabled).map(([k]) => k)
-      if (!names.length) { box.innerHTML = '<span class="muted">태그로 쓸 캘린더를 먼저 체크해 주세요.</span>'; return }
+      if (!names.length) { box.innerHTML = '<span class="muted">알림 태그에서 캘린더를 먼저 체크해 주세요.</span>'; return }
       if (!remLists) { const r = await ipcRenderer.invoke('reminder-lists', { prompt: false }); remLists = r.ok ? r.lists : [] }
-      const cals = Object.entries(t.map).filter(([, v]) => v.writable !== false).map(([k]) => k)
-      box.innerHTML = '<div class="link-row link-head"><span>분류</span><span>캘린더</span><span>미리알림</span><span>+ 기본</span></div>'
-      const sel = (opts, value, onChange) => {
-        const x = document.createElement('select')
-        for (const [v, label] of opts) { const o = document.createElement('option'); o.value = v; o.textContent = label; x.appendChild(o) }
-        x.value = opts.some(([v]) => v === value) ? value : ''
-        x.addEventListener('change', () => onChange(x.value))
-        return x
-      }
-      const save = async (patch) => { const m = await ipcRenderer.invoke('tags-set', patch); Object.assign(t, m); renderLinks(t) }
+      const cals = Object.entries(t.map).filter(([, v]) => v.enabled && v.writable !== false).map(([k]) => k)   // 체크한 캘린더 중 쓸 수 있는 것만
+      box.innerHTML = ''
       for (const name of names) {
         const v = t.map[name]
         const row = document.createElement('div')
@@ -354,10 +353,21 @@
         const label = document.createElement('span')
         const dot = document.createElement('i'); dot.className = 'dot'; dot.style.background = v.color
         label.append(dot, name)
-        const calSel = sel([['', '없음'], ...cals.map(c => [c, c])], v.calendar, (x) => save({ name, calendar: x, saveTo: x ? (v.saveTo || 'calendar') : v.saveTo === 'calendar' ? (v.reminderList ? 'reminder' : '') : v.saveTo }))
-        const remSel = sel([['', remLists.length ? '없음' : '(미리알림 권한 필요)'], ...remLists.map(l => [l.id, l.name])], v.reminderList, (x) => save({ name, reminderList: x, saveTo: x ? (v.saveTo || 'reminder') : v.saveTo === 'reminder' ? (v.calendar ? 'calendar' : '') : v.saveTo }))
-        const kindSel = sel([['', '안 정함'], ...(v.calendar ? [['calendar', '캘린더']] : []), ...(v.reminderList ? [['reminder', '미리알림']] : [])], v.saveTo, (x) => save({ name, saveTo: x }))
-        row.append(label, calSel, remSel, kindSel)
+        const sel = document.createElement('select')
+        const add = (parent, value, text) => { const o = document.createElement('option'); o.value = value; o.textContent = text; parent.appendChild(o) }
+        add(sel, '', '안 정함 (+ 누를 때 고르기)')
+        if (remLists.length) { const g = document.createElement('optgroup'); g.label = '미리알림 목록'; remLists.forEach(l => add(g, 'r:' + l.id, l.name)); sel.appendChild(g) }
+        else { const g = document.createElement('optgroup'); g.label = '미리알림 (권한이 필요해요)'; sel.appendChild(g) }
+        if (cals.length) { const g = document.createElement('optgroup'); g.label = '캘린더 일정'; cals.forEach(c => add(g, 'c:' + c, c)); sel.appendChild(g) }
+        sel.value = v.saveTo === 'calendar' && v.calendar ? 'c:' + v.calendar : v.saveTo === 'reminder' && v.reminderList ? 'r:' + v.reminderList : ''
+        if (sel.selectedIndex < 0) sel.value = ''
+        sel.addEventListener('change', async () => {
+          const x = sel.value
+          const patch = !x ? { name, saveTo: '' } : x.startsWith('c:') ? { name, saveTo: 'calendar', calendar: x.slice(2) } : { name, saveTo: 'reminder', reminderList: x.slice(2) }
+          const m = await ipcRenderer.invoke('tags-set', patch)
+          Object.assign(t, m)
+        })
+        row.append(label, sel)
         box.appendChild(row)
       }
     }
@@ -446,7 +456,21 @@
         })
         const span = document.createElement('span')
         span.textContent = name
-        item.append(input, span)
+        const drop = document.createElement('button')
+        drop.className = 'dropper'
+        drop.title = '스포이드 — 화면에서 색 집기'
+        drop.textContent = '💧'
+        drop.addEventListener('click', async (e) => {
+          e.preventDefault(); e.stopPropagation()
+          if (!window.EyeDropper) { setStatus($('ypt-status'), '이 버전에선 스포이드를 쓸 수 없어요.', 'err'); return }
+          try {
+            const r = await new EyeDropper().open()
+            input.value = r.sRGBHex
+            colors = await ipcRenderer.invoke('ypt-color-set', { name, color: r.sRGBHex })
+            input.classList.remove('unset')
+          } catch {}   // Esc로 취소
+        })
+        item.append(input, drop, span)
         box.appendChild(item)
       }
     }
@@ -456,6 +480,20 @@
       renderColors()
     })
     ipcRenderer.on('ypt-colors-changed', (e, c) => { colors = c || {}; renderColors() })
+    // 화면 기록 권한 (스포이드용)
+    async function checkScreenPerm() {
+      const r = await ipcRenderer.invoke('screen-access')
+      $('screen-perm').style.display = r.status === 'granted' ? 'none' : ''
+      return r.status
+    }
+    checkScreenPerm()
+    window.addEventListener('focus', checkScreenPerm)   // 시스템 설정에서 켜고 돌아오면 다시 확인
+    $('btn-screen-perm').addEventListener('click', async () => {
+      const r = await ipcRenderer.invoke('screen-access-request')
+      $('screen-perm-text').textContent = r.status === 'granted'
+        ? '권한이 켜졌어요. 두기를 한 번 껐다 켜면 스포이드가 다른 창 색도 집어요.'
+        : '시스템 설정 → 개인정보 보호 및 보안 → 화면 및 시스템 오디오 기록에서 두기를 켠 뒤, 두기를 껐다 켜 주세요.'
+    })
     $('btn-ypt-load').addEventListener('click', async () => {
       const btn = $('btn-ypt-load')
       btn.disabled = true

@@ -1,7 +1,7 @@
 // Electron에서 필요한 도구 두 개를 가져온다
 // app: 앱 전체의 생명주기 관리 (켜기/끄기)
 // BrowserWindow: 창을 만드는 도구
-const { app, BrowserWindow, ipcMain, Menu, MenuItem, dialog, shell, screen, powerMonitor } = require('electron')
+const { app, BrowserWindow, ipcMain, Menu, MenuItem, dialog, shell, screen, powerMonitor, systemPreferences, desktopCapturer } = require('electron')
 const { execFile, exec, spawn } = require('child_process')
 const path = require('path')
 const fs = require('fs')
@@ -770,6 +770,14 @@ function rescueIfOffscreen() {
 }
 
 ipcMain.on('open-settings', openSettings)
+// 스포이드: 다른 창 색을 집으려면 화면 기록 권한 필요 — 상태 확인 / 요청(맥이 목록에 두기를 올리고 허용 창을 띄움) + 시스템 설정 열기
+ipcMain.handle('screen-access', () => ({ status: systemPreferences.getMediaAccessStatus('screen') }))
+ipcMain.handle('screen-access-request', async () => {
+  try { await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } }) } catch {}
+  const status = systemPreferences.getMediaAccessStatus('screen')
+  if (status !== 'granted') shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture')
+  return { status }
+})
 
 function broadcast(channel, data) {
   for (const w of BrowserWindow.getAllWindows()) {
