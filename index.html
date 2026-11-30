@@ -4754,9 +4754,19 @@
         yptStudy.syncAt = Date.now()
       }
     }
+    // 열품타에서 과목을 못 읽었을 때: 두기로 시작한 공부면 그때 누른 과목 (열품타 집중 시간과 시작 시각이 맞을 때만)
+    function rememberedSubject(res) {
+      let last = null
+      try { last = JSON.parse(localStorage.getItem('lastStudyStart') || 'null') } catch {}
+      if (!last || !last.subject || !last.at) return ''
+      const elapsed = (Date.now() - last.at) / 1000
+      if (elapsed < 0 || elapsed > 12 * 3600) return ''
+      if (Number.isFinite(res?.focusSeconds) && Math.abs(elapsed - res.focusSeconds) > 20 * 60) return ''   // 다른 공부(열품타에서 직접 시작)로 보임
+      return last.subject
+    }
     function resumeStudyMode(res) {
       if (yptStudy || res?.ok !== true || res.running !== true) return false
-      const subject = typeof res.subject === 'string' ? res.subject.trim() : ''
+      const subject = (typeof res.subject === 'string' ? res.subject.trim() : '') || rememberedSubject(res)
       if (Array.isArray(res.subjects)) yptSubjects = res.subjects
       beginStudyMode(subject, null, res, { resumed: true })
       showBubble(alreadyRunningText(res), 5000)
@@ -4892,6 +4902,7 @@
         return
       }
       beginStudyMode(s.name, s.seconds, res)
+      try { localStorage.setItem('lastStudyStart', JSON.stringify({ subject: s.name, at: Date.now() })) } catch {}   // 두기를 다시 켜도 과목을 이어 붙이려고
       if (pendingStudyTask && yptStudy) { yptStudy.task = pendingStudyTask; pendingStudyTask = null }   // ③ 이 공부가 어떤 할 일인지
       const rest = restText(res)
       const restMin = (() => { const h = /(\d+)\s*시간/.exec(rest), m = /(\d+)\s*분/.exec(rest); return (h ? +h[1] * 60 : 0) + (m ? +m[1] : 0) })()
