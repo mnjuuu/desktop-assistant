@@ -2034,7 +2034,9 @@ let guardPrevTick = null   // 직전 확인 { key, at }
 let guardAllowSites = false   // 허용 모드 (열품타 허용앱처럼) — 켜면 설정한 앱·사이트 모두 안 끔. 이번 공부 동안만, 공부 끝나면 꺼짐
 function siteWords(cfg) { return [...new Set(cfg.sites.map(d => d.split('.')[0]).filter(Boolean))] }   // youtube.com → youtube (탭 제목에서 찾음)
 ipcMain.on('focus-allow', (event, on) => { guardAllowSites = !!on; if (on) guardUsage.clear() })
+let studyStartedAt = 0
 ipcMain.on('study-active', (event, on) => {
+  if (on && !studyActive) studyStartedAt = Date.now()
   studyActive = !!on
   if (!studyActive) { guardUsage.clear(); guardAllowSites = false }
 })
@@ -2063,6 +2065,7 @@ async function guardAct(target, cfg) {
 }
 
 setInterval(async () => {
+  if (true) return   // 2026-11-30: 공부 중 딴짓도 다이너마이트가 맡음 (아래 ② 참고). 옛 감시는 남겨만 둠
   if (!studyActive || guardBusy || guardActing || guardAllowSites) return   // 허용 모드면 아무것도 안 셈
   const cfg = focusGuardConfig()
   if (!cfg.enabled || (!cfg.apps.length && !cfg.sites.length)) return
@@ -2850,9 +2853,11 @@ ipcMain.on('dynamite-test', (event, sec) => { dynTest = { until: Date.now() + (s
 setInterval(async () => {
   if (!mainWin || dyn.busy || dyn.booming) return
   const cfg = dynamiteCfg(), fg = focusGuardConfig()
-  const cur = dynTest && Date.now() < dynTest.until ? { key: 'test', item: null } : studyTimeNow()
-  const skipped = cur && ((loadState().studyStartAsk || {})[cur.key] || {}).skip
-  if (!cfg.enabled || !fg.enabled || studyActive || !cur || skipped || (!fg.apps.length && !fg.sites.length)) {   // 집중 모드를 끄면 다이너마이트도 꺼짐
+  // 공부 중(열품타)이면 그 공부 동안, 아니면 계획한 공부할 시간 동안. 허용 모드(🔓)면 안 셈
+  const cur = studyActive ? { key: `study-${studyStartedAt}`, item: null, studying: true }
+    : dynTest && Date.now() < dynTest.until ? { key: 'test', item: null } : studyTimeNow()
+  const skipped = cur && !studyActive && ((loadState().studyStartAsk || {})[cur.key] || {}).skip
+  if (!fg.enabled || (studyActive && guardAllowSites) || !cur || skipped || (!fg.apps.length && !fg.sites.length)) {   // 다이너마이트 끄면 전부 꺼짐
     if (dyn.on) { dyn.on = false; sendToRenderer('dynamite', { state: 'hide' }) }
     return
   }
@@ -2860,7 +2865,17 @@ setInterval(async () => {
   try {
     if (dyn.key !== cur.key) { dyn.key = cur.key; dyn.used = 0; dyn.prevAt = 0 }
     const front = await runFocus(['front'])
-    const target = front && front.ok ? matchGuardTarget(fg, front) : null
+    if (front && front.ok) lastFrontApp = front.bundleId || ''
+    let target = front && front.ok ? matchGuardTarget(fg, front) : null
+    if (!target && fg.sites.length) {   // 맨 앞이 아니어도 옆 창에 띄워 둔 유튜브·인스타(최소화한 창은 빼고)
+      const sc = await runFocus(['scan', JSON.stringify(siteWords(fg))])
+      if (sc && sc.ok && sc.hits && sc.hits.length) {
+        const label = [...new Set(sc.hits.map(h => { const t = String(h.title).toLowerCase(); return siteWords(fg).find(w => t.includes(w)) }).filter(Boolean))].map(w => ({ youtube: '유튜브', instagram: '인스타' }[w] || w)).join('·')
+        target = { key: 'sites', kind: 'sites', label: label || '딴짓 사이트' }
+      }
+    }
+    if (target && target.kind === 'site') target.label = { 'youtube.com': '유튜브', 'instagram.com': '인스타' }[target.label] || target.label
+    if (target && target.kind === 'webapp') target.label = String(target.label).split('.')[0] === 'youtube' ? '유튜브' : String(target.label).split('.')[0] === 'instagram' ? '인스타' : target.label
     const now = Date.now(), total = cfg.minutes * 60
     if (!target) {
       dyn.prevAt = 0
@@ -2873,18 +2888,21 @@ setInterval(async () => {
     const first = !dyn.on
     dyn.used += step; dyn.on = true
     const remain = Math.max(0, Math.round(total - dyn.used))
-    sendToRenderer('dynamite', { state: first ? 'start' : 'tick', remain, total, used: Math.round(dyn.used), label: target.label, nagEvery: cfg.nagEvery, again: dyn.used > total })
+    sendToRenderer('dynamite', { state: first ? 'start' : 'tick', remain, total, used: Math.round(dyn.used), label: target.label, nagEvery: cfg.nagEvery, again: dyn.used > total, studying: !!cur.studying })
     if (remain <= 0) {
       dyn.booming = true
-      sendToRenderer('dynamite', { state: 'boom', label: target.label, item: cur.item })
+      sendToRenderer('dynamite', { state: 'boom', label: target.label, item: cur.item, studying: !!cur.studying })
+      if (fg.dropHeads && focusPile && studyActive) void focusPile.testDrop({ silent: true })
       await new Promise(r => setTimeout(r, 2600))   // 두기가 손잡이 누르는 동안
-      let res
-      if (target.kind === 'app') res = await runFocus(['quit', target.bundleId])
-      else res = await runFocus(['close', JSON.stringify(siteWords(fg))])
+      let res = { ok: true }
+      if (fg.autoClose !== false) {
+        if (target.kind === 'app') res = await runFocus(['quit', target.bundleId])
+        else res = await runFocus(['close', JSON.stringify(siteWords(fg))])
+      }
       dyn.used = total - 10   // 다시 열면 10초 뒤 또 쾅
       dyn.on = false; dyn.prevAt = 0
-      sendToRenderer('dynamite', { state: 'done', ok: !!(res && res.ok), label: target.label, item: cur.item })
+      sendToRenderer('dynamite', { state: 'done', ok: !!(res && res.ok), label: target.label, item: cur.item, studying: !!cur.studying, closed: fg.autoClose !== false })
       dyn.booming = false
     }
   } finally { dyn.busy = false }
-}, 5000)
+}, 3000)
