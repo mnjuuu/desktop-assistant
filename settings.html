@@ -102,7 +102,20 @@
     input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
     input[type=color]::-webkit-color-swatch { border: 1px solid var(--line); border-radius: 50%; }
     #ypt-colors.colors { grid-template-columns: 1fr; }
-    .exdate { flex: none; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); font: inherit; font-size: 11px; color: var(--text); }
+    .exdate { flex: none; padding: 3px 10px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); font: inherit; font-size: 11px; color: var(--text); cursor: pointer; font-variant-numeric: tabular-nums; }
+    .exdate.empty { color: var(--sub); }
+    #dp-float { position: absolute; z-index: 50; width: 236px; padding: 9px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0,0,0,.18); display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+    .dp-head { display: flex; align-items: center; justify-content: space-between; font-weight: 600; }
+    .dp-nav { width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: none; color: var(--text); cursor: pointer; }
+    .dp-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
+    .dp-w { font-size: 10px; color: var(--sub); }
+    .dp-w.sun, .dp-d.sun { color: #c94a43; } .dp-w.sat, .dp-d.sat { color: #3b6fc4; }
+    .dp-d { height: 24px; padding: 0; border: none; border-radius: 50%; background: none; font: inherit; font-size: 11px; color: var(--text); cursor: pointer; font-variant-numeric: tabular-nums; }
+    .dp-d:hover { background: rgba(0,0,0,.06); }
+    .dp-d.today { box-shadow: inset 0 0 0 1px rgba(0,0,0,.35); }
+    .dp-d.on { background: #3a3a3a; color: #fff; }
+    .dp-row { display: flex; justify-content: flex-end; }
+    .dp-row button { padding: 2px 10px; border-radius: 99px; border: 1px solid var(--line); background: none; font: inherit; font-size: 11px; color: var(--sub); cursor: pointer; }
     .exsw { position: relative; flex: none; width: 30px; height: 18px; padding: 0; border: none; border-radius: 99px; background: #d9d7d1; cursor: pointer; }
     .exsw::after { content: ''; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: left .15s; }
     .exsw.on { background: #3a3a3a; }
@@ -453,6 +466,48 @@
     let colors = {}
     let names = []
     let examMap = {}
+    // 작은 달력 (두기 스타일) — 시험 날짜
+    const WK = ['일', '월', '화', '수', '목', '금', '토']
+    const ymdS = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    function dateLabel(v) { if (!v) return '날짜 미정'; const d = new Date(v + 'T00:00:00'); return `${d.getMonth() + 1}/${d.getDate()} ${WK[d.getDay()]}` }
+    function datePop(anchor, value, onPick) {
+      const old = document.getElementById('dp-float'); if (old) old.remove()
+      let month = value ? new Date(value + 'T00:00:00') : new Date(); month = new Date(month.getFullYear(), month.getMonth(), 1)
+      const f = document.createElement('div'); f.id = 'dp-float'
+      f.addEventListener('click', (e) => e.stopPropagation())
+      const draw = () => {
+        f.innerHTML = ''
+        const head = document.createElement('div'); head.className = 'dp-head'
+        const nav = (t, dm) => { const x = document.createElement('button'); x.className = 'dp-nav'; x.textContent = t; x.addEventListener('click', () => { month = new Date(month.getFullYear(), month.getMonth() + dm, 1); draw() }); return x }
+        const title = document.createElement('span'); title.textContent = `${month.getFullYear()}년 ${month.getMonth() + 1}월`
+        head.append(nav('‹', -1), title, nav('›', 1))
+        const grid = document.createElement('div'); grid.className = 'dp-grid'
+        WK.forEach((w, i) => { const c = document.createElement('span'); c.className = 'dp-w' + (i === 0 ? ' sun' : i === 6 ? ' sat' : ''); c.textContent = w; grid.appendChild(c) })
+        const first = month.getDay(), days = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate(), today = ymdS(new Date())
+        for (let i = 0; i < first; i++) grid.appendChild(document.createElement('span'))
+        for (let d = 1; d <= days; d++) {
+          const v = ymdS(new Date(month.getFullYear(), month.getMonth(), d)), dow = (first + d - 1) % 7
+          const c = document.createElement('button')
+          c.className = 'dp-d' + (v === value ? ' on' : '') + (v === today ? ' today' : '') + (dow === 0 ? ' sun' : dow === 6 ? ' sat' : '')
+          c.textContent = d
+          c.addEventListener('click', () => { f.remove(); onPick(v) })
+          grid.appendChild(c)
+        }
+        const row = document.createElement('div'); row.className = 'dp-row'
+        const clr = document.createElement('button'); clr.textContent = '날짜 미정'; clr.addEventListener('click', () => { f.remove(); onPick('') })
+        row.appendChild(clr)
+        f.append(head, grid, row)
+      }
+      draw()
+      document.body.appendChild(f)
+      const r = anchor.getBoundingClientRect(), w = f.offsetWidth, h = f.offsetHeight
+      let top = r.bottom + 6 + window.scrollY
+      if (r.bottom + 6 + h > innerHeight) top = r.top - h - 6 + window.scrollY
+      f.style.top = top + 'px'
+      f.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + 'px'
+      const off = (e) => { if (!f.contains(e.target)) { f.remove(); document.removeEventListener('mousedown', off, true) } }
+      setTimeout(() => document.addEventListener('mousedown', off, true), 0)
+    }
     ipcRenderer.invoke('exam-subjects-get').then(r => { examMap = r.map || {}; renderColors() })
     ipcRenderer.on('exam-subjects-changed', (e, r) => { examMap = r.map || {}; renderColors() })
     function renderColors() {
@@ -513,13 +568,12 @@
         if (colors[name] && colors[name].toLowerCase() === '#ffffff') hex.style.borderColor = '#e8a33a'   // 흰색이면 스포이드가 못 읽은 것일 수 있어 표시
         // 시험 과목 토글 + 시험 날짜 (로드맵은 시험 과목만)
         const ex = examMap[name] || {}
-        const date = document.createElement('input'); date.type = 'date'; date.className = 'exdate'; date.value = ex.examDate || ''; date.title = '시험 날짜 (비우면 날짜 미정)'
+        const date = document.createElement('button'); date.className = 'exdate' + (ex.examDate ? '' : ' empty'); date.textContent = dateLabel(ex.examDate); date.title = '시험 날짜'
         date.style.display = ex.exam ? '' : 'none'
         const sw = document.createElement('button'); sw.className = 'exsw' + (ex.exam ? ' on' : ''); sw.title = '시험 과목'; sw.setAttribute('role', 'switch')
         const saveEx = async (patch) => { const r = await ipcRenderer.invoke('exam-subjects-set', [{ name, exam: !!(examMap[name] || {}).exam, examDate: (examMap[name] || {}).examDate || '', ...patch }]); examMap = r.map || examMap; renderColors() }
         sw.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); saveEx({ exam: !(examMap[name] || {}).exam }) })
-        date.addEventListener('click', (e) => e.stopPropagation())
-        date.addEventListener('change', () => saveEx({ examDate: date.value }))
+        date.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); datePop(date, (examMap[name] || {}).examDate || '', (v) => saveEx({ examDate: v })) })
         item.append(input, drop, span, hex, date, sw)
         box.appendChild(item)
       }

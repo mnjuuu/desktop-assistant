@@ -405,7 +405,10 @@
     .exrow { display: flex; align-items: center; gap: 8px; padding: 6px 2px; border-top: 0.5px solid var(--glass-line); font-size: 12px; }
     .exdot { width: 8px; height: 8px; border-radius: 50%; background: #c8c6bf; flex: none; }
     .exname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .exdate { padding: 2px 8px; border-radius: 99px; border: 0.5px solid rgba(0,0,0,.18); background: #fff; font-family: var(--font); font-size: 11px; color: #333; outline: none; }
+    .exdate { padding: 3px 10px; border-radius: 99px; border: 0.5px solid rgba(0,0,0,.16); background: #fff; font-family: var(--font); font-size: 11px; color: #333; cursor: pointer; font-variant-numeric: tabular-nums; }
+    .exdate:hover { border-color: rgba(0,0,0,.35); }
+    .exdate.empty { color: #999; }
+    #dp-float { position: fixed; z-index: 45; width: 236px; box-shadow: 0 8px 24px rgba(0,0,0,.18); font-family: var(--font); -webkit-app-region: no-drag; }
     .exsw { position: relative; flex: none; width: 30px; height: 18px; padding: 0; border: none; border-radius: 99px; background: #d9d7d1; cursor: pointer; transition: background .15s; }
     .exsw::after { content: ''; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: left .15s; }
     .exsw.on { background: #3a3a3a; }
@@ -2091,6 +2094,50 @@
       if (await wrPlay(WR.decline, k)) wrStop()
     }
 
+    // ── 작은 달력 (두기 스타일): 알약을 누르면 그 아래에 떠서 날짜 고르기 · 날짜 미정 ──
+    function dateLabel(v) { if (!v) return '날짜 미정'; const d = new Date(v + 'T00:00:00'); return `${d.getMonth() + 1}/${d.getDate()} ${WEEK[d.getDay()]}` }
+    function datePop(anchor, value, onPick) {
+      const old = document.getElementById('dp-float'); if (old) old.remove()
+      let month = value ? new Date(value + 'T00:00:00') : new Date(); month = new Date(month.getFullYear(), month.getMonth(), 1)
+      const f = document.createElement('div'); f.id = 'dp-float'; f.className = 'mpick'
+      f.addEventListener('mousedown', (e) => e.stopPropagation())
+      f.addEventListener('click', (e) => e.stopPropagation())
+      const draw = () => {
+        f.innerHTML = ''
+        const head = document.createElement('div'); head.className = 'mp-head'
+        const nav = (t, dm) => { const x = document.createElement('button'); x.className = 'mp-nav'; x.textContent = t; x.addEventListener('click', () => { month = new Date(month.getFullYear(), month.getMonth() + dm, 1); draw() }); return x }
+        const title = document.createElement('span'); title.textContent = `${month.getFullYear()}년 ${month.getMonth() + 1}월`
+        head.append(nav('‹', -1), title, nav('›', 1))
+        const grid = document.createElement('div'); grid.className = 'mp-grid'
+        WEEK.forEach((w, i) => { const c = document.createElement('span'); c.className = 'mp-w' + (i === 0 ? ' sun' : i === 6 ? ' sat' : ''); c.textContent = w; grid.appendChild(c) })
+        const first = month.getDay(), days = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate(), today = ymd(new Date())
+        for (let i = 0; i < first; i++) grid.appendChild(document.createElement('span'))
+        for (let d = 1; d <= days; d++) {
+          const v = ymd(new Date(month.getFullYear(), month.getMonth(), d)), dow = (first + d - 1) % 7
+          const c = document.createElement('button')
+          c.className = 'mp-d' + (v === value ? ' on' : '') + (v === today ? ' today' : '') + (dow === 0 ? ' sun' : dow === 6 ? ' sat' : '')
+          c.textContent = d
+          c.addEventListener('click', () => { f.remove(); onPick(v) })
+          grid.appendChild(c)
+        }
+        const row = document.createElement('div'); row.className = 'mp-row'; row.style.justifyContent = 'flex-end'
+        const clr = document.createElement('button'); clr.textContent = '날짜 미정'
+        clr.addEventListener('click', () => { f.remove(); onPick('') })
+        row.appendChild(clr)
+        f.append(head, grid, row)
+      }
+      draw()
+      document.body.appendChild(f)
+      const r = anchor.getBoundingClientRect(), h = f.offsetHeight, w = f.offsetWidth
+      const topVis = Math.max(6, (screen.availTop || 0) - window.screenY + 6)
+      let top = r.bottom + 6
+      if (top + h > innerHeight - 6) top = Math.max(topVis, r.top - h - 6)
+      f.style.top = top + 'px'
+      f.style.left = Math.max(6, Math.min(innerWidth - w - 6, r.right - w)) + 'px'
+      const off = (e) => { if (!f.contains(e.target)) { f.remove(); document.removeEventListener('mousedown', off, true) } }
+      setTimeout(() => document.addEventListener('mousedown', off, true), 0)
+    }
+
     // ── 시험 과목 고르기: 처음 보는·설정 안 한 과목만 한 번 (설정에서 언제든 수정) ──
     let examWaiting = null, examSetup = null
     ipcRenderer.on('exam-setup-needed', (e, names) => {
@@ -2109,10 +2156,9 @@
         const dot = document.createElement('span'); dot.className = 'exdot'; if (yptColors[name]) dot.style.background = yptColors[name]
         const nm = document.createElement('span'); nm.className = 'exname'; nm.textContent = name
         row.append(dot, nm)
-        if (st.exam) {
-          const d = document.createElement('input'); d.type = 'date'; d.className = 'exdate'; d.value = st.examDate; d.title = '시험 날짜 (비우면 날짜 미정)'
-          d.addEventListener('click', (e) => e.stopPropagation())
-          d.addEventListener('change', () => { st.examDate = d.value })
+        if (st.exam) {   // 시험 날짜: 두기 스타일 알약 → 누르면 작은 달력
+          const d = document.createElement('button'); d.className = 'exdate' + (st.examDate ? '' : ' empty'); d.textContent = dateLabel(st.examDate)
+          d.addEventListener('click', (e) => { e.stopPropagation(); datePop(d, st.examDate, (v) => { st.examDate = v; renderMail() }) })
           row.appendChild(d)
         }
         const sw = document.createElement('button'); sw.className = 'exsw' + (st.exam ? ' on' : ''); sw.setAttribute('role', 'switch'); sw.setAttribute('aria-checked', String(st.exam)); sw.title = '시험 과목'
@@ -3161,6 +3207,7 @@
 
     function closeMailCard(deferRest) {
       { const f = document.getElementById('mp-float'); if (f) f.remove(); planPick = null }
+      { const f = document.getElementById('dp-float'); if (f) f.remove() }
       if (mailMode === 'progress') { if (yptStudy) yptStudy.progAsked = false; progressAsk = null }   // ✕ = 안 멈추고 계속 공부
       if (mailMode === 'review' || (mailMode === 'plan' && wrActive)) { mailMode = null; wrFinish() }
       else if ((mailMode === 'weekly' || mailMode === 'plan-arrived') && wrActive) { mailMode = null; wrDecline() }
