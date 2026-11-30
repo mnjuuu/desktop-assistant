@@ -1272,10 +1272,23 @@ ipcMain.on('show-context-menu', (event, opts = {}) => {
   if (!opts.studying) menu.append(new MenuItem({ label: '🌙 오늘 마무리', click: () => sendToRenderer('plan-wrapup-time', localDate()) }))
   if (!opts.studying) menu.append(new MenuItem({ label: '📊 이번 주 기록 보내기', click: () => sendToRenderer('week-report-time') }))
   menu.append(new MenuItem({ label: '⚙️ 설정…', click: openSettings }))
+  menu.append(new MenuItem({ label: '❓ 도움말', click: openHelp }))
   menu.append(new MenuItem({ type: 'separator' }))
   menu.append(new MenuItem({ label: '종료', click: () => app.quit() }))
   menu.popup({ window: BrowserWindow.fromWebContents(event.sender) })
 })
+
+// 도움말 창 — 탭(책갈피)으로 기능별 사용법
+let helpWin = null
+function openHelp() {
+  if (helpWin && !helpWin.isDestroyed()) { helpWin.show(); helpWin.focus(); return }
+  helpWin = new BrowserWindow({ width: 560, height: 720, minWidth: 460, minHeight: 480, title: '두기 도움말', titleBarStyle: 'hiddenInset', backgroundColor: '#ffffff', webPreferences: { contextIsolation: true } })
+  helpWin.loadFile('help.html')
+  helpWin.on('closed', () => { helpWin = null })
+  app.focus({ steal: true })
+}
+
+ipcMain.on('open-help', () => openHelp())
 
 // 설정 창 — 우편함·노션·열품타 색상·자동 실행을 한 곳에서
 let settingsWin = null

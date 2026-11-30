@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <title>두기 도움말</title>
+  <style>
+    @font-face { font-family: 'Pretendard'; font-weight: 400; src: local('Pretendard Regular'), local('Pretendard-Regular'), url('assets/fonts/Pretendard-Regular.otf'); }
+    @font-face { font-family: 'Pretendard'; font-weight: 500; src: local('Pretendard Medium'), local('Pretendard-Medium'), url('assets/fonts/Pretendard-Medium.otf'); }
+    @font-face { font-family: 'Pretendard'; font-weight: 600; src: local('Pretendard SemiBold'), local('Pretendard-SemiBold'), url('assets/fonts/Pretendard-SemiBold.otf'); }
+    :root {
+      --font: 'Pretendard', -apple-system, sans-serif;
+      --bg: #ffffff; --book: #f2f2f0; --card: #ffffff; --line: rgba(0,0,0,.09); --line2: rgba(0,0,0,.16);
+      --text: #1f1f1f; --sub: #8a8a8a; --chip: #f2f2f0;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #1e1e1e; --book: #2a2a2a; --card: #333333; --line: rgba(255,255,255,.08); --line2: rgba(255,255,255,.16); --text: #f0f0f0; --sub: #a0a0a0; --chip: #3d3d3d; }
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); -webkit-font-smoothing: antialiased; }
+    .drag { height: 38px; -webkit-app-region: drag; }
+    .wrap { padding: 0 22px 26px; }
+    h1 { font-size: 18px; font-weight: 600; margin: 0 0 16px 2px; }
+    .tabs { display: flex; gap: 6px; padding-left: 10px; flex-wrap: wrap; position: relative; z-index: 1; }
+    .tab { font: inherit; font-size: 13px; padding: 7px 15px 8px; border: 0.5px solid var(--line2); border-bottom: none; border-radius: 10px 10px 0 0;
+      background: var(--bg); color: var(--sub); cursor: pointer; margin-top: 5px; }
+    .tab:hover { color: var(--text); }
+    .tab.on { background: var(--book); color: var(--text); font-weight: 600; margin-top: 0; padding-bottom: 10px; border-color: transparent; }
+    .book { background: var(--book); border-radius: 14px; padding: 20px 18px 10px; margin-top: -1px; }
+    .pane { display: none; }
+    .pane.on { display: block; }
+    h2 { font-size: 15px; font-weight: 600; margin: 0 0 4px; }
+    .lead { font-size: 13px; color: var(--sub); margin: 0 0 16px; }
+    .card { background: var(--card); border: 0.5px solid var(--line); border-radius: 14px; padding: 15px 17px; margin-bottom: 10px; }
+    .ct { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .ct b { font-size: 14px; font-weight: 600; }
+    .tag { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: var(--chip); color: var(--sub); white-space: nowrap; }
+    .sum { font-size: 13px; margin: 6px 0 9px; line-height: 1.6; word-break: keep-all; }
+    dl { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 4px 10px; font-size: 12.5px; line-height: 1.6; word-break: keep-all; margin: 0; }
+    dl.w { grid-template-columns: 100px minmax(0, 1fr); }
+    dl.ww { grid-template-columns: 124px minmax(0, 1fr); }
+    dt { color: var(--sub); }
+    dd { margin: 0; }
+    .tip { margin-top: 9px; font-size: 12px; color: var(--sub); padding: 8px 11px; border-radius: 8px; background: var(--chip); line-height: 1.5; word-break: keep-all; }
+    .shot { margin-top: 12px; border-radius: 12px; overflow: hidden; border: 0.5px solid var(--line); background: #fff; text-align: center; }
+    .shot img { display: block; max-width: 100%; max-height: 210px; margin: 0 auto; }
+    .keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+    .key { background: var(--card); border: 0.5px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+    .key b { display: block; font-size: 13px; font-weight: 600; }
+    .key span { font-size: 12px; color: var(--sub); }
+  </style>
+</head>
+<body>
+  <div class="drag"></div>
+  <div class="wrap">
+    <h1>두기 도움말</h1>
+    <div class="tabs" id="tabs"></div>
+    <div class="book">
+
+      <section class="pane" data-t="시작하기">
+        <h2>두기 누르는 법</h2>
+        <p class="lead">이 여섯 가지만 알면 모든 기능에 갈 수 있어요.</p>
+        <div class="keys">
+          <div class="key"><b>클릭</b><span>링 메뉴</span></div>
+          <div class="key"><b>더블클릭</b><span>공부 시작·멈춤</span></div>
+          <div class="key"><b>꾹 누르기</b><span>두기와 대화하기</span></div>
+          <div class="key"><b>우클릭</b><span>전체 메뉴·도움말</span></div>
+          <div class="key"><b>끌기</b><span>옮기기·가장자리 숨기</span></div>
+          <div class="key"><b>파일 놓기</b><span>PDF 노트·사진 블로그</span></div>
+        </div>
+        <div class="card">
+          <div class="ct"><b>링 메뉴</b><span class="tag">클릭</span></div>
+          <div class="sum">머리 위 고리에서 정면 아이콘을 눌러요.</div>
+          <dl><dt>돌리기</dt><dd>트랙패드 좌우 밀기 · 끌기 · ←/→</dd><dt>항목</dt><dd>하루 계획 · 잠자기 방지 · 두기와 대화하기 · 블로그</dd></dl>
+          <div class="shot"><img src="assets/help/ring-menu.png" alt="두기 머리 위에 뜬 링 메뉴"></div>
+        </div>
+        <div class="card">
+          <div class="ct"><b>가장자리 숨기</b><span class="tag">끌기</span></div>
+          <div class="sum">대기 중인 두기를 화면 가장자리로 끌면 벽을 붙잡고 엿봐요.</div>
+          <dl><dt>꺼내기</dt><dd>안쪽으로 끌어내면 다시 나와요</dd><dt>숨은 동안</dt><dd>알림과 공부는 그대로예요</dd></dl>
+        </div>
+      </section>
+
+      <section class="pane" data-t="공부">
+        <h2>공부</h2>
+        <p class="lead">열품타와 연결돼서 두기가 같이 공부하고 딴짓을 막아요.</p>
+        <div class="card">
+          <div class="ct"><b>공부 시작·멈춤</b><span class="tag">더블클릭</span></div>
+          <div class="sum">과목을 고르면 열품타가 켜지고 두기가 책상에서 공부해요.</div>
+          <dl><dt>추천</dt><dd>오늘 계획에 있는 과목이 맨 위</dd><dt>멈춤</dt><dd>다시 더블클릭 또는 알약의 ■</dd></dl>
+        </div>
+        <div class="card">
+          <div class="ct"><b>오늘 목표</b><span class="tag">공부 알약</span></div>
+          <div class="sum">알약 둘째 줄에 목표가 보이고, 누르면 진도 막대가 펼쳐져요.</div>
+          <dl><dt>멈출 때</dt><dd>"어디까지 했어요?"에 한 줄 기록 → 목표와 비교</dd><dt>남았으면</dt><dd>[이어서 하기] · [여기까지]</dd></dl>
+          <div class="shot"><img src="assets/help/study-pill.png" alt="공부 시간과 오늘 목표가 보이는 공부 알약"></div>
+        </div>
+        <div class="card">
+          <div class="ct"><b>딴짓 다이너마이트</b><span class="tag">공부 중</span><span class="tag">공부할 시간</span></div>
+          <div class="sum">유튜브·인스타를 켜면 허용 시간이 줄고, 0이 되면 쾅! 하고 닫혀요.</div>
+          <dl><dt>멈춤</dt><dd>다른 앱으로 가면 시간도 멈춰요</dd><dt>허용</dt><dd>알약의 🔒를 누르면 이번 공부 동안 안 세요</dd></dl>
+          <div class="shot"><img src="assets/help/dynamite.png" alt="두기 옆에서 남은 시간이 줄어드는 다이너마이트"></div>
+        </div>
+      </section>
+
+      <section class="pane" data-t="계획">
+        <h2>계획</h2>
+        <p class="lead">닷이 짠 계획을 두기가 하루 동안 챙겨요.</p>
+        <div class="card">
+          <div class="ct"><b>하루 계획</b><span class="tag">링 메뉴 · 달력</span></div>
+          <div class="sum">오늘 할 일을 오전·낮·저녁으로 보고, 맨 위 [공부 시작]으로 바로 시작해요.</div>
+          <dl><dt>완료</dt><dd>동그라미를 누르면 노션에도 체크</dd><dt>확정</dt><dd>닷 제안은 [확정]을 눌러야 고정</dd><dt>과목</dt><dd>과목 칩을 누르면 단계·진도·D-day</dd></dl>
+        </div>
+        <div class="card">
+          <div class="ct"><b>두기가 먼저 말 거는 때</b></div>
+          <dl class="w" style="margin-top:9px"><dt>공부할 시간</dt><dd>시작 5분 뒤에도 공부 안 하면 [시작] [10분 뒤] [오늘은 쉴래]</dd><dt>시험 주간</dt><dd>7일 전부터 D-day, 바로 알림 · [30분만 할게]</dd><dt>밤 11시</dt><dd>오늘 마무리 · 시험 전날엔 시험 카드</dd><dt>일요일 8시</dt><dd>주간 기록 → [닷에게 보내기]</dd><dt>3시간마다</dt><dd>하루 계획 카드 (설정에서 시간대 변경)</dd></dl>
+          <div class="tip">닷 제안 계획은 하루 계획에서 [확정]을 눌러야 알림과 목표가 그 계획대로 떠요.</div>
+        </div>
+      </section>
+
+      <section class="pane" data-t="우편함">
+        <h2>우편함</h2>
+        <p class="lead">닷이 보낸 소식이 편지로 와요.</p>
+        <div class="card">
+          <div class="ct"><b>알림</b></div>
+          <div class="sum">할 일·일정·추천이 와요. 줄을 눌러 처리해요.</div>
+          <dl><dt>버튼</dt><dd>완료 · 미루기 · 보관 · 관심 없음 · [추가](캘린더·미리알림)</dd></dl>
+          <div class="tip">[추가]로 넣은 일정·할 일은 아이폰에도 iCloud로 같이 떠요.</div>
+        </div>
+        <div class="card">
+          <div class="ct"><b>브리핑 · 보관함</b><span class="tag">우클릭</span></div>
+          <dl style="margin-top:9px"><dt>브리핑</dt><dd>아침에 오늘 일정과 챙길 일 한 장</dd><dt>보관함</dt><dd>나중에 볼 공고·추천, 마감 일주일 뒤 정리</dd></dl>
+        </div>
+        <div class="card">
+          <div class="ct"><b>주간 계획</b><span class="tag">일요일</span></div>
+          <div class="sum">닷의 다음 주 초안 알림이 오고, 확정본이 오면 두기가 편지를 들고 와요.</div>
+        </div>
+      </section>
+
+      <section class="pane" data-t="만들기">
+        <h2>만들기</h2>
+        <p class="lead">파일을 놓거나 메뉴를 고르면 두기가 만들어 줘요.</p>
+        <div class="card">
+          <div class="ct"><b>강의노트</b><span class="tag">PDF 놓기</span></div>
+          <div class="sum">양식대로 노트를 쓰고 노션 과목 페이지에 올려요.</div>
+          <div class="tip">여러 PDF는 따로 만들지 물어봐요. 끊겨도 다음에 켤 때 이어서 해요.</div>
+        </div>
+        <div class="card">
+          <div class="ct"><b>블로그</b><span class="tag">링 메뉴 · 책</span></div>
+          <div class="sum">사진과 메모를 주면 양식에 맞춘 글을 써요.</div>
+          <dl><dt>사진</dt><dd>끌어다 놓거나 두기를 눌러 고르기</dd><dt>메모</dt><dd>줄글로 막 적어도 돼요</dd></dl>
+        </div>
+        <div class="card">
+          <div class="ct"><b>두기와 대화하기</b><span class="tag">꾹 누르기</span></div>
+          <div class="sum">계획을 묻거나 옮기기·체크·공부 시작을 시켜요.</div>
+          <dl><dt>실행</dt><dd>바꾸는 건 [웅]을 눌러야</dd><dt>닷</dt><dd>판단이 필요하면 [닷 열기]로 넘겨요</dd></dl>
+        </div>
+      </section>
+
+      <section class="pane" data-t="설정">
+        <h2>설정과 문제 해결</h2>
+        <p class="lead">우클릭 → 설정에서 바꿔요.</p>
+        <div class="card">
+          <dl class="w"><dt>연결</dt><dd>우편함 폴더 · 노션 · 닷 대화 링크</dd><dt>공부</dt><dd>열품타 과목 색 · 시험 과목·날짜</dd><dt>다이너마이트</dt><dd>켜기 · 허용 시간 · 잔소리 간격</dd><dt>계획 카드</dt><dd>3시간마다 뜨는 시간대</dd></dl>
+        </div>
+        <div class="card">
+          <div class="ct"><b>잠자기 방지</b><span class="tag">링 메뉴 · 노트북</span></div>
+          <div class="sum">두기가 노트북을 들고 있는 동안 맥이 잠들지 않아요. 다시 누르면 꺼져요.</div>
+        </div>
+        <div class="card">
+          <div class="ct"><b>이럴 땐</b></div>
+          <dl class="ww" style="margin-top:9px"><dt>열품타가 안 켜져요</dt><dd>열품타를 직접 한 번 켜고 다시 더블클릭</dd><dt>과목이 '공부 중'</dt><dd>두기로 공부를 시작하면 과목이 이어져요</dd><dt>알림이 안 와요</dt><dd>설정의 우편함 폴더 확인</dd></dl>
+        </div>
+      </section>
+
+    </div>
+  </div>
+  <script>
+    const panes = [...document.querySelectorAll('.pane')], tabs = document.getElementById('tabs')
+    let saved = 0
+    try { saved = Number(localStorage.getItem('helpTab')) || 0 } catch {}
+    function show(i) {
+      panes.forEach((p, j) => p.classList.toggle('on', j === i))
+      ;[...tabs.children].forEach((t, j) => t.classList.toggle('on', j === i))
+      try { localStorage.setItem('helpTab', String(i)) } catch {}
+      window.scrollTo(0, 0)
+    }
+    panes.forEach((p, i) => { const b = document.createElement('button'); b.className = 'tab'; b.textContent = p.dataset.t; b.onclick = () => show(i); tabs.appendChild(b) })
+    show(Math.min(saved, panes.length - 1))
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') window.close() })
+  </script>
+</body>
+</html>
