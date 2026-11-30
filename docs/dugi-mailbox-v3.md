@@ -221,3 +221,14 @@ I-Class·메일에 직접 접속하지 않아. 응답(`receipts/`) 규칙과 파
 ```
 - **노션에서 블록 위치를 옮기는 건 닷이 해 줘** (두기는 체크만 직접 해). 옮긴 항목 체크는 같은 `planItemId`·`notionBlockId`로 `plan-done`이 가.
 
+### 5-7. 일정 고치기 (옮기기·삭제) receipts
+- 하루 계획에서 줄을 누르면 [옮기기] [삭제]. 수업·근로·마감도 할 일처럼 옮기고 지울 수 있어 (옮길 때 시작·끝·마감 시각도 바꿀 수 있음). 단축키: 줄 고르고 ⌫ 삭제, ⌘X → 날짜 넘기고 칸 이름 누르고 ⌘V.
+- 옮기기는 5-6의 `plan-move`와 같고 `kind`(task/fixed/deadline)와 바뀐 `start`·`end`·`at`(ISO)이 붙어.
+- 삭제는 3초 되돌리기 뒤 receipts에:
+```json
+{ "schemaVersion": 1, "kind": "receipt", "receiptId": "...", "action": "plan-delete",
+  "weekId": "2026-W49", "planItemId": "w49-wed-evening-2", "title": "논리회로 5장-1·2", "date": "2026-12-02", "slot": "evening",
+  "itemKind": "task", "notionBlockId": "...", "test": false, "actedAt": "..." }
+```
+- **노션에서 지우기·옮기기는 닷이 해 줘.** 다음 확정본을 다시 보낼 땐 지운 항목은 빼고, 옮긴 항목은 새 날짜·칸에 넣어 줘 (같은 `id` 유지).
+

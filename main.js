@@ -256,6 +256,7 @@ ipcMain.handle('plan-day', async (event, date) => {
     await syncNotionChecks(moved)
     const slots = { morning: [], afternoon: [], evening: [] }
     for (const it of moved) slots[it.slot].push(it)
+    finalizeSlots(slots)
     return { ok: true, date, plan: { weekId: '', slots, leftovers, notion: null, preview: false } }
   }
   const preview = !!(planPreview && planPreview.weekId === p.weekId && planPreview.days[date])
@@ -265,7 +266,8 @@ ipcMain.handle('plan-day', async (event, date) => {
   let notion = null
   if (!preview) notion = await syncNotionChecks([...Object.values(slots).flat(), ...moved])
   applyPlanStatus(slots, date)
-  for (const it of moved) (slots[it.slot] || slots.morning).push(it)   // 다른 날에서 옮겨 온 할 일
+  for (const it of moved) (slots[it.slot] || slots.morning).push(it)   // 다른 날에서 옮겨 온 일정
+  if (!preview) finalizeSlots(slots)
   const leftovers = !preview && date === localDate() ? await planLeftovers(date) : []
   return { ok: true, date, plan: { weekId: p.weekId, notionUrl: p.notionUrl, test: p.test, preview, slots, notion, leftovers } }
 })
@@ -277,16 +279,36 @@ function applyPlanStatus(slots, date) {
   for (const it of Object.values(slots).flat()) {
     const mv = moves[`${it.weekId}:${it.id}`]
     if (mv && mv.from === date && mv.to !== date) { it.status = 'moved'; it.movedTo = md(mv.to); continue }
+    if (mv && mv.to === date) { it.relocate = mv.slot; if (mv.window != null) it.window = mv.window; if (mv.start) { it.start = mv.start; it.end = mv.end || null } if (mv.at) it.at = mv.at }
     if (it.done) continue
     if (it.kind === 'fixed') { if (date < today || (it.end && new Date(it.end).getTime() < now)) it.status = 'past' }
     else if (it.kind === 'deadline') { if (new Date(it.at).getTime() < now) it.status = 'overdue' }
     else if (date < today) it.status = 'missed'
   }
 }
+// 지운 것 빼기 · 같은 날 칸을 바꾼 것 옮기기 · 시간 있는 것 먼저 정렬
+function finalizeSlots(slots) {
+  const del = loadState().planDeleted || {}
+  const all = Object.entries(slots).flatMap(([k, arr]) => arr.map(it => [k, it]))
+  for (const k of Object.keys(slots)) slots[k] = []
+  for (const [k, it] of all) {
+    if (del[`${it.weekId}:${it.id}`]) continue
+    const slot = it.relocate || k
+    delete it.relocate
+    it.slot = slot
+    slots[slot].push(it)
+  }
+  const t = (x) => new Date(x.start || x.at).getTime()
+  for (const k of Object.keys(slots)) {
+    const timed = slots[k].filter(x => x.kind !== 'task').sort((a, b) => t(a) - t(b))
+    slots[k] = [...timed, ...slots[k].filter(x => x.kind === 'task')]
+  }
+}
 function movedInto(date) {
   const st = loadState(), moves = st.planMoves || {}, done = st.planDone || {}
   return Object.entries(moves).filter(([, m]) => m.to === date && m.from !== date).map(([k, m]) => ({
-    ...m.item, slot: m.slot, window: m.window || '', movedFrom: md(m.from), done: !!done[k], status: null }))
+    ...m.item, slot: m.slot, window: m.window || '', start: m.start || m.item.start || null, end: m.end || m.item.end || null, at: m.at || m.item.at || null,
+    movedFrom: md(m.from), done: !!done[k], status: null }))
 }
 // 오늘 기준 지난 7일의 못 한 할 일 (자동으로 옮기지 않음 — 골라서 옮김). 수업·근로·마감은 제외
 async function planLeftovers(today) {
@@ -299,7 +321,7 @@ async function planLeftovers(today) {
     if (!p) continue
     const slots = normalizePlanDay(p.weekId, date, p.days[date] || {}, p.done, p.test)
     for (const it of Object.values(slots).flat()) {
-      if (it.kind !== 'task' || it.done || moves[`${it.weekId}:${it.id}`]) continue
+      if (it.kind !== 'task' || it.done || moves[`${it.weekId}:${it.id}`] || (loadState().planDeleted || {})[`${it.weekId}:${it.id}`]) continue
       out.push({ ...it, fromLabel: md(date) })
     }
   }
@@ -313,8 +335,11 @@ ipcMain.handle('plan-move', (event, it) => {
   state.planMoves = state.planMoves || {}
   const key = `${it.weekId}:${it.id}`
   const from = state.planMoves[key]?.from || it.date
-  state.planMoves[key] = { from, fromSlot: it.fromSlot || '', to: it.to, slot: it.slot, window: str(it.window, 60), movedAt: new Date().toISOString(),
-    item: { id: it.id, weekId: it.weekId, kind: 'task', title: str(it.title, 200), detail: str(it.detail, 300), tag: str(it.tag, 40), notionBlockId: it.notionBlockId || '', date: from, test: !!it.test } }
+  const kind = ['fixed', 'deadline'].includes(it.kind) ? it.kind : 'task'
+  state.planMoves[key] = { from, fromSlot: it.fromSlot || '', to: it.to, slot: it.slot, window: kind === 'task' ? str(it.window, 60) : null, movedAt: new Date().toISOString(),
+    start: kind === 'fixed' ? validDate(it.newStart) : null, end: kind === 'fixed' ? validDate(it.newEnd) : null, at: kind === 'deadline' ? validDate(it.newAt) : null,
+    item: { id: it.id, weekId: it.weekId, kind, title: str(it.title, 200), detail: str(it.detail, 300), tag: str(it.tag, 40), location: str(it.location, 80),
+      start: it.start || null, end: it.end || null, at: it.at || null, notionBlockId: it.notionBlockId || '', date: from, test: !!it.test } }
   saveState(state)
   const config = loadConfig()
   if (config.mailboxFolder) {
@@ -322,10 +347,31 @@ ipcMain.handle('plan-move', (event, it) => {
     try { fs.mkdirSync(dir, { recursive: true }) } catch {}
     const receiptId = `move-${it.weekId}-${String(it.id).replace(/[^\w-]/g, '_').slice(0, 60)}-${Date.now()}`
     const r = { schemaVersion: 1, kind: 'receipt', receiptId, action: 'plan-move', weekId: it.weekId, planItemId: it.id, title: str(it.title, 200),
-      from: { date: from, slot: it.fromSlot || '' }, to: { date: it.to, slot: it.slot }, suggestedWindow: str(it.window, 60) || null,
+      kind, from: { date: from, slot: it.fromSlot || '' }, to: { date: it.to, slot: it.slot }, suggestedWindow: kind === 'task' ? (str(it.window, 60) || null) : null,
+      start: state.planMoves[key].start, end: state.planMoves[key].end, at: state.planMoves[key].at,
       notionBlockId: it.notionBlockId || null, test: !!it.test, actedAt: new Date().toISOString() }
     const fp = path.join(dir, `receipt--${receiptId}.json`)
     try { fs.writeFileSync(fp + '.tmp', JSON.stringify(r, null, 2)); fs.renameSync(fp + '.tmp', fp) } catch (err) { console.error('이동 영수증 실패:', err) }
+  }
+  return { ok: true }
+})
+
+// 삭제: 두기에서 빼고 receipts(plan-delete)로 닷에게 — 노션에서 지우는 건 닷이
+ipcMain.handle('plan-delete', (event, it) => {
+  if (!it || !WEEK_RE.test(it.weekId || '') || typeof it.id !== 'string') return { ok: false }
+  const state = loadState()
+  state.planDeleted = state.planDeleted || {}
+  state.planDeleted[`${it.weekId}:${it.id}`] = new Date().toISOString()
+  saveState(state)
+  const config = loadConfig()
+  if (config.mailboxFolder) {
+    const dir = path.join(config.mailboxFolder, 'receipts')
+    try { fs.mkdirSync(dir, { recursive: true }) } catch {}
+    const receiptId = `del-${it.weekId}-${String(it.id).replace(/[^\w-]/g, '_').slice(0, 60)}-${Date.now()}`
+    const r = { schemaVersion: 1, kind: 'receipt', receiptId, action: 'plan-delete', weekId: it.weekId, planItemId: it.id, title: str(it.title, 200),
+      date: str(it.date, 10), slot: it.slot || null, itemKind: it.kind || 'task', notionBlockId: it.notionBlockId || null, test: !!it.test, actedAt: new Date().toISOString() }
+    const fp = path.join(dir, `receipt--${receiptId}.json`)
+    try { fs.writeFileSync(fp + '.tmp', JSON.stringify(r, null, 2)); fs.renameSync(fp + '.tmp', fp) } catch (err) { console.error('삭제 영수증 실패:', err) }
   }
   return { ok: true }
 })
