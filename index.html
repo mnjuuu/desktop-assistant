@@ -659,34 +659,21 @@
 
     /* 열품타 공부 중 표시 + 과목 고르기 */
     #study-widget {
-      position: absolute;
-      bottom: 192px;
-      left: 50%;
-      transform: translateX(-50%);
-      display: none;
-      align-items: center;
-      gap: 7px;
-      background: rgba(25,25,25,0.8);
-      color: #fff;
-      border-radius: 10px;
-      padding: 3px 10px;
-      font-family: var(--font);
-      font-size: 11px;
-      white-space: nowrap;
-      pointer-events: none;
-      z-index: 15;
+      position: absolute; bottom: 166px; left: 50%; transform: translateX(-50%);
+      display: none; align-items: center; gap: 8px; padding: 5px 6px 5px 12px; border-radius: 99px;
+      background: var(--glass); border: 0.5px solid rgba(255,255,255,.9); box-shadow: 0 3px 12px rgba(0,0,0,.12);
+      color: #222; font-family: var(--font); font-size: 12px; white-space: nowrap; z-index: 15; -webkit-app-region: no-drag;
     }
     #study-widget.show { display: flex; }
-    #study-time {
-      font-variant-numeric: tabular-nums; font-family: var(--font); font-size: 12px; font-weight: 600; }
-    body.studying #bubble, body.studying #action-bubble, body.studying #mail-card, body.studying #ypt-picker { bottom: 222px; }
-    /* 공부 중: 과목·시간 아래 [정지] [허용 모드] */
-    #study-actions { position: absolute; bottom: 164px; left: 50%; transform: translateX(-50%); display: none; gap: 5px; z-index: 15; -webkit-app-region: no-drag; }
-    body.studying #study-actions { display: flex; }
-    body.menu-open #study-actions { visibility: hidden; }
-    #study-actions button { padding: 2px 10px; border: none; border-radius: 99px; background: rgba(25,25,25,.72); color: #fff; font-family: var(--font); font-size: 10.5px; cursor: pointer; white-space: nowrap; }
-    #study-actions button:hover { background: rgba(25,25,25,.88); }
-    #study-actions button.on { background: #fff; color: #222; box-shadow: inset 0 0 0 1px rgba(0,0,0,.25); }
+    #study-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--subject-color, #e8833a); flex: none; }
+    #study-time { display: flex; align-items: center; }
+    #study-time svg { display: block; }
+    .sw-sep { width: 1px; height: 16px; background: rgba(0,0,0,.1); }
+    #study-widget button { width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 0.5px solid rgba(0,0,0,.12); background: rgba(255,255,255,.7);
+      color: #555; font-size: 11px; line-height: 22px; cursor: pointer; font-family: var(--font); }
+    #study-widget button:hover { background: #fff; }
+    #study-widget button.on { background: #2f2f2f; border-color: #2f2f2f; }
+    body.studying #bubble, body.studying #action-bubble, body.studying #mail-card, body.studying #ypt-picker { bottom: 206px; }
 
     #ypt-picker {
       position: absolute;
@@ -838,8 +825,7 @@
     <div id="wr-thought" class="thought" hidden><img alt="" class="clay-cloud" src="assets/weekly-review/effects/thought-cloud.png"><div class="clay-icons"><img alt="" src="assets/weekly-review/effects/thought-paper.png"><img alt="" src="assets/weekly-review/effects/thought-calendar.png"><img alt="" src="assets/weekly-review/effects/thought-check.png"></div></div>
     <div id="wr-flowers" class="flowers" hidden><svg viewBox="0 0 100 100"><g class="bloom" fill="#ee9fc7"><circle cx="24" cy="31" r="1.7"/><circle cx="22.5" cy="33" r="1.7"/><circle cx="25.5" cy="33" r="1.7"/><circle cx="24" cy="32.5" r="1" fill="#ffe5a6"/></g><g class="bloom" fill="#f6b5d1"><circle cx="72" cy="28" r="1.7"/><circle cx="70.5" cy="30" r="1.7"/><circle cx="73.5" cy="30" r="1.7"/><circle cx="72" cy="29.5" r="1" fill="#ffe5a6"/></g></svg></div>
   </div>
-  <div id="study-actions"><button id="study-stop">■ 정지</button><button id="study-allow" title="켜면 설정해 둔 앱·사이트를 이번 공부 동안 끄지 않아요">허용 모드</button></div>
-  <div id="study-widget"><span id="study-subject"></span><span id="study-time">00:00:00</span></div>
+  <div id="study-widget"><span id="study-dot"></span><span id="study-subject"></span><span id="study-time" aria-label="00:00:00"></span><span class="sw-sep"></span><button id="study-stop" title="정지">■</button><button id="study-allow" title="허용 모드 — 켜면 설정해 둔 앱·사이트를 이번 공부 동안 끄지 않아요">🔒</button></div>
 
   <!-- 클릭 메뉴 아이콘 (메뉴 열릴 때 DOM에 동적으로 생성됨) -->
   <div id="action-bubble">
@@ -3436,6 +3422,10 @@
     // 이미 돌아가고 있거나 확인에 실패하면 알려만 주고 다시 누르지 않음
     const yptPickerEl = document.getElementById('ypt-picker')
     const studyWidgetEl = document.getElementById('study-widget')
+    function setStudyColor() {   // 과목 앞 점 = 열품타 과목 색
+      const c = yptStudy && yptStudy.subject && yptColors[yptStudy.subject]
+      if (c) studyWidgetEl.style.setProperty('--subject-color', c); else studyWidgetEl.style.removeProperty('--subject-color')
+    }
     let yptSubjects = []
     let yptColors = {}
     ipcRenderer.invoke('ypt-colors').then(c => { yptColors = c || {} })
@@ -3555,6 +3545,7 @@
       if (yptStudy.resumed && !yptStudy.subject && typeof res.subject === 'string' && res.subject.trim()) {
         yptStudy.subject = res.subject.trim()
         document.getElementById('study-subject').textContent = yptStudy.subject
+        setStudyColor()
       }
       if (Number.isFinite(res.focusSeconds) && res.focusSeconds >= 0) {
         yptStudy.baseSec = Math.floor(res.focusSeconds)
@@ -3587,10 +3578,29 @@
       st.shown = Math.max(st.shown, sec)   // 다시 맞출 때 1초 뒤로 가는 것 방지
       return st.shown
     }
+    // 전자시계 숫자 (7칸 막대, 꺼진 칸은 흐리게) — 글꼴 파일 없이 SVG로 그림
+    const SEG = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg', '-': 'g' }
+    function segSvg(text) {
+      const w = 8, h = 14, t = 1.8, ON = '#2a2a2a', OFF = 'rgba(0,0,0,.07)'
+      let x = 0, out = ''
+      for (const ch of text) {
+        if (ch === ':') { out += `<circle cx="${x + 1.5}" cy="4.5" r="1.1" fill="${ON}"/><circle cx="${x + 1.5}" cy="9.5" r="1.1" fill="${ON}"/>`; x += 4; continue }
+        const on = SEG[ch] || '', c = (k) => (on.includes(k) ? ON : OFF), m = h / 2, v = m - 1.5 * t
+        out += `<g transform="translate(${x},0)"><rect x="${t}" y="0" width="${w - 2 * t}" height="${t}" rx=".8" fill="${c('a')}"/><rect x="${w - t}" y="${t}" width="${t}" height="${v}" rx=".8" fill="${c('b')}"/><rect x="${w - t}" y="${m + t / 2}" width="${t}" height="${v}" rx=".8" fill="${c('c')}"/><rect x="${t}" y="${h - t}" width="${w - 2 * t}" height="${t}" rx=".8" fill="${c('d')}"/><rect x="0" y="${m + t / 2}" width="${t}" height="${v}" rx=".8" fill="${c('e')}"/><rect x="0" y="${t}" width="${t}" height="${v}" rx=".8" fill="${c('f')}"/><rect x="${t}" y="${m - t / 2}" width="${w - 2 * t}" height="${t}" rx=".8" fill="${c('g')}"/></g>`
+        x += 10
+      }
+      return `<svg width="${x}" height="${h}" viewBox="0 0 ${x} ${h}">${out}</svg>`
+    }
+    let lastStudyText = ''
     function renderStudyTime() {
       if (yptStudy) {
         const sec = studySeconds()
-        document.getElementById('study-time').textContent = sec === null ? '--:--:--' : fmtHMS(sec)
+        const text = sec === null ? '--:--:--' : fmtHMS(sec)
+        if (text === lastStudyText) return
+        lastStudyText = text
+        const el = document.getElementById('study-time')
+        el.innerHTML = segSvg(text)
+        el.setAttribute('aria-label', text)
       }
     }
 
@@ -3601,7 +3611,9 @@
       isIdle = false
       document.body.classList.add('studying')
       document.getElementById('study-subject').textContent = yptStudy.subject || '과목 확인 중'
+      setStudyColor()
       studyWidgetEl.classList.add('show')
+      lastStudyText = ''
       renderStudyTime()
       clearInterval(studyTickTimer)
       studyTickTimer = setInterval(renderStudyTime, 1000)
@@ -3818,7 +3830,7 @@
     })
     // ────────────────────────────────────────────────────
 
-    ipcRenderer.on('ypt-colors-changed', (event, c) => { yptColors = c || {} })
+    ipcRenderer.on('ypt-colors-changed', (event, c) => { yptColors = c || {}; setStudyColor() })
     // 집중 모드 감시: 금지 앱·사이트를 오래 쓰면 두기가 알리고 (설정에 따라) 닫음
     ipcRenderer.on('focus-guard', (event, { label, minutes, close }) => {
       showBubble(close
@@ -3832,7 +3844,7 @@
     })
     // 공부 중 버튼: 정지 / 허용 모드 (열품타 허용앱처럼 — 켜면 설정해 둔 앱·사이트를 이번 공부 동안 안 끔)
     const studyAllowBtn = document.getElementById('study-allow')
-    function setAllowUi(on) { studyAllowBtn.classList.toggle('on', on); studyAllowBtn.textContent = on ? '허용 중' : '허용 모드' }
+    function setAllowUi(on) { studyAllowBtn.classList.toggle('on', on); studyAllowBtn.textContent = on ? '🔓' : '🔒'; studyAllowBtn.title = on ? '허용 중 — 눌러서 다시 지키기' : '허용 모드 — 켜면 설정해 둔 앱·사이트를 이번 공부 동안 끄지 않아요' }
     document.getElementById('study-stop').addEventListener('click', (e) => { e.stopPropagation(); if (yptStudy && !yptBusy) stopStudy() })
     studyAllowBtn.addEventListener('click', (e) => {
       e.stopPropagation()
