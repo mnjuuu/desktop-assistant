@@ -3008,7 +3008,13 @@
           }, 800)
         } else {
           console.error('[Notion] 업로드 실패:', result.error)
-          showBubble(`아씨, 노션 오류욥...\n${result.error || '다시 시도해봐욥'}`, 5000)
+          const err = String(result.error || '')
+          const why = /language/i.test(err) ? '코드 언어 이름을 노션이 몰라욥'
+            : /unauthorized|token/i.test(err) ? '노션 토큰이 안 맞아욥'
+            : /Could not find|object_not_found/i.test(err) ? '노션 페이지에 두기 연결이 없어욥'
+            : /length|2000/i.test(err) ? '너무 긴 문단이 있어욥'
+            : '노션이 받아 주지 않았어욥'
+          showBubble(`아씨, ${result.partial ? '노션에 반만 올라갔어욥' : why}...\n노트 파일은 폴더에 그대로 있어욥`, 6000)
           isIdle = true
           playMotion(getIdleMotion())
         }

@@ -1602,16 +1602,33 @@ function parseInlineRt(text) {
     }
     const next = rem.search(/\*\*|\*|`|\$/)
     if (next <= 0) {
-      result.push({ type: 'text', text: { content: next < 0 ? rem : rem[0] } })
+      result.push(...chunkText(next < 0 ? rem : rem[0]))
       rem = next < 0 ? '' : rem.slice(1)
     } else {
-      result.push({ type: 'text', text: { content: rem.slice(0, next) } })
+      result.push(...chunkText(rem.slice(0, next)))
       rem = rem.slice(next)
     }
   }
   return result.length ? result : [{ type: 'text', text: { content: '' } }]
 }
 
+// 노션이 받는 코드 언어 이름으로 (cpp → c++ 등). 모르면 plain text — 모르는 이름이면 노션이 페이지 전체를 거절함
+const NOTION_LANGS = new Set(['abap','arduino','bash','basic','c','clojure','coffeescript','c++','c#','css','dart','diff','docker','elixir','elm','erlang','flow','fortran','f#','gherkin','glsl','go','graphql','groovy','haskell','html','java','javascript','json','julia','kotlin','latex','less','lisp','livescript','lua','makefile','markdown','markup','matlab','mermaid','nix','objective-c','ocaml','pascal','perl','php','plain text','powershell','prolog','protobuf','python','r','reason','ruby','rust','sass','scala','scheme','scss','shell','sql','swift','typescript','vb.net','verilog','vhdl','visual basic','webassembly','xml','yaml','java/c/c++/c#'])
+const LANG_ALIAS = { cpp: 'c++', cc: 'c++', 'c++17': 'c++', cxx: 'c++', h: 'c', hpp: 'c++', cs: 'c#', csharp: 'c#', js: 'javascript', jsx: 'javascript', mjs: 'javascript', node: 'javascript',
+  ts: 'typescript', tsx: 'typescript', py: 'python', python3: 'python', sh: 'shell', zsh: 'shell', console: 'shell', terminal: 'shell', yml: 'yaml', md: 'markdown',
+  objc: 'objective-c', kt: 'kotlin', rb: 'ruby', rs: 'rust', golang: 'go', text: 'plain text', txt: 'plain text', plaintext: 'plain text', plain: 'plain text', tex: 'latex', dockerfile: 'docker', vb: 'visual basic', pseudo: 'plain text', pseudocode: 'plain text', uml: 'plain text', plantuml: 'plain text' }
+function notionLang(l) {
+  const k = String(l || '').trim().toLowerCase().split(/\s+/)[0]
+  if (!k) return 'plain text'
+  const v = LANG_ALIAS[k] || k
+  return NOTION_LANGS.has(v) ? v : 'plain text'
+}
+// 노션 글자 칸은 2000자까지 — 넘으면 나눠서
+function chunkText(t) {
+  const out = []
+  for (let i = 0; i < t.length; i += 2000) out.push({ type: 'text', text: { content: t.slice(i, i + 2000) } })
+  return out.length ? out : [{ type: 'text', text: { content: '' } }]
+}
 function mdToNotionBlocks(md) {
   const blocks = []
   const lines = md.split('\n')
@@ -1629,10 +1646,10 @@ function mdToNotionBlocks(md) {
       i++; continue
     }
     if (line.startsWith('```')) {
-      const lang = line.slice(3).trim() || 'plain text'
+      const lang = notionLang(line.slice(3).trim())
       const codeLines = []; i++
       while (i < lines.length && !lines[i].startsWith('```')) { codeLines.push(lines[i]); i++ }
-      blocks.push({ type: 'code', code: { rich_text: [{ type: 'text', text: { content: codeLines.join('\n').slice(0, 2000) } }], language: lang.toLowerCase() } })
+      blocks.push({ type: 'code', code: { rich_text: chunkText(codeLines.join('\n')), language: lang } })
       i++; continue
     }
     if (line.startsWith('#### ') || line.startsWith('### ')) {
@@ -1711,7 +1728,8 @@ ipcMain.handle('create-notion-note', async (event, { subjectPageId, title, markd
   if (result.object === 'error') return { success: false, error: result.message }
   const pageId = result.id
   for (let i = 100; i < blocks.length; i += 100) {
-    await notionRequest('PATCH', `blocks/${pageId}/children`, { children: blocks.slice(i, i + 100) }, token)
+    const r = await notionRequest('PATCH', `blocks/${pageId}/children`, { children: blocks.slice(i, i + 100) }, token)
+    if (r.object === 'error') return { success: false, error: r.message, partial: true, url: result.url }
   }
   return { success: true, url: result.url, id: pageId }
 })
