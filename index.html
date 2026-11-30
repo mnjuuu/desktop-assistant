@@ -2005,6 +2005,130 @@
       if (await wrPlay(WR.decline, k)) wrStop()
     }
 
+    // ── ② 낮 알림 / ③ 공부 중·멈출 때 ──
+    let nudgeWaiting = null, nudge = null, pendingStudyTask = null, progressAsk = null
+    const SLOT_KO = { morning: '오전', afternoon: '낮', evening: '저녁' }
+    ipcRenderer.on('plan-nudge', (e, c) => { if (!yptStudy) { nudgeWaiting = c; showNextNotif() } })
+    function cardButtons(list) {
+      const btns = document.createElement('div'); btns.className = 'wkbtns'
+      for (const [label, fn, primary] of list) {
+        const b = document.createElement('button'); b.className = primary ? 'asave' : 'acancel'; b.textContent = label
+        b.addEventListener('click', (e) => { e.stopPropagation(); fn() })
+        btns.appendChild(b)
+      }
+      mailList.appendChild(btns)
+    }
+    function renderNudge() {
+      const c = nudge, it = c.item
+      setMailHead(c.tight
+        ? `아씨, ${SLOT_KO[c.slot]} 칸이 약 ${c.slotLeft}분 남았어욥. '${it.title}'은 할 수 있는 만큼만 하고, 나머지는 옮길까요?`
+        : `아씨, 지금 '${it.title}'을 해두면 ${c.goalTitle} 목표를 지킬 수 있어욥. 하나부터 같이 할까요?`)
+      const info = document.createElement('div'); info.className = 'mline'; info.style.paddingLeft = '12px'
+      info.textContent = `${SLOT_KO[c.slot]} 칸 약 ${c.slotLeft}분 남음 · 할 일 약 ${c.remaining}분`
+      mailList.appendChild(info)
+      const start = ['지금 시작', () => { closeMailCard(false); startTaskStudy(it) }, true]
+      if (c.tight) cardButtons([['나머지 옮기기', () => { closeMailCard(false); openPlan(ymd(new Date())); setTimeout(() => { planOpenId = rowKeyOf(it); planPick = newPick(it); renderMail() }, 900) }], start])
+      else cardButtons([
+        ['이미 했어', async () => { closeMailCard(false); await ipcRenderer.invoke('plan-check', it); showBubble(`아씨, '${it.title}' 체크해뒀어욥!`, 2500) }],
+        ['20분 뒤', () => { ipcRenderer.send('plan-nudge-snooze', { key: c.key, minutes: 20 }); closeMailCard(false) }],
+        start])
+    }
+    // [지금 시작]: 할 일의 과목으로 열품타 공부 시작 (완료 처리는 안 함)
+    async function startTaskStudy(item) {
+      if (yptStudy) { showBubble('아씨, 이미 공부 중이에욥!', 2500); return }
+      const res = await ipcRenderer.invoke('ypt-list')
+      if (!res.ok) { showBubble(yptErrorText(res), 5000); return }
+      if (res.running === true) { resumeStudyMode(res); return }
+      yptSubjects = res.subjects
+      const s = (item.subject && yptSubjects.find(x => x.name === item.subject)) || subjectForTitle(item.title, yptSubjects)
+      if (!s) { isIdle = false; showYptPicker(null); return }
+      pendingStudyTask = { item, startedAt: Date.now(), est: item.minutes || item.estimatedMinutes || 0 }
+      isIdle = false
+      startStudy(s)
+    }
+    // 공부 중: 예상 시간이 지나면 한 번만 묻기
+    setInterval(() => {
+      const t = yptStudy && yptStudy.task
+      if (!t || t.askedOver || !t.est || yptBusy) return
+      if ((Date.now() - t.startedAt) / 60000 < t.est) return
+      t.askedOver = true
+      const yes = document.getElementById('btn-action-yes'), no = document.getElementById('btn-action-no')
+      actionMsg.textContent = `아씨, 예상 ${t.est}분 지났어욥!\n거의 끝나가요?`
+      yes.textContent = '조금만 더'; no.textContent = '여기까지'
+      const restore = () => { yes.textContent = '웅'; no.textContent = '아니'; actionEscCancel = null }
+      actionEscCancel = () => { closeActionBubble(); restore() }
+      yes.onclick = () => { closeActionBubble(); restore() }
+      no.onclick = () => { closeActionBubble(); restore(); stopStudy() }
+      document.getElementById('action-btns').style.display = 'flex'
+      showActionBubble()
+    }, 30000)
+    // 멈출 때: 진행 정도 → 남은 분(이번 공부 시간 기준) → 30분 이내면 마저 하기 제안
+    function askStudyProgress() {
+      const t = yptStudy.task
+      t.asked = true
+      progressAsk = { task: t, step: 'level', studied: Math.max(1, Math.round((Date.now() - t.startedAt) / 60000)) }
+      if (mailMode) { mailMode = 'progress'; mailOpenId = null; renderMail() } else openMailCard('progress', null, false)
+    }
+    function remainFor(level, studied, est) {
+      if (level === 'done') return 0
+      if (level === 'none') return est || 30
+      if (level === 'half') return studied >= 5 ? studied : Math.max(10, Math.round((est || 30) / 2))
+      return Math.max(5, Math.round(studied >= 5 ? studied / 4 : (est || 30) / 5))   // 거의
+    }
+    function renderProgressAsk() {
+      const p = progressAsk, it = p.task.item
+      if (p.step === 'level') {
+        setMailHead(`아씨, '${it.title}' 얼마나 했어욥?`)
+        const info = document.createElement('div'); info.className = 'mline'; info.style.paddingLeft = '12px'
+        info.textContent = `이번에 약 ${p.studied}분 공부했어욥`
+        mailList.appendChild(info)
+        const pick = (level) => async () => {
+          const rem = remainFor(level, p.studied, p.task.est)
+          p.level = level; p.rem = rem
+          if (level === 'done') { await saveProgress(); ipcRenderer.invoke('plan-check', it); finishStop('아씨, 다 했어욥! 수고했어욥'); return }
+          const nf = await ipcRenderer.invoke('plan-next-fixed').catch(() => ({}))
+          if (level !== 'none' && rem <= 30 && (nf.minutes == null || nf.minutes > rem + 10)) { p.step = 'finish'; renderMail(); return }
+          await saveProgress(); finishStop(`아씨, 남은 약 ${rem}분은 기억해둘게욥`)
+        }
+        cardButtons([['안 함', pick('none')], ['절반', pick('half')], ['거의', pick('almost')], ['다 했어', pick('done'), true]])
+        return
+      }
+      setMailHead(`아씨, 남은 거 약 ${p.rem}분이면 끝나욥! 마저 하고 끝낼까요?`)
+      cardButtons([
+        ['여기서 멈추기', async () => { await saveProgress(); finishStop(`아씨, 남은 약 ${p.rem}분은 기억해둘게욥`) }],
+        ['마저 하기', async () => {
+          await saveProgress()
+          closeMailCard(false)
+          progressAsk = null
+          const t = yptStudy && yptStudy.task
+          if (t) { t.asked = false; t.askedOver = true }   // 다시 멈추면 또 묻고, 예상 초과 질문은 안 함
+          showBubble(`아씨, 화이팅! ${p.rem}분 뒤에 물어볼게욥`, 2500)
+          setTimeout(() => askDoneAfter(it, p.rem), p.rem * 60000)
+        }, true]])
+    }
+    async function saveProgress() {
+      const p = progressAsk
+      await ipcRenderer.invoke('plan-progress', { ...p.task.item, progress: p.level, remainingMinutes: p.rem, studiedMinutes: p.studied })
+    }
+    function finishStop(msg) {
+      closeMailCard(false)
+      progressAsk = null
+      if (yptStudy && yptStudy.task) yptStudy.task.asked = true
+      stopStudyNow()
+      setTimeout(() => showBubble(msg, 3000), 3500)
+    }
+    function askDoneAfter(it, rem) {   // 마저 하기 → 남은 분 뒤 한 번 "다 했어욥?"
+      if (!yptStudy) return
+      const yes = document.getElementById('btn-action-yes'), no = document.getElementById('btn-action-no')
+      const restore = () => { actionEscCancel = null }
+      actionMsg.textContent = `아씨, '${it.title}' 다 했어욥?`
+      actionEscCancel = () => { closeActionBubble(); restore() }
+      yes.onclick = async () => { closeActionBubble(); restore(); await ipcRenderer.invoke('plan-progress', { ...it, progress: 'done', remainingMinutes: 0, studiedMinutes: rem }); ipcRenderer.invoke('plan-check', it); if (yptStudy && yptStudy.task) yptStudy.task.asked = true; showBubble('아씨, 체크해뒀어욥! 멈출 땐 ■ 눌러줘욥', 3000) }
+      no.onclick = () => { closeActionBubble(); restore() }
+      document.getElementById('action-btns').style.display = 'flex'
+      showActionBubble()
+    }
+
     // ── 밤 마무리: 오늘 공부 시간·계획 달성 + 못 한 일을 빈 시간으로 자동 제안 → [옮기기] 한 번 ──
     let wrapupWaiting = null, wrapup = null
     ipcRenderer.on('plan-wrapup-time', (e, date) => { wrapupWaiting = date; showNextNotif() })
@@ -2510,6 +2634,10 @@
         if (!weeklyReading) mailList.appendChild(btns)
       } else if (mailMode === 'wrapup') {
         renderWrapup()
+      } else if (mailMode === 'nudge' && nudge) {
+        renderNudge()
+      } else if (mailMode === 'progress' && progressAsk) {
+        renderProgressAsk()
       } else if (mailMode === 'plan') {
         renderPlan()
       } else if (mailMode === 'review') {
@@ -2568,6 +2696,10 @@
         const items = [...mailWaiting.values()]
         mailWaiting.clear()
         openMailCard('notify', items, true)
+      } else if (nudgeWaiting && !yptStudy) {
+        nudge = nudgeWaiting
+        nudgeWaiting = null
+        openMailCard('nudge', null, false)
       } else if (wrapupWaiting && !yptStudy) {   // 공부 중이면 끝난 뒤에
         const d = wrapupWaiting
         wrapupWaiting = null
@@ -2629,6 +2761,7 @@
 
     function closeMailCard(deferRest) {
       { const f = document.getElementById('mp-float'); if (f) f.remove(); planPick = null }
+      if (mailMode === 'progress') { if (yptStudy && yptStudy.task) yptStudy.task.asked = false; progressAsk = null }   // ✕ = 안 멈추고 계속 공부
       if (mailMode === 'review' || (mailMode === 'plan' && wrActive)) { mailMode = null; wrFinish() }
       else if ((mailMode === 'weekly' || mailMode === 'plan-arrived') && wrActive) { mailMode = null; wrDecline() }
       for (const [, t] of checkTimers) clearTimeout(t)
@@ -3844,7 +3977,7 @@
         btn.addEventListener('click', () => {
           hideYptPicker()
           if (current) changeSubject(s)
-          else startStudy(s)
+          else { pendingStudyTask = isSuggest && suggest.item ? { item: suggest.item, startedAt: Date.now(), est: suggest.item.minutes || suggest.item.estimatedMinutes || 0 } : null; startStudy(s) }
         })
         row.append(dot, name, time, btn)
         list.appendChild(row)
@@ -3876,7 +4009,7 @@
       try {   // 오늘 계획의 지금 칸(없으면 다음 칸) 할 일 → 과목 맞추기
         const now = await ipcRenderer.invoke('plan-now')
         const sub = now && now.item ? subjectForTitle(now.item.title, yptSubjects) : null
-        if (sub) suggest = { subject: sub.name, title: now.item.title, slot: now.slot, now: now.now }
+        if (sub) suggest = { subject: sub.name, title: now.item.title, slot: now.slot, now: now.now, item: now.item }
       } catch {}
       showYptPicker(null, suggest)
     }
@@ -4037,6 +4170,7 @@
         return
       }
       beginStudyMode(s.name, s.seconds, res)
+      if (pendingStudyTask && yptStudy) { yptStudy.task = pendingStudyTask; pendingStudyTask = null }   // ③ 이 공부가 어떤 할 일인지
       const rest = restText(res)
       showBubble(rest ? `아씨, ${rest} 쉬고 왔어욥!\n${s.name} 다시 화이팅이에욥` : `아씨, 열품타 ${s.name} 시작했어욥!\n화이팅이에욥`, rest ? 4000 : 3000)
       playMotion('S1', () => playMotion('S2'))
@@ -4127,6 +4261,10 @@
     }
 
     async function stopStudy() {
+      if (yptStudy && yptStudy.task && !yptBusy && !yptStudy.task.asked) { askStudyProgress(); return }   // ③ 멈추기 전에 진행 정도
+      return stopStudyNow()
+    }
+    async function stopStudyNow() {
       if (!yptStudy || yptBusy) return
       yptBusy = true
       showBubble('아씨, 열품타 멈추는 중이에욥~', 20000)

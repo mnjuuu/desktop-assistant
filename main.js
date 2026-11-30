@@ -515,6 +515,89 @@ ipcMain.handle('plan-now', () => {
   }
   return { ok: true, item: null }
 })
+// ── ② 낮 알림: 지금 칸을 놓치면 목표가 밀리는 할 일 하나 (칸마다 최대 한 번, [20분 뒤]면 한 번 더) ──
+function nudgeCandidate(at) {
+  const now = at ? new Date(at) : new Date(), today = localDate(now), nowH = now.getHours() + now.getMinutes() / 60
+  const slot = nowH < 8 ? null : nowH < 12 ? 'morning' : nowH < 18 ? 'afternoon' : nowH < 23 ? 'evening' : null
+  if (!slot) return null
+  const st = loadState()
+  const key = `${today}:${slot}`
+  const nd = (st.planNudge || {})[key] || {}
+  if (nd.shown && !(nd.snoozeUntil && Date.now() >= new Date(nd.snoozeUntil).getTime() && !nd.snoozeShown)) return null
+  if (nd.snoozeUntil && Date.now() < new Date(nd.snoozeUntil).getTime()) return null
+  const { plan, slots } = daySlots(today)
+  if (!plan) return null
+  // 수업·근로·이동 중(고정 일정 앞뒤 15분)이면 안 띄움
+  const t = now.getTime()
+  if (Object.values(slots).flat().some(it => it.kind === 'fixed' && it.start && t >= new Date(it.start).getTime() - 15 * 60000 && t <= new Date(it.end || it.start).getTime() + 15 * 60000)) return null
+  const ss = studySlotsOf(plan, today)[slot]
+  if (!ss) return null
+  const [h0, h1] = SLOT_HOURS[slot]
+  const slotLeft = Math.round(Math.min(ss.minutes, (h1 - nowH) * 60))
+  const progress = st.planProgress || {}
+  const goals = goalStatus(today)
+  for (const it of slots[slot] || []) {
+    if (it.kind !== 'task' || it.done || it.status === 'moved' || !it.goalId) continue
+    if (progress[`${it.weekId}:${it.id}`]) continue   // 이미 시작한 기록이 있으면 안 챙김
+    const g = goals.find(x => x.goalId === it.goalId)
+    if (!g) continue
+    const rem = remainingMin(it) || 30
+    // 이 칸을 놓치면: 잡아 둔 칸에서 이 칸 몫(이 할 일 분)만큼 빠짐 → 그래도 여유가 있으면 안 챙김
+    if (g.needMin - (g.capMin - Math.min(rem, slotLeft)) <= 0) continue
+    return { key, item: it, slot, slotLeft, remaining: rem, goalTitle: g.title, tight: slotLeft < rem }
+  }
+  return null
+}
+setInterval(() => {
+  if (!mainWin || studyActive) return
+  const c = nudgeCandidate()
+  if (!c) return
+  const st = loadState()
+  st.planNudge = st.planNudge || {}
+  const nd = st.planNudge[c.key] || {}
+  if (nd.shown) nd.snoozeShown = true; else nd.shown = true
+  st.planNudge[c.key] = nd
+  for (const k of Object.keys(st.planNudge)) if (k < localDate(new Date(Date.now() - 3 * 864e5))) delete st.planNudge[k]
+  saveState(st)
+  sendToRenderer('plan-nudge', c)
+}, 2 * 60 * 1000)
+ipcMain.handle('plan-nudge-peek', (event, at) => nudgeCandidate(at))   // 점검용: 지금 알림 대상 (기록 안 함)
+ipcMain.on('plan-nudge-snooze', (event, { key, minutes }) => {
+  const st = loadState()
+  st.planNudge = st.planNudge || {}
+  st.planNudge[key] = { ...(st.planNudge[key] || {}), shown: true, snoozeUntil: new Date(Date.now() + (minutes || 20) * 60000).toISOString(), snoozeShown: false }
+  saveState(st)
+})
+// ── ③ 진행 기록: 멈출 때 고른 진행 정도와 남은 분 (receipts plan-progress) ──
+ipcMain.handle('plan-progress', (event, it) => {
+  if (!it || !WEEK_RE.test(it.weekId || '') || typeof it.id !== 'string') return { ok: false }
+  const st = loadState()
+  st.planProgress = st.planProgress || {}
+  const key = `${it.weekId}:${it.id}`
+  const prev = st.planProgress[key] || {}
+  st.planProgress[key] = { progress: it.progress, remainingMinutes: Math.max(0, Math.round(it.remainingMinutes || 0)),
+    studiedMinutes: (prev.studiedMinutes || 0) + Math.max(0, Math.round(it.studiedMinutes || 0)), pushes: prev.pushes || 0, at: new Date().toISOString() }
+  saveState(st)
+  const config = loadConfig()
+  if (config.mailboxFolder) {
+    const dir = path.join(config.mailboxFolder, 'receipts')
+    try { fs.mkdirSync(dir, { recursive: true }) } catch {}
+    const receiptId = `prog-${it.weekId}-${String(it.id).replace(/[^\w-]/g, '_').slice(0, 60)}-${Date.now()}`
+    const r = { schemaVersion: 1, kind: 'receipt', receiptId, action: 'plan-progress', weekId: it.weekId, planItemId: it.id, title: str(it.title, 200),
+      progress: it.progress, studiedMinutes: Math.round(it.studiedMinutes || 0), remainingMinutes: st.planProgress[key].remainingMinutes, test: !!it.test, actedAt: new Date().toISOString() }
+    const fp = path.join(dir, `receipt--${receiptId}.json`)
+    try { fs.writeFileSync(fp + '.tmp', JSON.stringify(r, null, 2)); fs.renameSync(fp + '.tmp', fp) } catch {}
+  }
+  return { ok: true }
+})
+// 다음 고정 일정까지 남은 분 (마저 하기 판단용)
+ipcMain.handle('plan-next-fixed', () => {
+  const t = Date.now()
+  const { slots } = daySlots(localDate())
+  const next = Object.values(slots).flat().filter(it => it.kind === 'fixed' && it.start && new Date(it.start).getTime() > t).map(it => new Date(it.start).getTime()).sort((a, b) => a - b)[0]
+  return { minutes: next ? Math.round((next - t) / 60000) : null }
+})
+
 // 밤 11시 한 번 (오늘 계획이 있을 때)
 setInterval(() => {
   const now = new Date()
