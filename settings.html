@@ -14,13 +14,14 @@
     :root {
       --bg: rgba(255, 255, 255, 0.55);
       --card: rgba(255, 255, 255, 0.78);
+      --pop: rgba(247, 247, 245, 0.96);
       --text: #1d1d1f;
       --sub: #86868b;
       --line: #e5e5ea;
       --accent: #222;
     }
     @media (prefers-color-scheme: dark) {
-      :root { --bg: rgba(40, 40, 42, 0.55); --card: rgba(60, 60, 64, 0.72); --text: #f2f2f7; --sub: #98989f; --line: #3a3a3c; --accent: #f2f2f7; }
+      :root { --bg: rgba(40, 40, 42, 0.55); --card: rgba(60, 60, 64, 0.72); --text: #f2f2f7; --sub: #98989f; --line: #3a3a3c; --accent: #f2f2f7; --pop: rgba(48, 48, 52, 0.96); }
     }
     * { box-sizing: border-box; }
     /* 창 자체는 macOS 반투명(vibrancy), 본문은 투명 */
@@ -104,7 +105,7 @@
     #ypt-colors.colors { grid-template-columns: 1fr; }
     .exdate { flex: none; padding: 3px 10px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); font: inherit; font-size: 11px; color: var(--text); cursor: pointer; font-variant-numeric: tabular-nums; }
     .exdate.empty { color: var(--sub); }
-    #dp-float { position: absolute; z-index: 50; width: 236px; padding: 9px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0,0,0,.18); display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+    #dp-float { position: absolute; z-index: 50; width: 236px; padding: 9px; border-radius: 12px; background: var(--pop); border: 0.5px solid var(--line); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); box-shadow: 0 8px 24px rgba(0,0,0,.18); display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
     .dp-head { display: flex; align-items: center; justify-content: space-between; font-weight: 600; }
     .dp-nav { width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: none; color: var(--text); cursor: pointer; }
     .dp-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
