@@ -371,7 +371,8 @@
     .pacts button { padding: 2px 10px; border-radius: 99px; border: 0.5px solid rgba(0,0,0,.18); background: rgba(255,255,255,.7); font-size: 10.5px; color: #333; cursor: pointer; font-family: var(--font); }
     .psh.target { color: #222; font-weight: 600; }
     .psh.target::after { content: ' ← 여기에 ⌘V'; color: #888; font-weight: 400; }
-    .mpick { margin: 4px 0 8px 78px; padding: 8px; border-radius: 10px; background: #fff; border: 0.5px solid rgba(0,0,0,.12); display: flex; flex-direction: column; gap: 6px; }
+    .mpick { padding: 9px; border-radius: 12px; background: #fff; border: 0.5px solid rgba(0,0,0,.12); display: flex; flex-direction: column; gap: 6px; }
+    #mp-float { position: fixed; z-index: 40; width: 236px; box-shadow: 0 8px 24px rgba(0,0,0,.18); border-radius: 12px; font-family: var(--font); -webkit-app-region: no-drag; }
     .mp-head { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 600; }
     .mp-nav { width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 0.5px solid rgba(0,0,0,.14); background: none; cursor: pointer; font-family: var(--font); }
     .mp-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
@@ -2019,7 +2020,7 @@
         mailList.appendChild(box)
       }
       if (planData.leftovers && planData.leftovers.length && planDate === today) mailList.appendChild(renderLeftovers(planData.leftovers))
-      if (planPick) requestAnimationFrame(() => { const m = mailList.querySelector('.mpick'); if (m) m.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) })   // 달력이 잘리지 않게
+      requestAnimationFrame(placeMonthPicker)   // 달력은 카드 밖에 떠 있게
       if (planCut) mailFootText.textContent = `✂ "${planCut.title.slice(0, 12)}" 잘라냄 — 날짜를 넘기고 칸 이름을 누른 뒤 ⌘V (Esc 취소)`
       else if (planNote) mailFootText.textContent = planNote
       else if (planData.preview) mailFootText.textContent = '미리보기예요 (노션·우편함엔 안 써요)'
@@ -2089,12 +2090,7 @@
       } else if (STATUS_LABEL[it.status]) {
         const st = document.createElement('span'); st.className = 'pst' + (it.status === 'overdue' ? ' red' : ''); st.textContent = STATUS_LABEL[it.status]; row.appendChild(st)
       }
-      if (planPick && planPick.key === key) {
-        const wrap = document.createElement('div'); wrap.style.width = '100%'
-        wrap.appendChild(monthPicker(it))
-        const frag = document.createElement('div'); frag.append(row, wrap)
-        return frag
-      }
+      if (planPick && planPick.key === key) planPickAnchor = row
       return row
     }
     // 체크·삭제 → 3초 되돌리기 → 실행
@@ -2139,7 +2135,7 @@
         mv.addEventListener('click', (e) => { e.stopPropagation(); planPick = planPick && planPick.key === key ? null : newPick(it, planDate); renderMail() })
         row.append(w, t, mv)
         box.appendChild(row)
-        if (planPick && planPick.key === key) box.appendChild(monthPicker(it))
+        if (planPick && planPick.key === key) planPickAnchor = row
       }
       return box
     }
@@ -2147,7 +2143,7 @@
     const hmOf = (iso) => (iso ? hm(new Date(iso)) : '')
     function newPick(it, to) {
       const d = new Date((to || it.date || planDate) + 'T00:00:00')
-      return { key: rowKeyOf(it), month: new Date(d.getFullYear(), d.getMonth(), 1), to: to || planDate, slot: it.slot || 'morning',
+      return { key: rowKeyOf(it), item: it, month: new Date(d.getFullYear(), d.getMonth(), 1), to: to || planDate, slot: it.slot || 'morning',
         window: it.kind === 'task' ? (it.window || '') : '', start: hmOf(it.start), end: hmOf(it.end), at: hmOf(it.at) }
     }
     function monthPicker(it) {
@@ -2197,6 +2193,26 @@
       wrap.append(times, go)
       return wrap
     }
+    // 옮기기 달력: 카드 안이 아니라 누른 줄 아래(공간 없으면 위)에 떠 있음 — 카드 밖으로 나가도 됨
+    let planPickAnchor = null
+    function placeMonthPicker() {
+      const old = document.getElementById('mp-float'); if (old) old.remove()
+      if (!planPick || mailMode !== 'plan' || !planPickAnchor || !planPickAnchor.isConnected) return
+      const f = document.createElement('div'); f.id = 'mp-float'
+      f.appendChild(monthPicker(planPick.item))
+      document.body.appendChild(f)
+      const r = planPickAnchor.getBoundingClientRect(), h = f.offsetHeight, w = f.offsetWidth
+      const topVis = Math.max(6, (screen.availTop || 0) - window.screenY + 6)   // 화면 위(메뉴 막대) 밖으로 안 나가게
+      let top = r.bottom + 4
+      if (top + h > innerHeight - 6) top = Math.max(topVis, r.top - h - 4)
+      f.style.top = top + 'px'
+      f.style.left = Math.max(6, Math.min(innerWidth - w - 6, r.left + r.width / 2 - w / 2)) + 'px'
+    }
+    document.addEventListener('mousedown', (e) => {   // 달력·기준 줄 밖을 누르면 닫기
+      const f = document.getElementById('mp-float')
+      if (!f || f.contains(e.target) || (planPickAnchor && planPickAnchor.contains(e.target))) return
+      planPick = null; f.remove(); if (mailMode === 'plan') renderMail()
+    }, true)
     async function movePlanItem(it, to, slot, P = {}) {
       const iso = (h) => (h ? new Date(`${to}T${h}:00`).toISOString() : null)
       await ipcRenderer.invoke('plan-move', { ...it, date: it.date || planDate, fromSlot: it.slot, to, slot,
@@ -2307,6 +2323,8 @@
     setInterval(fitMailCard, 1000)
     function renderMail() {
       requestAnimationFrame(fitMailCard)
+      planPickAnchor = null
+      if (mailMode !== 'plan') { const f = document.getElementById('mp-float'); if (f) f.remove() }
       mailCard.classList.toggle('locked', mailMode === 'plan-arrived')   // 웅/아니 고를 때까지 닫기 없음
       mailList.innerHTML = ''
       mailMore.style.display = 'none'
@@ -2471,6 +2489,7 @@
     }
 
     function closeMailCard(deferRest) {
+      { const f = document.getElementById('mp-float'); if (f) f.remove(); planPick = null }
       if (mailMode === 'review' || (mailMode === 'plan' && wrActive)) { mailMode = null; wrFinish() }
       else if ((mailMode === 'weekly' || mailMode === 'plan-arrived') && wrActive) { mailMode = null; wrDecline() }
       for (const [, t] of checkTimers) clearTimeout(t)
