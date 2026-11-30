@@ -101,6 +101,7 @@
     }
     input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
     input[type=color]::-webkit-color-swatch { border: 1px solid var(--line); border-radius: 50%; }
+    .color-item input.hex { width: 64px; flex: none; margin-left: auto; padding: 3px 6px; font-size: 11px; font-variant-numeric: tabular-nums; }
     .dropper { flex: none; width: 22px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--card); font-size: 11px; cursor: pointer; }
     .screen-perm { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
     input[type=color].unset::-webkit-color-swatch { border: 1.5px dashed var(--sub); background: transparent !important; }
@@ -465,12 +466,33 @@
           if (!window.EyeDropper) { setStatus($('ypt-status'), '이 버전에선 스포이드를 쓸 수 없어요.', 'err'); return }
           try {
             const r = await new EyeDropper().open()
+            if (r.sRGBHex.toLowerCase() === '#ffffff') setStatus($('ypt-status'), '흰색으로 집혔어요. 열품타 창처럼 화면을 못 읽는 창일 수 있어요 — 색 코드 칸에 직접 넣어 주세요.', 'err')
             input.value = r.sRGBHex
+            hex.value = r.sRGBHex
             colors = await ipcRenderer.invoke('ypt-color-set', { name, color: r.sRGBHex })
             input.classList.remove('unset')
           } catch {}   // Esc로 취소
         })
-        item.append(input, drop, span)
+        // 색 코드 직접 입력 (스포이드가 못 읽는 창 — 예: 열품타 — 의 색은 코드로)
+        const hex = document.createElement('input')
+        hex.type = 'text'
+        hex.className = 'hex'
+        hex.value = colors[name] || ''
+        hex.placeholder = '#ef5350'
+        hex.maxLength = 7
+        hex.addEventListener('click', (e) => e.stopPropagation())
+        hex.addEventListener('change', async () => {
+          let v = hex.value.trim()
+          if (!v.startsWith('#')) v = '#' + v
+          if (!/^#[0-9a-f]{6}$/i.test(v)) { hex.style.borderColor = '#e74c3c'; return }
+          hex.style.borderColor = ''
+          input.value = v.toLowerCase()
+          colors = await ipcRenderer.invoke('ypt-color-set', { name, color: v.toLowerCase() })
+          input.classList.remove('unset')
+        })
+        input.addEventListener('input', () => { hex.value = input.value })
+        if (colors[name] && colors[name].toLowerCase() === '#ffffff') hex.style.borderColor = '#e8a33a'   // 흰색이면 스포이드가 못 읽은 것일 수 있어 표시
+        item.append(input, drop, span, hex)
         box.appendChild(item)
       }
     }
