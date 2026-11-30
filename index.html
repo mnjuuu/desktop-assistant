@@ -389,7 +389,10 @@
     .mp-win { flex: 1; min-width: 0; }
     .mp-go { align-self: flex-end; padding: 3px 12px; border-radius: 99px; border: 0.5px solid rgba(0,0,0,.3); background: #fff; font-size: 11px; font-weight: 600; cursor: pointer; font-family: var(--font); }
     .wurow { display: grid; grid-template-columns: 16px minmax(0, 1fr); column-gap: 6px; padding: 5px 2px; border-top: 0.5px solid var(--glass-line); font-size: 12px; cursor: pointer; }
-    .wurow input { margin: 1px 0 0; accent-color: #2f2f2f; }
+    .wurow input { appearance: none; -webkit-appearance: none; width: 13px; height: 13px; margin: 2px 0 0; border-radius: 50%; border: 1.3px solid #b4b2a9; background: none; position: relative; cursor: pointer; }   /* 하루 계획의 동그라미 체크와 같은 모양 */
+    .wurow input:checked { background: #639922; border-color: #639922; }
+    .wurow input:checked::after { content: '✓'; position: absolute; inset: 0; color: #fff; font-size: 8px; line-height: 10px; text-align: center; }
+    .wurow input:disabled { opacity: .4; }
     .wutitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .wuto { grid-column: 2; font-size: 11px; color: #777; font-variant-numeric: tabular-nums; }
     .pleft { border-top: 0.5px solid var(--glass-line); padding: 6px 2px 2px; }
