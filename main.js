@@ -259,12 +259,13 @@ ipcMain.handle('plan-day', async (event, date) => {
   if (!p) {   // 그날 계획표가 없어도 옮겨 온 할 일·지난날 남은 일은 보여 줌
     const moved = movedInto(date)
     const leftovers = date === localDate() ? await planLeftovers(date) : []
-    if (!moved.length && !leftovers.length) return { ok: true, date, plan: null }
+    const dpOnly = dayPlanFor(date)
+    if (!moved.length && !leftovers.length && !dpOnly) return { ok: true, date, plan: null }
     await syncNotionChecks(moved)
     const slots = { morning: [], afternoon: [], evening: [] }
     for (const it of moved) slots[it.slot].push(it)
     finalizeSlots(slots)
-    return { ok: true, date, plan: { weekId: '', slots, leftovers, notion: null, preview: false } }
+    return { ok: true, date, plan: { weekId: '', slots, leftovers, notion: null, preview: false, dayplan: dpOnly, subjects: subjectSummary(date), goals: [] } }
   }
   const preview = !!(planPreview && planPreview.weekId === p.weekId && planPreview.days[date])
   const done = preview ? Object.fromEntries(Object.keys(planPreview._done || {}).map(k => [`${p.weekId}:${k}`, true])) : p.done
@@ -278,7 +279,12 @@ ipcMain.handle('plan-day', async (event, date) => {
   for (const it of Object.values(slots).flat()) if (it.kind === 'task') { const r = remainingMin(it); it.minutes = r || null; it.progress = ((loadState().planProgress || {})[`${it.weekId}:${it.id}`] || {}).progress || '' }
   const leftovers = !preview && date === localDate() ? await planLeftovers(date) : []
   const goals = preview ? [] : goalStatus(localDate()).filter(g => date <= g.targetDate)
-  return { ok: true, date, plan: { weekId: p.weekId, notionUrl: p.notionUrl, test: p.test, preview, slots, notion, leftovers, goals, studySlots: studySlotsOf(p, date) } }
+  const dayplan = preview ? null : dayPlanFor(date)
+  if (dayplan) {   // 닷 하루 계획 할 일의 완료 표시
+    const done = loadState().planDone || {}
+    for (const sl of Object.values(dayplan.slots)) for (const it of [...sl.must, ...sl.extra]) it.done = !!done[`${it.weekId}:${it.id}`]
+  }
+  return { ok: true, date, plan: { weekId: p.weekId, notionUrl: p.notionUrl, test: p.test, preview, slots, notion, leftovers, goals, studySlots: studySlotsOf(p, date), dayplan, subjects: preview ? [] : subjectSummary(date) } }
 })
 // 지난날·이동 상태: 옮긴 건 원래 날짜에 "12/3으로 이동", 지난 날의 할 일은 미완료, 수업·근로는 지난 일정, 마감은 마감 지남
 function md(date) { const [, m, d] = date.split('-').map(Number); return `${m}/${d}` }
@@ -641,7 +647,7 @@ ipcMain.handle('plan-wrapup', (event, date) => {
   const { slots } = daySlots(today)
   const tasks = Object.values(slots).flat().filter(it => it.kind !== 'fixed' && it.status !== 'moved')
   const left = tasks.filter(it => !it.done && it.kind === 'task')
-  const reflow = reflowProposal(today)
+  const reflow = null   // 두기가 진도를 쪼개 옮기는 변경안은 끔 (닷이 다음 날 계획을 짬 — reflowProposal은 남겨 둠)
   // 목표 데이터가 있으면 변경안 하나만, 없으면(예전 확정본) 지금처럼 빈 시간 제안
   return { ok: true, date: today, total: tasks.length, done: tasks.filter(it => it.done).length, reflow, proposals: reflow || goalStatus(today).length ? [] : proposeMoves(today, left) }
 })
@@ -730,6 +736,41 @@ ipcMain.handle('plan-progress', (event, it) => {
     try { fs.writeFileSync(fp + '.tmp', JSON.stringify(r, null, 2)); fs.renameSync(fp + '.tmp', fp) } catch {}
   }
   return { ok: true }
+})
+// ── 하루 계획 카드 3시간마다 (기본 9~23시, 설정에서 수정) — 공부 중에도. 직접 열면 그때부터 다시 셈 ──
+function planCardCfg() { const c = loadConfig().planCard || {}; return { start: Number.isFinite(c.start) ? c.start : 9, end: Number.isFinite(c.end) ? c.end : 23, every: Number.isFinite(c.every) ? c.every : 3, enabled: c.enabled !== false } }
+ipcMain.handle('plan-card-get', () => planCardCfg())
+ipcMain.handle('plan-card-set', (event, v) => {
+  const c = loadConfig()
+  const n = (x, lo, hi, d) => { const k = Math.round(Number(x)); return Number.isFinite(k) && k >= lo && k <= hi ? k : d }
+  const cur = planCardCfg()
+  c.planCard = { start: n(v.start, 0, 23, cur.start), end: n(v.end, 1, 24, cur.end), every: n(v.every, 1, 12, cur.every), enabled: v.enabled !== false }
+  if (c.planCard.end <= c.planCard.start) c.planCard.end = Math.min(24, c.planCard.start + 1)
+  saveConfig(c)
+  return planCardCfg()
+})
+ipcMain.on('plan-card-shown', () => { const st = loadState(); st.planCardShownAt = new Date().toISOString(); saveState(st) })
+setInterval(() => {
+  if (!mainWin) return
+  const cfg = planCardCfg()
+  if (!cfg.enabled) return
+  const now = new Date(), h = now.getHours() + now.getMinutes() / 60
+  if (h < cfg.start || h >= cfg.end) return
+  const st = loadState()
+  const last = st.planCardShownAt ? new Date(st.planCardShownAt).getTime() : 0
+  // 시간대 시작 직후 첫 번째는 바로, 그다음부터 every시간마다
+  const startToday = new Date(now); startToday.setHours(Math.floor(cfg.start), 0, 0, 0)
+  if (last >= startToday.getTime() && now.getTime() - last < cfg.every * 3600000) return
+  if (!findPlanFor(localDate(now)) && !readDayPlanFile(localDate(now))) return
+  sendToRenderer('plan-card-time')
+}, 60 * 1000)
+
+// 지금 수업·근로·이동 중인지 (studyOk 아닌 고정 일정 앞뒤 15분) — [공부 시작] 판단용
+ipcMain.handle('busy-now', () => {
+  const t = Date.now()
+  const { slots } = daySlots(localDate())
+  const f = Object.values(slots).flat().find(it => it.kind === 'fixed' && !it.studyOk && it.start && t >= new Date(it.start).getTime() - 15 * 60000 && t <= new Date(it.end || it.start).getTime() + 15 * 60000)
+  return f ? { busy: true, title: f.title, end: f.end || f.start } : { busy: false }
 })
 // 다음 고정 일정까지 남은 분 (마저 하기 판단용)
 ipcMain.handle('plan-next-fixed', () => {
@@ -1596,6 +1637,98 @@ function rememberSubjects(res) {
   }
   return res
 }
+// ── 다음 날 계획 (닷 제안 dayplan--) — 확정하면 다시 확인받기 전엔 안 바뀜 ──
+function readDayPlanFile(date) {
+  try {
+    const d = JSON.parse(fs.readFileSync(path.join(inboxDir(), `dayplan--${date}.json`), 'utf8'))
+    if (d.kind !== 'day-plan' || d.schemaVersion !== 1 || d.date !== date) return null
+    const item = (x, slot, kind) => {
+      const text = str(x && (x.text || x.title), 200); if (!text) return null
+      const nb = str(x.notionBlockId, 40).replace(/-/g, '')
+      return { id: str(x.id, 120) || `${date}-${slot}-${text.slice(0, 20)}`, weekId: str(d.weekId, 20), date, slot, kind: 'task', must: kind === 'must',
+        title: text, subject: str(x.subject, 60), goalId: str(x.goalId, 60), estimatedMinutes: posMin(x.estimatedMinutes), notionBlockId: /^[0-9a-f]{32}$/i.test(nb) ? nb : '' }
+    }
+    const slots = {}
+    for (const k of ['morning', 'afternoon', 'evening']) {
+      const v = d.slots && d.slots[k]
+      if (!v) continue
+      slots[k] = { must: (Array.isArray(v.must) ? v.must : []).map(x => item(x, k, 'must')).filter(Boolean), extra: (Array.isArray(v.extra) ? v.extra : []).map(x => item(x, k, 'extra')).filter(Boolean) }
+    }
+    const ft = d.firstTask && typeof d.firstTask === 'object' ? { subject: str(d.firstTask.subject, 60), goalId: str(d.firstTask.goalId, 60), slot: ['morning', 'afternoon', 'evening'].includes(d.firstTask.slot) ? d.firstTask.slot : '', text: str(d.firstTask.text, 200) } : null
+    const risks = (Array.isArray(d.risks) ? d.risks : []).map(r => ({ goalId: str(r.goalId, 60), milestone: str(r.milestone, 80), status: str(r.status, 20), behind: str(r.behind, 40),
+      options: (Array.isArray(r.options) ? r.options : []).map(o => ({ optionId: str(o.optionId, 40), text: str(o.text, 160) })).filter(o => o.optionId && o.text) })).filter(r => r.options.length)
+    return { date, weekId: str(d.weekId, 20), status: d.status === 'confirmed' ? 'confirmed' : 'proposed', revision: Number.isFinite(+d.revision) ? +d.revision : 1, createdAt: validDate(d.createdAt), firstTask: ft, slots, risks, note: str(d.note, 200) }
+  } catch { return null }
+}
+// 화면에 보일 하루 계획: 확정한 게 있으면 그 확정본, 닷이 더 새 안을 보냈으면 '수정 제안'으로 표시만
+function dayPlanFor(date) {
+  const file = readDayPlanFile(date)
+  const conf = (loadState().dayplanConfirmed || {})[date]
+  if (conf && conf.snapshot) {
+    const pending = file && file.revision > conf.revision ? file : null
+    return { ...conf.snapshot, status: 'confirmed', pendingRevision: pending ? pending.revision : null }
+  }
+  if (!file) return null
+  return { ...file, status: file.status === 'confirmed' ? 'confirmed' : 'proposed', pendingRevision: null }
+}
+ipcMain.handle('dayplan-confirm', (event, { date, useRevision }) => {
+  const file = readDayPlanFile(date)
+  if (!file) return { ok: false }
+  const st = loadState()
+  st.dayplanConfirmed = st.dayplanConfirmed || {}
+  st.dayplanConfirmed[date] = { revision: file.revision, at: new Date().toISOString(), snapshot: file }
+  for (const k of Object.keys(st.dayplanConfirmed)) if (k < localDate(new Date(Date.now() - 14 * 864e5))) delete st.dayplanConfirmed[k]
+  saveState(st)
+  writePlanReceipt('dayplan-confirm', { weekId: file.weekId, id: date, title: date }, { date, revision: file.revision })
+  return { ok: true }
+})
+ipcMain.handle('dayplan-choice', (event, { date, goalId, optionId, text }) => {
+  writePlanReceipt('dayplan-choice', { weekId: '', id: `${date}-${goalId}`, title: text || optionId }, { date, goalId, optionId })
+  const st = loadState(); st.dayplanChoices = st.dayplanChoices || {}; st.dayplanChoices[`${date}:${goalId}`] = optionId; saveState(st)
+  return { ok: true }
+})
+// 과목별 진도 요약: 완료한 범위 · 다음 중간 목표까지 남은 것 · 시험 날짜
+function subjectSummary(date) {
+  const st = loadState(), c = loadConfig()
+  const out = []
+  const seen = new Set()
+  for (let k = -7; k <= 7; k++) {
+    const d = new Date(date + 'T00:00:00'); d.setDate(d.getDate() + k)
+    const p = findPlanFor(localDate(d))
+    if (!p) continue
+    let raw = null
+    try { raw = JSON.parse(fs.readFileSync(path.join(inboxDir(), `weekly--${p.weekId}.json`), 'utf8')) } catch {}
+    const exams = (raw && Array.isArray(raw.exams)) ? raw.exams : []
+    for (const g of (raw && raw.goals) || []) {
+      if (!g.subject || seen.has(g.subject)) continue
+      seen.add(g.subject)
+      const steps = Array.isArray(g.steps) ? g.steps.filter(x => typeof x === 'string') : []
+      const norm = (t) => String(t || '').replace(/\s|까지/g, '')
+      const last = (st.lastProgress || {})[g.subject]
+      const doneIdx = last ? steps.reduce((acc, x, i) => (norm(last.doneThrough).includes(norm(x)) ? i : acc), -1) : -1
+      const startIdx = Math.max(0, steps.indexOf(g.startFrom))
+      const ms = (Array.isArray(g.milestones) ? g.milestones : []).filter(m => m && m.date >= date).sort((a, b) => a.date.localeCompare(b.date))[0]
+        || { date: g.targetDate, through: steps[steps.length - 1], title: g.title }
+      const msIdx = steps.indexOf(ms.through)
+      const left = msIdx >= 0 ? msIdx - doneIdx : null
+      // 계획상 오늘까지 와 있어야 할 곳: 이번 주 시작 지점 ~ 중간 목표를 날짜로 고르게
+      const span = Math.max(1, (new Date(ms.date) - new Date(p.weekStart)) / 864e5)
+      const passed = Math.min(1, Math.max(0, (new Date(date) - new Date(p.weekStart)) / 864e5 / span))
+      const expected = msIdx >= 0 ? startIdx - 1 + Math.round((msIdx - startIdx + 1) * passed) : null
+      const exCfg = (c.examSubjects || {})[g.subject] || {}
+      const exam = exams.find(e => e.subject === g.subject) || null
+      out.push({ subject: g.subject, goalId: g.goalId, goalTitle: g.title, weekId: p.weekId, steps,
+        done: last ? last.doneThrough : null, doneRange: doneIdx >= startIdx && steps[startIdx] ? `${steps[startIdx]} ~ ${steps[doneIdx]}` : (last ? last.doneThrough : null),
+        milestone: { date: ms.date, through: ms.through, title: ms.title || '' }, left,
+        pace: left === null ? 'unknown' : left <= 0 ? 'ahead' : doneIdx >= expected ? 'ontrack' : 'behind',
+        nextStep: doneIdx + 1 < steps.length ? steps[doneIdx + 1] : null,
+        examDate: (exam && exam.examDate) || exCfg.examDate || '', examName: (exam && exam.examName) || exCfg.examName || '',
+        phases: exam && Array.isArray(exam.phases) ? exam.phases.map(ph => ({ title: str(ph.title, 30), start: ph.start, end: ph.end, goalId: ph.goalId || '' })) : [] })
+    }
+  }
+  return out
+}
+
 // ── 진도 기록: 공부 멈출 때 "어디까지 했어욥?" (글자 하나) → receipts study-progress. 할 일 완료와 별개 ──
 function subjectGoals(subject) {
   const out = []
