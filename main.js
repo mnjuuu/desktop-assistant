@@ -1835,23 +1835,48 @@ ipcMain.handle('progress-info', (event, subject) => {
 })
 // 오늘 이 과목 목표: 닷 하루 계획 '오늘 꼭 할 범위' → 없으면 주간 계획의 오늘 할 일. 진도 목록(steps)에서 위치도 찾음
 const normStep = (t) => String(t || '').replace(/\s|까지/g, '')
-function stepIndexIn(text, steps) { const t = normStep(text); let idx = -1; steps.forEach((x, i) => { if (x && t.includes(normStep(x))) idx = i }); return idx }
-function todayGoalFor(name, steps, last) {
+// 글에서 진도 위치 찾기: ① 진도 이름이 통째로 들어 있으면 그것(가장 뒤) ② 아니면 '·' 앞 머리("05강 8번", "L16 2~4번"→"L16 4번")로 — 같은 머리가 여럿이면 첫 번째
+function stepIndexIn(text, steps) {
+  const parts = Array.isArray(text) ? text : String(text || '').split(/\s*[,/]\s*|\n/)
+  let best = -1
+  for (const part of parts) {
+    const t = normStep(part)
+    if (!t) continue
+    let idx = -1
+    steps.forEach((x, i) => { if (x && t.includes(normStep(x))) idx = i })
+    if (idx < 0) {
+      const rawHead = String(part).split('·')[0].trim(), head = normStep(rawHead)
+      const m = rawHead.match(/^(.*?\s)(\d+)\s*~\s*(\d+)\s*번/)   // "L16 2~4번" → "L16 4번" (앞에 띄어쓰기 있는 범위만)
+      const end = m ? normStep(`${m[1]}${m[3]}번`) : head
+      for (const key of [end, head]) {
+        const i = steps.findIndex(x => x && normStep(String(x).split('·')[0]) === key)
+        if (i >= 0) { idx = i; break }
+      }
+      if (idx < 0) steps.forEach((x, i) => { const h = normStep(String(x).split('·')[0]); if (h && end && (end.includes(h) || h.includes(end)) && idx < 0) idx = i })
+    }
+    best = Math.max(best, idx)
+  }
+  return best
+}
+function todayGoalFor(name, steps, last, date) {
   if (!name) return null
-  const today = localDate()
+  const today = date || localDate()
   let titles = []
   const dp = dayPlanFor(today)
   if (dp) titles = Object.values(dp.slots || {}).flatMap(sl => sl.must || []).filter(x => x.subject === name).map(x => x.title)
   if (!titles.length) {
     const { slots } = daySlots(today)
-    titles = Object.values(slots).flat().filter(it => it.kind === 'task' && it.status !== 'moved' && (it.subject === name)).map(it => it.title)
+    titles = Object.values(slots).flat().filter(it => it.kind === 'task' && it.status !== 'moved' && (it.subject === name || (!it.subject && String(it.title).includes(name)))).map(it => String(it.title).replace(name, '').trim())
   }
   if (!titles.length) return null
   const goal = titles[titles.length - 1]
-  const targetIdx = stepIndexIn(titles.join(' '), steps)
+  const targetIdx = stepIndexIn(titles, steps)
   const lastIdx = last ? stepIndexIn(last.doneThrough, steps) : -1
-  return { goal, targetIdx, lastIdx, left: targetIdx >= 0 ? steps.slice(lastIdx + 1, targetIdx + 1) : [] }
+  // 알약에 보일 짧은 목표: 진도 목록에서 찾았으면 그 진도("05강 8번 · 적응적 옵티마이저까지"), 아니면 '·' 앞 머리
+  const label = targetIdx >= 0 ? `${steps[targetIdx]}까지` : String(goal).split('·')[0].trim()
+  return { goal: label, detail: goal, targetIdx, lastIdx, left: targetIdx >= 0 ? steps.slice(lastIdx + 1, targetIdx + 1) : [] }
 }
+ipcMain.handle('today-goal-peek', async (event, { subject, date }) => { const info = await HANDLERS['progress-info'](null, subject); return todayGoalFor(subject, info.steps, info.last, date) })   // 점검용
 ipcMain.handle('step-index', (event, { text, steps }) => stepIndexIn(text, Array.isArray(steps) ? steps : []))
 ipcMain.handle('study-progress', (event, r) => {
   const subject = str(r && r.subject, 60), done = str(r && r.doneThrough, 80)
