@@ -116,7 +116,9 @@ func waitUsable(_ seconds: Double) -> Bool {
 // ⌘M으로 내려져 있으면 올리기만 함. 아이패드 앱은 앞에 있어야 그리기·누르기를 처리해서(안 그러면 하얗게 멈춤) 잠깐 앞으로 꺼냄
 func pullWindow() {
     defer { app.activate(options: []) }
-    guard let w = (attr(axApp, kAXWindowsAttribute) as? [AXUIElement])?.first else { return }
+    guard let w = (attr(axApp, kAXWindowsAttribute) as? [AXUIElement])?.first else {
+        _ = openYPT(); return   // 켜져 있는데 창이 없으면 다시 열기(창 만들기)
+    }
     if (attr(w, kAXMinimizedAttribute) as? Bool) == true {
         AXUIElementSetAttributeValue(w, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
         return
@@ -131,6 +133,10 @@ func pullWindow() {
 func relaunch() -> Bool {
     app.terminate()
     for _ in 0..<25 where !app.isTerminated { usleep(200_000) }
+    if !app.isTerminated {   // 창 없이 멈춰 있으면 ⌘Q도 안 먹음 → 강제 종료
+        app.forceTerminate()
+        for _ in 0..<25 where !app.isTerminated { usleep(200_000) }
+    }
     guard app.isTerminated, let fresh = openYPT() else { return false }
     app = fresh
     axApp = AXUIElementCreateApplication(fresh.processIdentifier)
