@@ -1217,7 +1217,7 @@ function matchGuardTarget(cfg, front) {
   const site = host && cfg.sites.find(d => host === d || host.endsWith('.' + d))
   if (site) return { key: 'site:' + site, label: site, kind: 'site', bundleId: front.bundleId }
   // 독의 웹 앱인데 주소를 못 읽었으면 앱 이름으로: "YouTube" ↔ youtube.com
-  if (front.webApp && !host) {
+  if (front.webApp) {   // 주소가 블록 목록에 없더라도 앱 이름이 맞으면
     const name = String(front.name || '').toLowerCase().replace(/[^a-z0-9가-힣]/g, '')
     const byName = name && cfg.sites.find(d => d.split('.')[0].replace(/[^a-z0-9]/g, '') === name)
     if (byName) return { key: 'site:' + byName, label: byName, kind: 'webapp', bundleId: front.bundleId }
@@ -1230,6 +1230,7 @@ const guardUsage = new Map()   // 대상별로 이번 공부 중 맨 앞에서 �
 let guardBusy = false
 let guardActing = false
 let guardLast = null   // 마지막 확인 결과 (설정 창·점검용)
+let guardPrevTick = null   // 직전 확인 { key, at }
 ipcMain.on('study-active', (event, on) => {
   studyActive = !!on
   if (!studyActive) guardUsage.clear()
@@ -1246,7 +1247,7 @@ async function guardAct(target, cfg) {
     const now = await runFocus(['front'])
     const still = now.ok ? matchGuardTarget(cfg, now) : null
     if (!studyActive || !still || still.key !== target.key) return
-    const res = target.kind === 'app' || target.kind === 'webapp'   // 웹 앱은 앱째로 닫음
+    const res = target.kind === 'app'   // 앱은 종료 요청, 사이트·독 웹 앱은 ⌘W로 지금 창(탭) 닫기 (웹 앱은 종료 요청을 무시함)
       ? await runFocus(['quit', target.bundleId])
       : await runFocus(['close-tab', target.bundleId])
     sendToRenderer('focus-guard-done', { label: target.label, ok: !!res.ok, pending: !!res.pending })
@@ -1263,9 +1264,14 @@ setInterval(async () => {
     if (front && front.ok) lastFrontApp = front.bundleId || ''
     const target = front.ok ? matchGuardTarget(cfg, front) : null
     guardLast = { at: Date.now(), front: front.ok ? { name: front.name, bundleId: front.bundleId, host: front.url ? siteHost(front.url) : null } : { error: front.error }, target: target && target.label }
+    const now = Date.now()
+    const prev = guardPrevTick
+    guardPrevTick = target ? { key: target.key, at: now } : null
     if (!front.ok) return
     if (!target) return
-    const used = (guardUsage.get(target.key) || 0) + GUARD_TICK_SEC
+    // 실제로 흐른 시간만큼 (확인이 오래 걸리는 웹 앱도 제대로 세게). 직전 확인도 같은 대상일 때만, 한 번에 최대 15초
+    const step = prev && prev.key === target.key ? Math.min(15, Math.max(1, (now - prev.at) / 1000)) : GUARD_TICK_SEC
+    const used = (guardUsage.get(target.key) || 0) + step
     guardUsage.set(target.key, used)
     if (used >= cfg.minutes * 60) {
       guardUsage.set(target.key, 0)
