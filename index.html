@@ -3589,6 +3589,20 @@
       if (yptStudy) playMotion('S2')
       else { isIdle = true; playMotion(getIdleMotion()) }
     }
+    // 남은 시간은 3초마다 확인 값을 받고, 그 사이엔 1초씩 직접 줄여서 보여 줌
+    let dynRemain = null, dynRemainAt = 0, dynShown = ''
+    function dynDraw() {
+      if (dynRemain == null) return
+      const paused = dynEl.classList.contains('paused')
+      const sec = Math.max(0, paused ? dynRemain : Math.round(dynRemain - (Date.now() - dynRemainAt) / 1000))
+      const t = fmtMS(sec)
+      if (t === dynShown) return
+      dynShown = t
+      dynDisp.innerHTML = segSvg(t, '#ff6b5e', 'rgba(255,255,255,.07)')
+      dynEl.classList.toggle('danger', !paused && sec <= 180)
+    }
+    function dynSet(remain) { dynRemain = remain; dynRemainAt = Date.now(); dynDraw() }
+    setInterval(() => { if (dynEl.classList.contains('show')) dynDraw() }, 250)
     setInterval(() => {   // 심지 불꽃 (3분 이하면 큰 불꽃) — 천천히
       if (!dynEl.classList.contains('show')) return
       dynSparkI = (dynSparkI + 1) % 3
@@ -3633,11 +3647,12 @@
     ipcRenderer.on('dynamite', (e, d) => {
       if (edge) return
       if (d.state === 'hide') { dynEl.classList.remove('show', 'danger', 'paused'); dynWatchEnd(); return }
-      if (d.state === 'pause') { dynWatchEnd(); dynEl.classList.add('paused'); dynEl.classList.remove('danger'); if (d.remain != null) dynDisp.innerHTML = segSvg(fmtMS(d.remain), '#ff6b5e', 'rgba(255,255,255,.07)'); return }
+      if (d.state === 'pause') { dynWatchEnd(); dynEl.classList.add('paused'); dynEl.classList.remove('danger'); if (d.remain != null) dynSet(d.remain); return }
       if (d.state === 'start' || d.state === 'tick') {
         dynEl.classList.add('show'); dynEl.classList.remove('paused')
-        dynEl.classList.toggle('danger', d.remain <= 180)
-        dynDisp.innerHTML = segSvg(fmtMS(d.remain), '#ff6b5e', 'rgba(255,255,255,.07)')
+        // 표시가 확인 값보다 앞서 있으면(1초씩 먼저 줄였으면) 뒤로 튀지 않게 그대로 둠
+        const shownNow = dynRemain == null ? Infinity : dynRemain - (Date.now() - dynRemainAt) / 1000
+        if (d.state === 'start' || d.remain < shownNow - 0.5 || d.remain > shownNow + 3) dynSet(d.remain)
         const busyUi = mailMode || chatCard.classList.contains('show') || menuOpen
         if (!dynWatching) dynWatchStart()
         if (d.state === 'start') {
