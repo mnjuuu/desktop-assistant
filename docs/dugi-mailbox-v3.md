@@ -278,3 +278,87 @@ I-Class·메일에 직접 접속하지 않아. 응답(`receipts/`) 규칙과 파
 - 공부를 멈출 때 진행 정도([안 함]/[절반]/[거의]/[다 했어])를 묻고 남은 분은 실제 공부 시간으로 계산 → receipts `action: "plan-progress"` `{ weekId, planItemId, progress: "none"|"half"|"almost"|"done", studiedMinutes, remainingMinutes }`
 - 밤: 밀린 일 중 영향 큰 것 하나만 변경안 → 사용자가 고른 대로 `plan-move` (5-6절) 또는 미배정 `action: "plan-unassign"` `{ weekId, planItemId, remainingMinutes }`. **미배정은 일요일 계획 때 다시 넣어 줘.** 범위를 나누면 `plan-split` `{ weekId, planItemId, parts: [{ title, minutes, to: { date, slot } | null }] }`
 - 사용자가 누르기 전엔 아무것도 안 바꿔. `hard` 마감은 안 옮겨.
+
+## 6. 진도 기록 → 다음 날 계획 (5-8을 대신함 · 2026-11-30 확정 방향)
+
+**역할:** 두기는 공부가 끝날 때 실제로 어디까지 했는지만 기록해. 닷은 그 기록과 다음 날 수업·근로·이동, 이번 주 목표를 보고 **다음 날 계획을 제안**해. 두기는 진도를 칸마다 자동으로 쪼개거나 옮기지 않아.
+
+### 6-1. 주간 확정본 `weekly--` — 큰 단위로 (칸마다 몇 번부터 몇 번까지는 안 정함)
+```json
+{
+  "schemaVersion": 1, "kind": "weekly-plan", "weekId": "2026-W49", "weekStart": "2026-11-30", "confirmedAt": "...",
+  "goals": [
+    {
+      "goalId": "ai-1st", "subject": "인공지능개론", "title": "인공지능개론 1회독", "targetDate": "2026-12-05",
+      "steps": ["05강 5", "05강 6", "05강 7", "05강 8", "05강 9", "05강 10", "06강 1", "06강 2", "06강 3~8", "08강 1~4"],
+      "startFrom": "05강 5",
+      "milestones": [ { "date": "2026-12-03", "through": "05강 8", "title": "목요일까지 5.8" } ]
+    }
+  ],
+  "days": {
+    "2026-12-01": {
+      "fixed": [ ... ], "deadlines": [ ... ],
+      "subjectSlots": {
+        "morning": [ { "subject": "인공지능개론", "goalId": "ai-1st", "minutes": 90 } ],
+        "evening": [ { "subject": "자연어처리", "goalId": "nlp-1st", "minutes": 60 } ]
+      }
+    }
+  }
+}
+```
+| 칸 | 뜻 |
+|---|---|
+| `goals[].subject` | **열품타 과목 이름 그대로** — 진도 기록·공부 시작을 이 과목으로 연결 |
+| `goals[].steps` | 그 목표의 진도 단위를 **순서대로**. 다시 시작할 지점이 분명한 단위(소단원·문제 번호)로. 두기가 진도 입력 버튼과 로드맵 위치에 써 |
+| `goals[].startFrom` | 이번 주 시작 지점 (`steps` 중 하나) |
+| `goals[].milestones[]` | 중간 목표: `date`까지 `through`(steps 중 하나)까지 |
+| `days[].subjectSlots` | 어느 날 어느 칸에 어떤 과목을 몇 분 공부할지만. **범위는 안 적어** (다음 날 계획에서 정함) |
+- 같은 과목을 하루 두 칸에 둬도 되지만, 그걸 이유로 한 날에 몰지 마.
+- 기존 `morning/afternoon/evening` 할 일 배열도 계속 쓸 수 있어 (공부 외 할 일, 과제 제출 등).
+
+### 6-2. 진도 기록 receipts — 두기 → 닷
+열품타 공부를 멈추면 그 과목으로 "어디까지 했어욥?"을 물어 (넘기면 밤 마무리에서 한 번만 다시. 이미 남겼으면 안 물음). **기록이 없다고 안 했다고 보지 않고, 열품타 시간만 보고 완료로 보지 않아.**
+```json
+{ "schemaVersion": 1, "kind": "receipt", "receiptId": "...", "action": "study-progress",
+  "weekId": "2026-W49", "goalId": "ai-1st", "subject": "인공지능개론",
+  "doneThrough": "05강 7", "resumeFrom": "05강 8 예제",
+  "note": "8번 예제부터 이어 하기",
+  "studiedMinutes": 52, "studyStartedAt": "2026-12-01T09:05:00+09:00",
+  "recordedAt": "2026-12-01T10:00:00+09:00", "askedAt": "stop", "test": false }
+```
+- `doneThrough`: 완료한 마지막 단위 (`steps` 중 하나, 모르면 null)
+- `resumeFrom`: 다음에 시작할 지점 (짧은 글, 없으면 null)
+- `note`: 사용자가 적은 말 그대로 (없으면 null)
+- `askedAt`: `stop`(공부 멈출 때) / `wrapup`(밤 마무리에서 다시 물을 때)
+- `studiedMinutes`는 참고용 (완료 판단에 쓰지 마)
+
+### 6-3. 다음 날 계획 — 닷 → 두기 `inbox/dayplan--2026-12-02.json`
+밤 마무리 뒤에 오늘 마지막 진도·내일 고정 일정·이번 주 목표를 보고 보내 줘. 두기는 아침(그리고 하루 계획 카드)에서 보여 주고, **없으면 주간 확정본을 그대로 보여 줘.**
+```json
+{
+  "schemaVersion": 1, "kind": "day-plan", "date": "2026-12-02", "weekId": "2026-W49",
+  "createdAt": "2026-12-01T23:20:00+09:00", "basedOn": ["<receiptId>", "..."],
+  "firstTask": { "subject": "인공지능개론", "goalId": "ai-1st", "slot": "morning", "text": "AI 05강 8번 예제부터" },
+  "slots": {
+    "morning": {
+      "must":  [ { "id": "d1202-ai-1", "subject": "인공지능개론", "goalId": "ai-1st", "text": "05강 8번 예제 ~ 9번", "estimatedMinutes": 60, "notionBlockId": "..." } ],
+      "extra": [ { "id": "d1202-ai-2", "subject": "인공지능개론", "goalId": "ai-1st", "text": "05강 10번 개념만", "estimatedMinutes": 20 } ]
+    },
+    "evening": { "must": [ ... ], "extra": [ ... ] }
+  },
+  "risks": [
+    { "goalId": "ai-1st", "milestone": "목요일까지 5.8", "status": "at-risk", "behind": "1단위",
+      "options": [
+        { "optionId": "r1", "text": "목요일 저녁 자연어처리 30분 → 인공지능개론으로" },
+        { "optionId": "r2", "text": "중간 목표를 금요일까지로 미루기" } ] }
+  ],
+  "note": "근로가 길어서 저녁은 가볍게"
+}
+```
+| 칸 | 뜻 |
+|---|---|
+| `firstTask` | 아침에 두기가 "내일 첫 할 일: AI 05강 8번 예제부터"로 바로 보여 주고 [지금 시작]으로 열품타를 켬 |
+| `slots[].must` / `extra` | **꼭 할 분량** / **여유 되면 더 할 분량**. 빈칸을 전부 채우지 말고, 수면은 7시간 반 목표·최소 7시간 |
+| `risks[]` | 중간 목표가 위험할 때만. **주말에 자동으로 몰지 말고** 무엇을 옮길지 선택지로. 두기가 보여 주고 사용자가 고른 걸 receipts `action: "dayplan-choice"` `{ date, goalId, optionId }`로 돌려줘. 노션 반영은 닷이 |
+- 이어 하기는 다시 시작할 지점이 분명할 때만 (`resumeFrom`이 있거나 `steps` 단위로 끝났을 때).
+- 시간 연장은 자동으로 하지 마. 나중에 필요하면 실제 여유가 있는 칸만 최대 15분까지 사용자 승인 후.
