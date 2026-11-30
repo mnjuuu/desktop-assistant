@@ -388,6 +388,10 @@
     .mp-row input { padding: 3px 8px; border-radius: 99px; border: 0.5px solid rgba(0,0,0,.18); font-family: var(--font); font-size: 11px; outline: none; }
     .mp-win { flex: 1; min-width: 0; }
     .mp-go { align-self: flex-end; padding: 3px 12px; border-radius: 99px; border: 0.5px solid rgba(0,0,0,.3); background: #fff; font-size: 11px; font-weight: 600; cursor: pointer; font-family: var(--font); }
+    .wurow { display: grid; grid-template-columns: 16px minmax(0, 1fr); column-gap: 6px; padding: 5px 2px; border-top: 0.5px solid var(--glass-line); font-size: 12px; cursor: pointer; }
+    .wurow input { margin: 1px 0 0; accent-color: #2f2f2f; }
+    .wutitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .wuto { grid-column: 2; font-size: 11px; color: #777; font-variant-numeric: tabular-nums; }
     .pleft { border-top: 0.5px solid var(--glass-line); padding: 6px 2px 2px; }
     .pleft-h { font-size: 11px; color: #777; cursor: pointer; }
     .pleft-h:hover { color: #333; }
@@ -730,7 +734,9 @@
       border-bottom: none;
       border-top-color: var(--glass);
     }
-    #ypt-picker-title { font-size: 13px; font-weight: 600; color: #333; text-align: center; margin-bottom: 6px; }
+    #ypt-picker-title { font-size: 13px; font-weight: 600; color: #333; text-align: center; margin-bottom: 6px; white-space: pre-line; word-break: keep-all; }
+    .ypt-row.suggest { background: rgba(255,255,255,.7); border-radius: 8px; }
+    .ypt-row.suggest .name { font-weight: 600; }
     #ypt-list { max-height: 260px; overflow-y: auto; }
     .ypt-row { display: flex; align-items: center; gap: 6px; padding: 5px 2px; border-bottom: 1px solid var(--glass-line); }
     .ypt-row:last-child { border-bottom: none; }
@@ -1972,6 +1978,70 @@
       if (await wrPlay(WR.decline, k)) wrStop()
     }
 
+    // ── 밤 마무리: 오늘 공부 시간·계획 달성 + 못 한 일을 빈 시간으로 자동 제안 → [옮기기] 한 번 ──
+    let wrapupWaiting = null, wrapup = null
+    ipcRenderer.on('plan-wrapup-time', (e, date) => { wrapupWaiting = date; showNextNotif() })
+    async function openWrapup(date) {
+      wrapup = { date, loading: true }
+      openMailCard('wrapup', null, false)
+      const r = await ipcRenderer.invoke('plan-wrapup', date)
+      if (mailMode !== 'wrapup') return
+      wrapup = { ...r, studySec: null, pick: new Set((r.proposals || []).filter(p => p.to).map(p => p.item.weekId + ':' + p.item.id)) }
+      renderMail()
+      const y = await ipcRenderer.invoke('ypt-list').catch(() => null)   // 열품타 오늘 공부 시간은 읽히는 대로
+      if (mailMode !== 'wrapup' || !wrapup || !y || !y.ok || !Array.isArray(y.subjects)) return
+      wrapup.studySec = y.subjects.reduce((a, x) => a + (x.seconds || 0), 0)
+      renderMail()
+    }
+    function renderWrapup() {
+      const w = wrapup
+      if (!w || w.loading) { setMailHead('아씨, 오늘 정리하는 중이에욥~'); return }
+      const time = w.studySec != null ? `공부 ${fmtKo(w.studySec).replace(/ \d+초$/, '')}` : ''
+      const plan = w.total ? `계획 ${w.total}개 중 ${w.done}개 했어욥` : '오늘 계획이 없어욥'
+      setMailHead(`아씨, 오늘 마무리해욥! ${[time, plan].filter(Boolean).join(' · ')}`)
+      const props = w.proposals || []
+      if (!props.length) {
+        const n = document.createElement('div'); n.className = 'pnone'; n.textContent = w.total ? '못 한 일 없이 다 했어욥! 푹 쉬어욥' : '내일 계획은 달력 아이콘에서 볼 수 있어욥'
+        mailList.appendChild(n)
+      } else {
+        const h = document.createElement('div'); h.className = 'msec'; h.textContent = '못 한 일 → 이렇게 옮길까요?'
+        mailList.appendChild(h)
+        for (const p of props) {
+          const key = p.item.weekId + ':' + p.item.id
+          const row = document.createElement('label'); row.className = 'wurow'
+          const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = w.pick.has(key); cb.disabled = !p.to
+          cb.addEventListener('change', () => { if (cb.checked) w.pick.add(key); else w.pick.delete(key); renderMail() })
+          const t = document.createElement('span'); t.className = 'wutitle'; t.textContent = p.item.title
+          const to = document.createElement('span'); to.className = 'wuto'
+          if (p.to) { const d = new Date(p.to + 'T00:00:00'); const k = Math.round((d - new Date(new Date().toDateString())) / 864e5)
+            to.textContent = `→ ${k === 1 ? '내일' : `${d.getMonth() + 1}/${d.getDate()} ${WEEK[d.getDay()]}`} ${({ morning: '오전', afternoon: '낮', evening: '저녁' })[p.slot]} ${p.window}` }
+          else to.textContent = '→ 6일 안에 빈 시간이 없어요'
+          row.append(cb, t, to)
+          mailList.appendChild(row)
+        }
+      }
+      const btns = document.createElement('div'); btns.className = 'wkbtns'
+      const keep = document.createElement('button'); keep.className = 'acancel'; keep.textContent = props.length ? '그대로 두기' : '닫기'
+      keep.addEventListener('click', (e) => { e.stopPropagation(); closeMailCard(false) })
+      btns.appendChild(keep)
+      const n = props.filter(p => p.to && w.pick.has(p.item.weekId + ':' + p.item.id)).length
+      if (n) {
+        const go = document.createElement('button'); go.className = 'asave'; go.textContent = `옮기기 (${n})`
+        go.addEventListener('click', async (e) => {
+          e.stopPropagation()
+          go.disabled = true
+          for (const p of props) {
+            if (!p.to || !w.pick.has(p.item.weekId + ':' + p.item.id)) continue
+            await ipcRenderer.invoke('plan-move', { ...p.item, date: p.item.date, fromSlot: p.item.slot, to: p.to, slot: p.slot, window: p.window })
+          }
+          closeMailCard(false)
+          showBubble(`아씨, ${n}개 옮겨뒀어욥! 내일 봐욥`, 3000)
+        })
+        btns.appendChild(go)
+      }
+      mailList.appendChild(btns)
+    }
+
     // 확정 계획표 도착 알림 (웅 → 그 주 첫날 또는 오늘 계획 카드 / 아니 → 닫기)
     let planArrived = null, planArrivedWaiting = null
     ipcRenderer.on('weekly-plan-arrived', (e, a) => {
@@ -2392,6 +2462,8 @@
         })
         btns.append(no, yes)
         if (!weeklyReading) mailList.appendChild(btns)
+      } else if (mailMode === 'wrapup') {
+        renderWrapup()
       } else if (mailMode === 'plan') {
         renderPlan()
       } else if (mailMode === 'review') {
@@ -2450,6 +2522,10 @@
         const items = [...mailWaiting.values()]
         mailWaiting.clear()
         openMailCard('notify', items, true)
+      } else if (wrapupWaiting && !yptStudy) {   // 공부 중이면 끝난 뒤에
+        const d = wrapupWaiting
+        wrapupWaiting = null
+        openWrapup(d)
       } else if (planArrivedWaiting) {
         planArrived = planArrivedWaiting
         planArrivedWaiting = null
@@ -3622,14 +3698,18 @@
       bubbleEl.classList.add('hide')
     }
 
-    function showYptPicker(current) {
+    function showYptPicker(current, suggest = null) {
       const list = document.getElementById('ypt-list')
       list.innerHTML = ''
-      document.getElementById('ypt-picker-title').textContent = current ? '아씨, 어떤 과목으로 바꿔욥?' : '아씨, 어떤 과목 공부해욥?'
-      for (const s of yptSubjects) {
+      const SL = { morning: '오전', afternoon: '낮', evening: '저녁' }
+      document.getElementById('ypt-picker-title').textContent = current ? '아씨, 어떤 과목으로 바꿔욥?'
+        : suggest ? `아씨, ${suggest.now ? '지금' : '이따'} ${SL[suggest.slot]} 칸에\n'${suggest.title}'이 있어욥!` : '아씨, 어떤 과목 공부해욥?'
+      const ordered = suggest ? [...yptSubjects].sort((a, b) => (b.name === suggest.subject) - (a.name === suggest.subject)) : yptSubjects
+      for (const s of ordered) {
         const isCurrent = s.name === current
+        const isSuggest = !!suggest && s.name === suggest.subject
         const row = document.createElement('div')
-        row.className = 'ypt-row' + (isCurrent ? ' current' : '')
+        row.className = 'ypt-row' + (isCurrent ? ' current' : '') + (isSuggest ? ' suggest' : '')
         const dot = document.createElement('span')
         dot.className = 'dot'
         dot.title = '열품타 색 고르기'
@@ -3646,7 +3726,7 @@
         time.className = 'time'
         time.textContent = s.time
         const btn = document.createElement('button')
-        btn.textContent = isCurrent ? '공부 중' : '공부 시작'
+        btn.textContent = isCurrent ? '공부 중' : isSuggest ? '이걸로 시작' : '공부 시작'
         btn.disabled = isCurrent
         btn.addEventListener('click', () => {
           hideYptPicker()
@@ -3679,7 +3759,22 @@
       if (!res.ok) { isIdle = true; showBubble(yptErrorText(res), 5000); return }
       if (res.running === true) { resumeStudyMode(res); return }
       yptSubjects = res.subjects
-      showYptPicker(null)
+      let suggest = null
+      try {   // 오늘 계획의 지금 칸(없으면 다음 칸) 할 일 → 과목 맞추기
+        const now = await ipcRenderer.invoke('plan-now')
+        const sub = now && now.item ? subjectForTitle(now.item.title, yptSubjects) : null
+        if (sub) suggest = { subject: sub.name, title: now.item.title, slot: now.slot, now: now.now }
+      } catch {}
+      showYptPicker(null, suggest)
+    }
+    // 할 일 제목 → 열품타 과목: 과목 이름이 들어 있으면 그 과목, 아니면 첫 낱말에 과목 앞 두 글자가 차례로 있으면(오소응 ↔ 오픈소스)
+    function subjectForTitle(title, subjects) {
+      const t = String(title || '').replace(/\s+/g, '')
+      const hit = subjects.filter(s => t.includes(s.name.replace(/\s+/g, ''))).sort((a, b) => b.name.length - a.name.length)[0]
+      if (hit) return hit
+      const first = String(title || '').split(/\s+/)[0]
+      const seq = (word, chars) => { let i = 0; for (const ch of word) if (ch === chars[i]) i++; return i >= chars.length }
+      return subjects.find(s => s.name.length >= 2 && seq(first, [...s.name].slice(0, 2))) || null
     }
 
     function applyYptFocus(res) {

@@ -357,6 +357,112 @@ ipcMain.handle('plan-move', (event, it) => {
   return { ok: true }
 })
 
+// 하루 일정(옮김·삭제 반영, 노션 확인 없이) — 밤 마무리·지금 할 일 계산용
+function daySlots(date) {
+  const p = findPlanFor(date)
+  const slots = p ? normalizePlanDay(p.weekId, date, p.days[date] || {}, p.done, p.test) : { morning: [], afternoon: [], evening: [] }
+  if (p) applyPlanStatus(slots, date)
+  for (const it of movedInto(date)) (slots[it.slot] || slots.morning).push(it)
+  finalizeSlots(slots)
+  return { plan: p, slots }
+}
+// "09:15~11:00" → 분
+function windowMinutes(w) {
+  const short = String(w || '').match(/(\d{1,3})\s*~\s*(\d{1,3})\s*분/)   // "근로 중 10~15분" → 15분
+  if (short) return Math.min(180, +short[2])
+  const m = String(w || '').match(/(\d{1,2}):(\d{2})\s*~\s*(\d{1,2}):(\d{2})/)
+  if (!m) return 0
+  const d = (+m[3] * 60 + +m[4]) - (+m[1] * 60 + +m[2])
+  return d > 0 && d <= 6 * 60 ? d : 0
+}
+function windowRange(date, w) {
+  const m = String(w || '').match(/(\d{1,2}):(\d{2})\s*~\s*(\d{1,2}):(\d{2})/)
+  if (!m) return null
+  const base = new Date(date + 'T00:00:00').getTime()
+  return [base + (+m[1] * 60 + +m[2]) * 60000, base + (+m[3] * 60 + +m[4]) * 60000]
+}
+const SLOT_HOURS = { morning: [8, 12], afternoon: [12, 18], evening: [18, 23] }
+// 못 한 일을 옮길 자리 찾기: 내일부터 6일, 원래 칸 종류 먼저 → 다른 칸. 고정 일정·이미 정한 할 일 시간과 안 겹치는 빈 시간(앞뒤 10분 여유)
+function proposeMoves(today, items) {
+  const busyByDay = new Map()
+  const busyOf = (date) => {
+    if (busyByDay.has(date)) return busyByDay.get(date)
+    const { slots } = daySlots(date)
+    const busy = []
+    for (const it of Object.values(slots).flat()) {
+      if (it.status === 'moved') continue
+      if (it.kind === 'fixed' && it.start) busy.push([new Date(it.start).getTime(), new Date(it.end || it.start).getTime() + (it.end ? 0 : 3600000)])
+      else if (it.kind === 'task') { const r = windowRange(date, it.window); if (r) busy.push(r) }
+    }
+    busyByDay.set(date, busy)
+    return busy
+  }
+  const fmt = (t) => { const d = new Date(t); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
+  const out = []
+  for (const it of items) {
+    const need = (windowMinutes(it.window) || 60) * 60000
+    const order = [it.slot, ...['morning', 'afternoon', 'evening'].filter(x => x !== it.slot)]
+    let found = null
+    for (let k = 1; k <= 6 && !found; k++) {
+      const d = new Date(today + 'T00:00:00'); d.setDate(d.getDate() + k)
+      const date = localDate(d)
+      const busy = busyOf(date)
+      for (const slot of order) {
+        const base = d.getTime()
+        let t = base + SLOT_HOURS[slot][0] * 3600000
+        const end = base + SLOT_HOURS[slot][1] * 3600000
+        const gap = 10 * 60000
+        const sorted = busy.filter(([a, b]) => b > t && a < end).sort((x, y) => x[0] - y[0])
+        for (const [a, b] of [...sorted, [end + gap, end + gap]]) {
+          if (a - gap - t >= need) break
+          t = Math.max(t, b + gap)
+        }
+        t = Math.ceil(t / (5 * 60000)) * 5 * 60000   // 5분 단위
+        if (t + need <= end) {
+          found = { to: date, slot, window: `${fmt(t)}~${fmt(t + need)}` }
+          busy.push([t, t + need])
+          break
+        }
+      }
+    }
+    out.push({ item: it, ...(found || { to: null }) })
+  }
+  return out
+}
+// 밤 마무리: 오늘 계획 달성 + 못 한 일과 옮길 자리 제안
+ipcMain.handle('plan-wrapup', (event, date) => {
+  const today = /^\d{4}-\d{2}-\d{2}$/.test(date || '') ? date : localDate()
+  const { slots } = daySlots(today)
+  const tasks = Object.values(slots).flat().filter(it => it.kind !== 'fixed' && it.status !== 'moved')
+  const left = tasks.filter(it => !it.done && it.kind === 'task')
+  return { ok: true, date: today, total: tasks.length, done: tasks.filter(it => it.done).length, proposals: proposeMoves(today, left) }
+})
+// 지금 할 일: 지금 칸(없으면 그다음 칸)의 안 한 할 일
+ipcMain.handle('plan-now', () => {
+  const today = localDate(), h = new Date().getHours()
+  const { slots } = daySlots(today)
+  const order = h < 12 ? ['morning', 'afternoon', 'evening'] : h < 18 ? ['afternoon', 'evening'] : ['evening']
+  for (const slot of order) {
+    const it = (slots[slot] || []).find(x => x.kind === 'task' && !x.done && x.status !== 'moved')
+    if (it) return { ok: true, slot, item: it, now: slot === order[0] }
+  }
+  return { ok: true, item: null }
+})
+// 밤 11시 한 번 (오늘 계획이 있을 때)
+setInterval(() => {
+  const now = new Date()
+  if (now.getHours() !== 23 || !mainWin) return
+  const today = localDate(now)
+  const state = loadState()
+  if ((state.wrapupShown || {})[today]) return
+  const { plan } = daySlots(today)
+  if (!plan) return
+  state.wrapupShown = { ...(state.wrapupShown || {}), [today]: true }
+  for (const k of Object.keys(state.wrapupShown)) if (k < localDate(new Date(Date.now() - 14 * 864e5))) delete state.wrapupShown[k]
+  saveState(state)
+  sendToRenderer('plan-wrapup-time', today)
+}, 60 * 1000)
+
 // 삭제: 두기에서 빼고 receipts(plan-delete)로 닷에게 — 노션에서 지우는 건 닷이
 ipcMain.handle('plan-delete', (event, it) => {
   if (!it || !WEEK_RE.test(it.weekId || '') || typeof it.id !== 'string') return { ok: false }
@@ -752,6 +858,7 @@ ipcMain.on('show-context-menu', (event, opts = {}) => {
   if (!opts.studying) menu.append(new MenuItem({ label: '📋 오늘 브리핑', click: showTodayBriefing }))
   if (!opts.studying) menu.append(new MenuItem({ label: `🗂 보관함${archiveCount()}`, click: showArchive }))
   if (!opts.studying) menu.append(new MenuItem({ label: '📅 다음 주 초안 열기', click: reopenWeeklyDraft }))
+  if (!opts.studying) menu.append(new MenuItem({ label: '🌙 오늘 마무리', click: () => sendToRenderer('plan-wrapup-time', localDate()) }))
   menu.append(new MenuItem({ label: '⚙️ 설정…', click: openSettings }))
   menu.append(new MenuItem({ type: 'separator' }))
   menu.append(new MenuItem({ label: '종료', click: () => app.quit() }))
