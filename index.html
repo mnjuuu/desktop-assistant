@@ -113,6 +113,28 @@
     #character.lp-pop { animation: lp-pop .32s ease-out; }
     @keyframes lp-pop { 0% { transform: scale(1); } 35% { transform: scale(.95, 1.04); } 70% { transform: scale(1.03, .98); } 100% { transform: scale(1); } }
 
+    /* ② 딴짓 다이너마이트 (임시 도형 — 닷 그림이 오면 교체) */
+    #dynamite { position: absolute; left: 234px; bottom: 10px; width: 70px; height: 92px; z-index: 14; display: none; pointer-events: none; }
+    #dynamite.show { display: block; animation: dy-in .35s cubic-bezier(.34,1.56,.64,1) both; }
+    #dynamite.paused { opacity: .55; }
+    #dynamite.danger { animation: dy-shake .5s infinite; }
+    @keyframes dy-in { from { transform: scale(.3) translateY(20px); opacity: 0; } }
+    @keyframes dy-shake { 0%,100% { transform: translate(0,0) rotate(0); } 25% { transform: translate(-1px,1px) rotate(-2deg); } 75% { transform: translate(1px,0) rotate(2deg); } }
+    .dy-sticks { position: absolute; bottom: 0; left: 4px; right: 4px; height: 70px; display: flex; gap: 2px; }
+    .dy-sticks span { flex: 1; border-radius: 6px; background: #c9302c; box-shadow: inset -3px 0 0 rgba(0,0,0,.12), inset 2px 0 0 rgba(255,255,255,.18); }
+    .dy-sticks span:nth-child(2) { background: #b52a27; }
+    .dy-disp { position: absolute; left: 0; right: 0; bottom: 28px; margin: 0 auto; width: 62px; height: 22px; border-radius: 5px; background: #1e1e1e; display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+    .dy-fuse { position: absolute; left: 33px; bottom: 68px; width: 2px; height: 20px; background: #6b5b4b; transform: rotate(16deg); transform-origin: bottom; }
+    .dy-spark { position: absolute; top: -6px; left: -4px; width: 10px; height: 10px; border-radius: 50%; background: radial-gradient(#fff6c2, #ffb52e 55%, rgba(255,120,0,0) 72%); animation: dy-spark .18s infinite alternate; }
+    #dynamite.danger .dy-spark { transform: scale(1.7); }
+    @keyframes dy-spark { to { transform: scale(1.35); opacity: .75; } }
+    #dy-boom { position: absolute; left: 150px; bottom: 0; width: 170px; height: 170px; z-index: 40; display: none; align-items: center; justify-content: center; pointer-events: none; }
+    #dy-boom.show { display: flex; animation: dy-boom 1.3s ease-out forwards; }
+    #dy-boom::before { content: ''; position: absolute; inset: 10px; border-radius: 46% 54% 50% 50%; background: radial-gradient(circle, #fff3d6 0, #f6a487 45%, rgba(240,120,100,.0) 72%); }
+    #dy-boom span { position: relative; font-family: var(--font); font-weight: 800; font-size: 22px; color: #2a1a14; -webkit-text-stroke: .5px #2a1a14; }
+    @keyframes dy-boom { 0% { transform: scale(.2); opacity: 0; } 15% { transform: scale(1.15); opacity: 1; } 70% { transform: scale(1); opacity: 1; } 100% { transform: scale(1.25); opacity: 0; } }
+    body.shake { animation: dy-shake .12s 6; }
+
     #menu-ring { position: fixed; z-index: 29; -webkit-app-region: no-drag; }
     .ring-item { position: fixed; padding: 0; border: none; background: transparent; cursor: pointer; transform-origin: 50% 100%; -webkit-app-region: no-drag; will-change: transform, left, top; }
     .ring-item img, .ring-item svg { width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; }
@@ -845,6 +867,23 @@
       color: #222; font-family: var(--font); font-size: 12px; white-space: nowrap; z-index: 15; -webkit-app-region: no-drag;
     }
     #study-widget.show { display: flex; }
+    #study-widget.has-goal { border-radius: 18px; padding-top: 6px; padding-bottom: 6px; cursor: pointer; }
+    #sw-main { display: flex; flex-direction: column; gap: 1px; }
+    #sw-row { display: flex; align-items: center; gap: 8px; }
+    #study-goal { display: none; font-size: 11.5px; font-weight: 600; color: var(--subject-ink, #0F6E56); }
+    #study-widget.has-goal #study-goal { display: block; }
+    #study-goal-panel { position: absolute; bottom: 214px; left: 50%; transform: translateX(-50%); width: 190px; box-sizing: border-box; padding: 8px 12px 9px; border-radius: 12px;
+      background: var(--glass); border: 0.5px solid rgba(255,255,255,.9); box-shadow: 0 3px 12px rgba(0,0,0,.12); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+      font-family: var(--font); font-size: 12px; color: #222; z-index: 16; display: none; -webkit-app-region: no-drag; }
+    #study-goal-panel.show { display: block; animation: balloon-in .3s cubic-bezier(.34,1.56,.64,1) both; transform-origin: bottom center; }
+    .sgp-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+    .sgp-goal { font-size: 14px; font-weight: 600; }
+    .sgp-last { font-size: 10.5px; color: #8a8a8a; white-space: nowrap; }
+    .sgp-bar { display: flex; gap: 3px; margin-top: 7px; }
+    .sgp-bar span { flex: 1; height: 5px; border-radius: 3px; background: rgba(0,0,0,.1); }
+    .sgp-bar span.on { background: var(--subject-color, #1D9E75); }
+    .sgp-left { margin-top: 5px; font-size: 10.5px; color: #8a8a8a; line-height: 1.4; word-break: keep-all; }
+    body.studying.goal-open #bubble, body.studying.goal-open #action-bubble, body.studying.goal-open #mail-card { bottom: 290px; }
     #study-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--subject-color, #e8833a); flex: none; }
     #study-time { display: flex; align-items: center; }
     #study-time svg { display: block; }
@@ -854,6 +893,7 @@
     #study-widget button:hover { background: #fff; }
     #study-widget button.on { background: #2f2f2f; border-color: #2f2f2f; }
     body.studying #bubble, body.studying #action-bubble, body.studying #mail-card, body.studying #ypt-picker { bottom: 206px; }
+    body.studying.has-goal #bubble, body.studying.has-goal #action-bubble, body.studying.has-goal #mail-card, body.studying.has-goal #ypt-picker { bottom: 218px; }
 
     #ypt-picker {
       position: absolute;
@@ -1007,8 +1047,11 @@
     <div id="wr-thought" class="thought" hidden><img alt="" class="clay-cloud" src="assets/weekly-review/effects/thought-cloud.png"><div class="clay-icons"><img alt="" src="assets/weekly-review/effects/thought-paper.png"><img alt="" src="assets/weekly-review/effects/thought-calendar.png"><img alt="" src="assets/weekly-review/effects/thought-check.png"></div></div>
     <div id="wr-flowers" class="flowers" hidden><svg viewBox="0 0 100 100"><g class="bloom" fill="#ee9fc7"><circle cx="24" cy="31" r="1.7"/><circle cx="22.5" cy="33" r="1.7"/><circle cx="25.5" cy="33" r="1.7"/><circle cx="24" cy="32.5" r="1" fill="#ffe5a6"/></g><g class="bloom" fill="#f6b5d1"><circle cx="72" cy="28" r="1.7"/><circle cx="70.5" cy="30" r="1.7"/><circle cx="73.5" cy="30" r="1.7"/><circle cx="72" cy="29.5" r="1" fill="#ffe5a6"/></g></svg></div>
   </div>
-  <div id="study-widget"><span id="study-dot"></span><span id="study-subject"></span><span id="study-time" aria-label="00:00:00"></span><span class="sw-sep"></span><button id="study-stop" title="정지">■</button><button id="study-allow" title="허용 모드 — 켜면 설정해 둔 앱·사이트를 이번 공부 동안 끄지 않아요">🔒</button></div>
+  <div id="study-widget"><span id="study-dot"></span><span id="sw-main"><span id="sw-row"><span id="study-subject"></span><span id="study-time" aria-label="00:00:00"></span></span><span id="study-goal"></span></span><span class="sw-sep"></span><button id="study-stop" title="정지">■</button><button id="study-allow" title="허용 모드 — 켜면 설정해 둔 앱·사이트를 이번 공부 동안 끄지 않아요">🔒</button></div>
 
+  <div id="study-goal-panel"></div>
+  <div id="dynamite"><div class="dy-fuse"><span class="dy-spark"></span></div><div class="dy-sticks"><span></span><span></span><span></span></div><div class="dy-disp"></div></div>
+  <div id="dy-boom"><span>딴짓</span></div>
   <!-- 클릭 메뉴 아이콘 (메뉴 열릴 때 DOM에 동적으로 생성됨) -->
   <div id="action-bubble">
     <div id="action-msg"></div>
@@ -2246,11 +2289,19 @@
     }
     function renderNudge() {
       const c = nudge, it = c.item
+      if (c.kind === 'start') {   // ① 공부할 시간 알림
+        setMailHead(`아씨, ${SLOT_KO[c.slot]} 공부할 시간이에요!\n${it.title}부터 할까요?`)
+        cardButtons([
+          ['오늘은 쉴래', () => { ipcRenderer.send('study-start-answer', { key: c.key, answer: 'skip' }); closeMailCard(false); showBubble('아씨, 알겠어요. 푹 쉬어요', 2500) }],
+          ['10분 뒤', () => { ipcRenderer.send('study-start-answer', { key: c.key, answer: 'snooze' }); closeMailCard(false) }],
+          ['시작', () => { ipcRenderer.send('study-start-answer', { key: c.key, answer: 'start' }); closeMailCard(false); startTaskStudy(it) }, true]])
+        return
+      }
       setMailHead(c.tight
-        ? `아씨, ${SLOT_KO[c.slot]} 칸이 약 ${minLabel(c.slotLeft)} 남았어요. '${it.title}'은 할 수 있는 만큼만 하고, 나머지는 옮길까요?`
+        ? `아씨, ${SLOT_KO[c.slot]} 공부 시간이 약 ${minLabel(c.slotLeft)} 남았어요. '${it.title}'은 할 수 있는 만큼만 하고, 나머지는 옮길까요?`
         : `아씨, 지금 '${it.title}'을 해두면 ${c.goalTitle} 목표를 지킬 수 있어요. 하나부터 같이 할까요?`)
       const info = document.createElement('div'); info.className = 'mline'; info.style.paddingLeft = '12px'
-      info.textContent = `${SLOT_KO[c.slot]} 칸 약 ${minLabel(c.slotLeft)} 남음 · 할 일 약 ${minLabel(c.remaining)}`
+      info.textContent = `${SLOT_KO[c.slot]} 공부 시간 약 ${minLabel(c.slotLeft)} 남음 · 할 일 약 ${minLabel(c.remaining)}`
       mailList.appendChild(info)
       const start = ['지금 시작', () => { closeMailCard(false); startTaskStudy(it) }, true]
       if (c.tight) cardButtons([['나머지 옮기기', () => { closeMailCard(false); setTimeout(() => openWrapup(ymd(new Date())), 400) }], start])   // 밤 변경안과 같은 카드
@@ -2332,6 +2383,27 @@
         const t = (p.text || '').trim()
         if (!t) { inp.focus(); inp.classList.add('err'); return }
         await send(t)
+        const g = studyGoal && studyGoal.targetIdx >= 0 && p.subject === (yptStudy && yptStudy.subject) ? studyGoal : null
+        if (g) {
+          const di = await ipcRenderer.invoke('step-index', { text: t, steps: g.steps }).catch(() => -1)
+          g.doneIdx = di; g.last = { doneThrough: t }; renderStudyGoal()
+          const left = di >= 0 ? g.targetIdx - di : null
+          if (left !== null && left <= 0) { endProgress(`아씨, 오늘 목표 달성이에요!\n${shortGoal(g.goal)} 끝!`); return }
+          if (left !== null && p.thenStop) {   // 목표까지 남았으면 이어서 할지 한 번 묻기
+            closeMailCard(false); progressAsk = null
+            const yes = document.getElementById('btn-action-yes'), no = document.getElementById('btn-action-no')
+            actionMsg.textContent = `아씨, 목표까지 ${left}개 남았어요!\n조금 더 할까요?`
+            yes.textContent = '이어서 하기'; no.textContent = '여기까지'
+            const restore = () => { yes.textContent = '웅'; no.textContent = '아니'; actionEscCancel = null }
+            actionEscCancel = () => { closeActionBubble(); restore(); stopStudyNow() }
+            yes.onclick = () => { closeActionBubble(); restore(); showBubble('아씨, 화이팅이에요!', 2000) }
+            no.onclick = () => { closeActionBubble(); restore(); stopStudyNow(); setTimeout(() => showBubble(`아씨, '${t}' 기록해뒀어요`, 2800), 3500) }
+            document.getElementById('action-btns').style.display = 'flex'
+            showActionBubble()
+            return
+          }
+          if (left !== null) { endProgress(`아씨, '${t}' 기록해뒀어요\n목표까지 ${left}개 남았어요`); return }
+        }
         endProgress(`아씨, '${t}' 기록해뒀어욥!`)
       }
       cardButtons([['나중에', async () => { if (p.askedAt === 'wrapup') ipcRenderer.send('progress-pending-drop', p.subject); else await send(''); endProgress(p.askedAt === 'wrapup' ? '' : '아씨, 밤에 한 번만 다시 물어볼게요') }], ['기록', save, true]])
@@ -2594,7 +2666,7 @@
       if (dp || lefts) {
         const f = document.createElement('div'); f.className = 'pfoot'
         const a = document.createElement('span'); a.className = 'tapsec'
-        if (dp) { a.textContent = `오전·낮·저녁 칸 ${slotsOpen ? '▴' : '›'}`; a.addEventListener('click', (e) => { e.stopPropagation(); slotsOpen = !slotsOpen; renderMail() }) }
+        if (dp) { a.textContent = `오전·낮·저녁 공부 시간 ${slotsOpen ? '▴' : '›'}`; a.addEventListener('click', (e) => { e.stopPropagation(); slotsOpen = !slotsOpen; renderMail() }) }
         const b = document.createElement('span'); b.className = 'tapsec'
         if (lefts) { b.textContent = `지난날 남은 일 ${lefts.length} ${leftOpen ? '▴' : '›'}`; b.addEventListener('click', (e) => { e.stopPropagation(); leftOpen = !leftOpen; planPick = null; renderMail() }) }
         f.append(a, b); mailList.appendChild(f)
@@ -2607,7 +2679,7 @@
         box.className = 'pslot' + ((isToday && nowH >= h1) || planDate < today ? ' past' : '')
         const sh = document.createElement('div'); sh.className = 'psh' + (planCut && planTarget === key ? ' target' : ''); sh.append(label)
         const ss = planData.studySlots && planData.studySlots[key]
-        if (ss) { const m = document.createElement('span'); m.className = 'psmin'; m.textContent = ss.reserve ? `예비 칸 · 약 ${minLabel(ss.minutes)}` : `공부 칸 약 ${minLabel(ss.minutes)}`; sh.appendChild(m) }
+        if (ss) { const m = document.createElement('span'); m.className = 'psmin'; m.textContent = ss.reserve ? `예비 공부 시간 · 약 ${minLabel(ss.minutes)}` : `공부 시간 약 ${minLabel(ss.minutes)}`; sh.appendChild(m) }
         if (planCut) sh.addEventListener('click', (e) => { e.stopPropagation(); planTarget = key; renderMail() })
         if (isToday && nowH >= h0 && nowH < h1) { const n = document.createElement('span'); n.className = 'pnow'; n.textContent = '지금'; sh.appendChild(n) }
         box.appendChild(sh)
@@ -2685,7 +2757,7 @@
       if (next.slot && (left <= 0 || left < need)) {   // 칸이 지났거나 시간이 짧음 → 목표는 그대로, 짧게 시작할지만 물음
         const yes = document.getElementById('btn-action-yes'), no = document.getElementById('btn-action-no')
         const restore = () => { yes.textContent = '웅'; no.textContent = '아니'; actionEscCancel = null }
-        actionMsg.textContent = left <= 0 ? `아씨, 원래 ${SLOT_KO[next.slot]} 칸이 지났어요.\n지금 조금이라도 할까요?` : `아씨, 지금은 ${minLabel(left)} 남았어요.\n앞부분 하나부터 할까요?`
+        actionMsg.textContent = left <= 0 ? `아씨, 원래 ${SLOT_KO[next.slot]} 공부 시간이 지났어요.\n지금 조금이라도 할까요?` : `아씨, 지금은 ${minLabel(left)} 남았어요.\n앞부분 하나부터 할까요?`
         yes.textContent = left <= 0 ? '지금 시작' : `${minLabel(Math.max(10, left))}만 시작`
         no.textContent = '계획 다시 보기'
         actionEscCancel = () => { closeActionBubble(); restore() }
@@ -3349,6 +3421,68 @@
         wrReview()
       })
     }
+    // ── ② 딴짓 다이너마이트 ──
+    const dynEl = document.getElementById('dynamite'), dynDisp = dynEl.querySelector('.dy-disp'), dynBoom = document.getElementById('dy-boom')
+    let dynNagAt = 0, dynShownLabel = ''
+    const fmtMS = (sec) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`
+    const DYN_NAGS = [
+      (m) => `아씨, 벌써 ${m}분 썼어요…\n오래 보실 건 아니죠?`,
+      () => '아씨, 심지에 불 붙었어요',
+      (m) => `${m}분째예요… 두기 손이 근질근질해요`,
+      () => '이제 진짜 공부할 시간이에요!',
+    ]
+    ipcRenderer.on('dynamite', (e, d) => {
+      if (edge) return
+      if (d.state === 'hide') { dynEl.classList.remove('show', 'danger', 'paused'); return }
+      if (d.state === 'pause') { dynEl.classList.add('paused'); dynEl.classList.remove('danger'); if (d.remain != null) dynDisp.innerHTML = segSvg(fmtMS(d.remain), '#ff6b5e', 'rgba(255,255,255,.07)'); return }
+      if (d.state === 'start' || d.state === 'tick') {
+        dynEl.classList.add('show'); dynEl.classList.remove('paused')
+        dynEl.classList.toggle('danger', d.remain <= 180)
+        dynDisp.innerHTML = segSvg(fmtMS(d.remain), '#ff6b5e', 'rgba(255,255,255,.07)')
+        const busyUi = mailMode || chatCard.classList.contains('show') || menuOpen
+        if (d.state === 'start') {
+          dynNagAt = Date.now()
+          if (!busyUi) showBubble(d.again ? `아씨, 또 ${d.label}?!\n이번엔 바로 터져요` : `아씨, ${d.label} 잠깐 보는 거죠?\n오래 보실 건 아니죠?`, 4500)
+        } else if (Date.now() - dynNagAt >= (d.nagEvery || 2) * 60000) {
+          dynNagAt = Date.now()
+          const m = Math.max(1, Math.round(d.used / 60))
+          const msg = d.remain <= 180 ? `아씨, 곧 터져요!!\n${Math.ceil(d.remain / 60)}분 남았어요` : DYN_NAGS[Math.floor(Math.random() * DYN_NAGS.length)](m)
+          if (!busyUi) showBubble(msg, 4500)
+        }
+        return
+      }
+      if (d.state === 'boom') {
+        dynEl.classList.add('show', 'danger'); dynDisp.innerHTML = segSvg('00:00', '#ff6b5e', 'rgba(255,255,255,.07)')
+        showBubble('아씨, 시간 다 됐어요!', 2000)
+        const fire = () => {
+          dynEl.classList.remove('show', 'danger', 'paused')
+          dynBoom.classList.remove('show'); void dynBoom.offsetWidth; dynBoom.classList.add('show')
+          document.body.classList.add('shake'); setTimeout(() => document.body.classList.remove('shake'), 800)
+          setTimeout(() => dynBoom.classList.remove('show'), 1400)
+        }
+        const m = manifest && manifest.motions.find(x => x.id === 'X1')
+        if (m && isIdle) { isIdle = false; playMotion('X1', () => { fire(); isIdle = true; playMotion(getIdleMotion()) }) }
+        else { characterEl.classList.remove('lp-pop'); void characterEl.offsetWidth; characterEl.classList.add('lp-pop'); setTimeout(fire, 1600) }
+        return
+      }
+      if (d.state === 'done') {
+        dynEl.classList.remove('show', 'danger', 'paused')
+        setTimeout(() => {
+          const it = d.item
+          if (!it || yptStudy) { showBubble(`아씨, ${d.label} 닫았어요. 이제 공부해요!`, 3500); return }
+          const yes = document.getElementById('btn-action-yes'), no = document.getElementById('btn-action-no')
+          actionMsg.textContent = `쾅! ${d.label} 닫았어요.\n자, 이제 ${it.title} 해요`
+          yes.textContent = '시작'; no.textContent = '조금만 이따'
+          const restore = () => { yes.textContent = '웅'; no.textContent = '아니'; actionEscCancel = null }
+          actionEscCancel = () => { closeActionBubble(); restore() }
+          yes.onclick = () => { closeActionBubble(); restore(); startTaskStudy(it) }
+          no.onclick = () => { closeActionBubble(); restore() }
+          document.getElementById('action-btns').style.display = 'flex'
+          showActionBubble()
+        }, 1500)
+      }
+    })
+
     // ── 두기 채팅 (꾹 누르기 / 메뉴 💬) ──
     const chatCard = document.getElementById('chat-card'), chatLog = document.getElementById('ch-log')
     const chatText = document.getElementById('ch-text'), chatSend = document.getElementById('ch-send')
@@ -4668,7 +4802,7 @@
       list.innerHTML = ''
       const SL = { morning: '오전', afternoon: '낮', evening: '저녁' }
       document.getElementById('ypt-picker-title').textContent = current ? '아씨, 어떤 과목으로 바꿔욥?'
-        : suggest ? `아씨, ${suggest.now ? '지금' : '이따'} ${SL[suggest.slot]} 칸에\n'${suggest.title}'이 있어욥!` : '아씨, 어떤 과목 공부해욥?'
+        : suggest ? `아씨, ${suggest.now ? '지금' : '이따'} ${SL[suggest.slot]} 공부 시간에\n'${suggest.title}'이 있어욥!` : '아씨, 어떤 과목 공부해욥?'
       const ordered = suggest ? [...yptSubjects].sort((a, b) => (b.name === suggest.subject) - (a.name === suggest.subject)) : yptSubjects
       for (const s of ordered) {
         const isCurrent = s.name === current
@@ -4748,6 +4882,7 @@
         yptStudy.subject = res.subject.trim()
         document.getElementById('study-subject').textContent = yptStudy.subject
         setStudyColor()
+        loadStudyGoal()
       }
       if (Number.isFinite(res.focusSeconds) && res.focusSeconds >= 0) {
         yptStudy.baseSec = Math.floor(res.focusSeconds)
@@ -4792,8 +4927,8 @@
     }
     // 전자시계 숫자 (7칸 막대, 꺼진 칸은 흐리게) — 글꼴 파일 없이 SVG로 그림
     const SEG = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg', '-': 'g' }
-    function segSvg(text) {
-      const w = 8, h = 14, t = 1.8, ON = '#2a2a2a', OFF = 'rgba(0,0,0,.07)'
+    function segSvg(text, ON = '#2a2a2a', OFF = 'rgba(0,0,0,.07)') {
+      const w = 8, h = 14, t = 1.8
       let x = 0, out = ''
       for (const ch of text) {
         if (ch === ':') { out += `<circle cx="${x + 1.5}" cy="4.5" r="1.1" fill="${ON}"/><circle cx="${x + 1.5}" cy="9.5" r="1.1" fill="${ON}"/>`; x += 4; continue }
@@ -4816,6 +4951,50 @@
       }
     }
 
+    // ③ 오늘 목표: 알약 둘째 줄 "목표 · 8번까지", 누르면 위로 진도 막대 펼침
+    let studyGoal = null
+    const studyGoalEl = document.getElementById('study-goal'), studyGoalPanel = document.getElementById('study-goal-panel')
+    async function loadStudyGoal() {
+      const subj = yptStudy && yptStudy.subject
+      studyGoal = null
+      if (subj) {
+        const info = await ipcRenderer.invoke('progress-info', subj).catch(() => null)
+        if (!yptStudy || yptStudy.subject !== subj) return
+        if (info && info.today) studyGoal = { ...info.today, steps: info.steps || [], last: info.last }
+      }
+      renderStudyGoal()
+    }
+    function renderStudyGoal() {
+      const g = studyGoal
+      studyWidgetEl.classList.toggle('has-goal', !!g)
+      document.body.classList.toggle('has-goal', !!g && !!yptStudy)
+      studyGoalEl.textContent = g ? `목표 · ${shortGoal(g.goal)}` : ''
+      if (!g) { studyGoalPanel.classList.remove('show'); document.body.classList.remove('goal-open'); return }
+      studyGoalPanel.innerHTML = ''
+      const top = document.createElement('div'); top.className = 'sgp-top'
+      const gl = document.createElement('span'); gl.className = 'sgp-goal'; gl.textContent = shortGoal(g.goal)
+      const ll = document.createElement('span'); ll.className = 'sgp-last'; ll.textContent = g.last ? `지난번 ${shortGoal(g.last.doneThrough)}` : '첫 기록 전'
+      top.append(gl, ll); studyGoalPanel.appendChild(top)
+      if (g.targetIdx >= 0) {
+        const from = Math.max(0, Math.min(g.lastIdx + 1, g.targetIdx) - 3)   // 막대는 지난번 근처부터 목표까지
+        const bar = document.createElement('div'); bar.className = 'sgp-bar'
+        for (let i = from; i <= g.targetIdx; i++) { const b = document.createElement('span'); if (i <= (g.doneIdx ?? g.lastIdx)) b.className = 'on'; b.title = g.steps[i] || ''; bar.appendChild(b) }
+        studyGoalPanel.appendChild(bar)
+        const doneIdx = g.doneIdx ?? g.lastIdx
+        const left = g.steps.slice(doneIdx + 1, g.targetIdx + 1).map(shortGoal)
+        const lt = document.createElement('div'); lt.className = 'sgp-left'
+        lt.textContent = left.length ? `오늘 ${left.slice(0, 4).join(' · ')}${left.length > 4 ? ` 외 ${left.length - 4}개` : ''} 남음` : '오늘 목표 달성!'
+        studyGoalPanel.appendChild(lt)
+      }
+    }
+    function shortGoal(t) { return String(t || '').replace(/\s+/g, ' ').trim().slice(0, 28) }
+    studyWidgetEl.addEventListener('click', (e) => {
+      if (!studyGoal || e.target.closest('button')) return
+      e.stopPropagation()
+      const open = !studyGoalPanel.classList.contains('show')
+      studyGoalPanel.classList.toggle('show', open)
+      document.body.classList.toggle('goal-open', open)
+    })
     function beginStudyMode(name, beforeSec, res, { resumed = false } = {}) {
       yptStudy = { subject: name, beforeSec, resumed, confirmedAt: Date.now(), baseSec: null, syncAt: 0, shown: 0 }
       ipcRenderer.send('study-active', true)
@@ -4825,6 +5004,7 @@
       document.getElementById('study-subject').textContent = yptStudy.subject || '공부 중'
       setStudyColor()
       studyWidgetEl.classList.add('show')
+      loadStudyGoal()
       lastStudyText = ''
       renderStudyTime()
       clearInterval(studyTickTimer)
@@ -4851,8 +5031,10 @@
       studyTickTimer = studyPollTimer = null
       yptStudy = null
       ipcRenderer.send('study-active', false)
-      document.body.classList.remove('studying')
-      studyWidgetEl.classList.remove('show')
+      document.body.classList.remove('studying', 'has-goal', 'goal-open')
+      studyWidgetEl.classList.remove('show', 'has-goal')
+      studyGoalPanel.classList.remove('show')
+      studyGoal = null
     }
 
     function playStudyEnd() {

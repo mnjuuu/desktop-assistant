@@ -712,6 +712,71 @@ setInterval(() => {
   saveState(st)
   sendToRenderer('plan-nudge', c)
 }, 2 * 60 * 1000)
+// ── ① 공부할 시간 알림: 계획한 공부할 시간이 시작되고 5분 지나도 공부를 안 하면 한 번 (10분 뒤 한 번 더 / 오늘은 쉴래) ──
+// 시작 시각 = 그 시간대 공부 할 일의 시간(window) 중 가장 이른 것 → 없으면 시간대 시작(그때 수업·근로 중이면 끝난 뒤)
+function studyStartCandidate(at) {
+  const cur = studyTimeNow(at)
+  if (!cur) return null
+  const t = at ? new Date(at).getTime() : Date.now()
+  if (t < cur.start + 5 * 60000) return null
+  const st = (loadState().studyStartAsk || {})[cur.key] || {}
+  if (st.skip || st.done) return null
+  if (st.shown && !(st.snoozeUntil && t >= new Date(st.snoozeUntil).getTime() && !st.snoozeShown)) return null
+  if (st.snoozeUntil && t < new Date(st.snoozeUntil).getTime()) return null
+  return { kind: 'start', key: cur.key, slot: cur.slot, item: cur.item, startAt: new Date(cur.start).toISOString() }
+}
+// 지금이 계획한 공부할 시간인지: { key, slot, item, start } (수업·근로 중, 예비 시간, 계획 없음이면 null)
+function studyTimeNow(at) {
+  const now = at ? new Date(at) : new Date(), t = now.getTime(), today = localDate(now)
+  const nowH = now.getHours() + now.getMinutes() / 60
+  const slot = nowH < 8 ? null : nowH < 12 ? 'morning' : nowH < 18 ? 'afternoon' : nowH < 23 ? 'evening' : null
+  if (!slot) return null
+  const { plan, slots } = daySlots(today)
+  if (!plan && !dayPlanFor(today)) return null
+  const fixed = Object.values(slots).flat().filter(it => it.kind === 'fixed' && !it.studyOk && it.start && it.status !== 'moved')
+  if (fixed.some(it => t >= new Date(it.start).getTime() - 15 * 60000 && t <= new Date(it.end || it.start).getTime() + 15 * 60000)) return null
+  const dp = dayPlanFor(today)
+  const dpItems = dp && dp.slots[slot] ? [...dp.slots[slot].must, ...dp.slots[slot].extra].filter(x => !x.done) : []
+  const tasks = (slots[slot] || []).filter(it => it.kind === 'task' && !it.done && it.status !== 'moved' && it.subject)
+  const ss = plan ? studySlotsOf(plan, today)[slot] : null
+  const item = dpItems.find(x => x.subject) || tasks[0] || null
+  if (!item || (ss && ss.reserve)) return null
+  const base = new Date(today + 'T00:00:00').getTime()
+  let start = base + SLOT_HOURS[slot][0] * 3600000
+  const starts = tasks.map(it => windowRange(today, it.window)).filter(Boolean).map(r => r[0])
+  if (starts.length) start = Math.min(...starts)
+  else for (const f of fixed.sort((a, b) => new Date(a.start) - new Date(b.start))) {
+    const fs0 = new Date(f.start).getTime(), fe = new Date(f.end || f.start).getTime()
+    if (fs0 <= start + 10 * 60000 && fe > start) start = fe + 10 * 60000
+  }
+  if (t < start) return null
+  return { key: `${today}:${slot}`, slot, item, start }
+}
+setInterval(() => {
+  if (!mainWin || studyActive) return
+  const c = studyStartCandidate()
+  if (!c) return
+  const st = loadState()
+  st.studyStartAsk = st.studyStartAsk || {}
+  const a = st.studyStartAsk[c.key] || {}
+  if (a.shown) a.snoozeShown = true; else a.shown = true
+  st.studyStartAsk[c.key] = a
+  st.planNudge = st.planNudge || {}; st.planNudge[c.key] = { ...(st.planNudge[c.key] || {}), shown: true }   // 같은 시간대 목표 알림과 겹치지 않게
+  for (const k of Object.keys(st.studyStartAsk)) if (k < localDate(new Date(Date.now() - 3 * 864e5))) delete st.studyStartAsk[k]
+  saveState(st)
+  sendToRenderer('plan-nudge', c)
+}, 60 * 1000)
+ipcMain.on('study-start-answer', (event, { key, answer }) => {
+  const st = loadState()
+  st.studyStartAsk = st.studyStartAsk || {}
+  const a = st.studyStartAsk[key] || { shown: true }
+  if (answer === 'snooze') { a.snoozeUntil = new Date(Date.now() + 10 * 60000).toISOString(); a.snoozeShown = false }
+  else if (answer === 'skip') a.skip = true
+  else a.done = true
+  st.studyStartAsk[key] = a
+  saveState(st)
+})
+ipcMain.handle('study-start-peek', (event, at) => studyStartCandidate(at))   // 점검용
 ipcMain.handle('plan-nudge-peek', (event, at) => nudgeCandidate(at))   // 점검용: 지금 알림 대상 (기록 안 함)
 ipcMain.on('plan-nudge-snooze', (event, { key, minutes }) => {
   const st = loadState()
@@ -1764,8 +1829,30 @@ ipcMain.handle('progress-info', (event, subject) => {
     const rawPlan = (() => { try { return JSON.parse(fs.readFileSync(path.join(inboxDir(), `weekly--${p.weekId}.json`), 'utf8')) } catch { return null } })()
     for (const g of (rawPlan && rawPlan.goals) || []) if (g.subject === name && Array.isArray(g.steps)) for (const x of g.steps) if (typeof x === 'string' && !raw.includes(x)) raw.push(x)
   }
-  return { subject: name, target: !!((c.examSubjects || {})[name] || {}).exam || goals.length > 0, steps: raw, last: (st.lastProgress || {})[name] || null, goalId: goals[0] ? goals[0].goalId : null, weekId: goals[0] ? goals[0].weekId : '' }
+  const last = (st.lastProgress || {})[name] || null
+  return { subject: name, target: !!((c.examSubjects || {})[name] || {}).exam || goals.length > 0, steps: raw, last, goalId: goals[0] ? goals[0].goalId : null, weekId: goals[0] ? goals[0].weekId : '',
+    today: todayGoalFor(name, raw, last) }
 })
+// 오늘 이 과목 목표: 닷 하루 계획 '오늘 꼭 할 범위' → 없으면 주간 계획의 오늘 할 일. 진도 목록(steps)에서 위치도 찾음
+const normStep = (t) => String(t || '').replace(/\s|까지/g, '')
+function stepIndexIn(text, steps) { const t = normStep(text); let idx = -1; steps.forEach((x, i) => { if (x && t.includes(normStep(x))) idx = i }); return idx }
+function todayGoalFor(name, steps, last) {
+  if (!name) return null
+  const today = localDate()
+  let titles = []
+  const dp = dayPlanFor(today)
+  if (dp) titles = Object.values(dp.slots || {}).flatMap(sl => sl.must || []).filter(x => x.subject === name).map(x => x.title)
+  if (!titles.length) {
+    const { slots } = daySlots(today)
+    titles = Object.values(slots).flat().filter(it => it.kind === 'task' && it.status !== 'moved' && (it.subject === name)).map(it => it.title)
+  }
+  if (!titles.length) return null
+  const goal = titles[titles.length - 1]
+  const targetIdx = stepIndexIn(titles.join(' '), steps)
+  const lastIdx = last ? stepIndexIn(last.doneThrough, steps) : -1
+  return { goal, targetIdx, lastIdx, left: targetIdx >= 0 ? steps.slice(lastIdx + 1, targetIdx + 1) : [] }
+}
+ipcMain.handle('step-index', (event, { text, steps }) => stepIndexIn(text, Array.isArray(steps) ? steps : []))
 ipcMain.handle('study-progress', (event, r) => {
   const subject = str(r && r.subject, 60), done = str(r && r.doneThrough, 80)
   if (!subject) return { ok: false }
@@ -2718,3 +2805,60 @@ ipcMain.handle('chat-to-dot', (event, history) => {
   if (u) shell.openExternal(u)
   return { ok: true, opened: !!u }
 })
+
+
+// ── ② 딴짓 다이너마이트: 공부할 시간인데 공부 안 하고 딴짓(집중 모드에 등록한 앱·사이트)이 맨 앞이면 허용 시간이 줄어듦 ──
+// 다른 데로 가면 멈춤, 0이 되면 두기가 폭파 → 그 앱·사이트 닫기. 허용 시간은 공부할 시간마다 새로. '오늘은 쉴래'면 그 시간엔 안 셈
+function dynamiteCfg() { const d = loadConfig().dynamite || {}; return { enabled: d.enabled !== false, minutes: Number.isFinite(d.minutes) ? d.minutes : 15, nagEvery: Number.isFinite(d.nagEvery) ? d.nagEvery : 2 } }
+ipcMain.handle('dynamite-get', () => dynamiteCfg())
+ipcMain.handle('dynamite-set', (event, v) => {
+  const c = loadConfig(), cur = dynamiteCfg()
+  const n = (x, lo, hi, d) => { const k = Math.round(Number(x)); return Number.isFinite(k) && k >= lo && k <= hi ? k : d }
+  c.dynamite = { enabled: v && v.enabled !== undefined ? !!v.enabled : cur.enabled, minutes: n(v && v.minutes, 1, 120, cur.minutes), nagEvery: n(v && v.nagEvery, 1, 30, cur.nagEvery) }
+  saveConfig(c)
+  return dynamiteCfg()
+})
+const dyn = { key: '', used: 0, on: false, lastSeen: 0, prevAt: 0, target: null, busy: false, booming: false }
+let dynTest = null   // 점검용: { until } 동안 공부할 시간으로 침
+ipcMain.on('dynamite-test', (event, sec) => { dynTest = { until: Date.now() + (sec || 120) * 1000 }; dyn.key = 'test'; dyn.used = Math.max(0, dynamiteCfg().minutes * 60 - (sec || 120)) })
+setInterval(async () => {
+  if (!mainWin || dyn.busy || dyn.booming) return
+  const cfg = dynamiteCfg(), fg = focusGuardConfig()
+  const cur = dynTest && Date.now() < dynTest.until ? { key: 'test', item: null } : studyTimeNow()
+  const skipped = cur && ((loadState().studyStartAsk || {})[cur.key] || {}).skip
+  if (!cfg.enabled || studyActive || !cur || skipped || (!fg.apps.length && !fg.sites.length)) {
+    if (dyn.on) { dyn.on = false; sendToRenderer('dynamite', { state: 'hide' }) }
+    return
+  }
+  dyn.busy = true
+  try {
+    if (dyn.key !== cur.key) { dyn.key = cur.key; dyn.used = 0; dyn.prevAt = 0 }
+    const front = await runFocus(['front'])
+    const target = front && front.ok ? matchGuardTarget(fg, front) : null
+    const now = Date.now(), total = cfg.minutes * 60
+    if (!target) {
+      dyn.prevAt = 0
+      if (dyn.on && now - dyn.lastSeen > 20000) { dyn.on = false; sendToRenderer('dynamite', { state: 'hide' }) }
+      else if (dyn.on) sendToRenderer('dynamite', { state: 'pause', remain: Math.max(0, total - dyn.used) })
+      return
+    }
+    const step = dyn.prevAt ? Math.min(15, Math.max(1, (now - dyn.prevAt) / 1000)) : 0
+    dyn.prevAt = now; dyn.lastSeen = now; dyn.target = target
+    const first = !dyn.on
+    dyn.used += step; dyn.on = true
+    const remain = Math.max(0, Math.round(total - dyn.used))
+    sendToRenderer('dynamite', { state: first ? 'start' : 'tick', remain, total, used: Math.round(dyn.used), label: target.label, nagEvery: cfg.nagEvery, again: dyn.used > total })
+    if (remain <= 0) {
+      dyn.booming = true
+      sendToRenderer('dynamite', { state: 'boom', label: target.label, item: cur.item })
+      await new Promise(r => setTimeout(r, 2600))   // 두기가 손잡이 누르는 동안
+      let res
+      if (target.kind === 'app') res = await runFocus(['quit', target.bundleId])
+      else res = await runFocus(['close', JSON.stringify(siteWords(fg))])
+      dyn.used = total - 10   // 다시 열면 10초 뒤 또 쾅
+      dyn.on = false; dyn.prevAt = 0
+      sendToRenderer('dynamite', { state: 'done', ok: !!(res && res.ok), label: target.label, item: cur.item })
+      dyn.booming = false
+    }
+  } finally { dyn.busy = false }
+}, 5000)
