@@ -211,7 +211,7 @@ function normalizePlanDay(weekId, date, raw, done, test) {
     if (!title) return null
     const id = str(x.id, 120) || `${date}-${slot}-${i}-${title.slice(0, 30)}`
     const nb = str(x.notionBlockId, 40).replace(/-/g, '')
-    return { id, kind, title, tag: str(x.tag, 40), location: str(x.location, 80), detail: str(x.detail, 300), window: str(x.suggestedWindow, 60), slot,
+    return { id, kind, title, tag: str(x.tag, 40), location: str(x.location, 80), detail: str(x.detail, 300), window: str(x.suggestedWindow, 60), slot, studyOk: x.studyOk === true,
       start: validDate(x.start), end: validDate(x.end), at: validDate(x.at),
       done: !!done[`${weekId}:${id}`], weekId, date, test, notionBlockId: /^[0-9a-f]{32}$/i.test(nb) ? nb : '',
       goalId: str(x.goalId, 60), subject: str(x.subject, 60), sequenceId: str(x.sequenceId, 60), seq: Number.isFinite(+x.seq) ? +x.seq : null,
@@ -232,7 +232,7 @@ function normalizePlanDay(weekId, date, raw, done, test) {
 }
 function readWeeklyPlan(raw, done) {
   if (!raw || raw.kind !== 'weekly-plan' || raw.schemaVersion !== 1 || !WEEK_RE.test(raw.weekId || '') || !raw.days || typeof raw.days !== 'object') return null
-  const goals = (Array.isArray(raw.goals) ? raw.goals : []).map(g => ({ goalId: str(g && g.goalId, 60), title: str(g && g.title, 80), targetDate: /^\d{4}-\d{2}-\d{2}$/.test(g && g.targetDate || '') ? g.targetDate : '' }))
+  const goals = (Array.isArray(raw.goals) ? raw.goals : []).map(g => ({ goalId: str(g && g.goalId, 60), subject: str(g && g.subject, 60), title: str(g && g.title, 80), targetDate: /^\d{4}-\d{2}-\d{2}$/.test(g && g.targetDate || '') ? g.targetDate : '' }))
     .filter(g => g.goalId && g.title && g.targetDate)
   return { weekId: raw.weekId, weekStart: str(raw.weekStart, 10), confirmedAt: validDate(raw.confirmedAt), notionUrl: notionUrl(raw.notionUrl), test: raw.test === true, days: raw.days, done, goals }
 }
@@ -670,7 +670,7 @@ function nudgeCandidate(at) {
   if (!plan) return null
   // 수업·근로·이동 중(고정 일정 앞뒤 15분)이면 안 띄움
   const t = now.getTime()
-  if (Object.values(slots).flat().some(it => it.kind === 'fixed' && it.start && t >= new Date(it.start).getTime() - 15 * 60000 && t <= new Date(it.end || it.start).getTime() + 15 * 60000)) return null
+  if (Object.values(slots).flat().some(it => it.kind === 'fixed' && !it.studyOk && it.start && t >= new Date(it.start).getTime() - 15 * 60000 && t <= new Date(it.end || it.start).getTime() + 15 * 60000)) return null
   const ss = studySlotsOf(plan, today)[slot]
   if (!ss) return null
   const [h0, h1] = SLOT_HOURS[slot]
@@ -1596,6 +1596,53 @@ function rememberSubjects(res) {
   }
   return res
 }
+// ── 진도 기록: 공부 멈출 때 "어디까지 했어욥?" (글자 하나) → receipts study-progress. 할 일 완료와 별개 ──
+function subjectGoals(subject) {
+  const out = []
+  for (let k = -7; k <= 7; k++) {
+    const d = new Date(); d.setDate(d.getDate() + k)
+    const p = findPlanFor(localDate(d))
+    if (!p) continue
+    for (const g of p.goals || []) if (g.subject === subject && !out.some(x => x.goalId === g.goalId)) out.push({ ...g, weekId: p.weekId })
+  }
+  return out
+}
+ipcMain.handle('progress-info', (event, subject) => {
+  const name = str(subject, 60)
+  const c = loadConfig(), st = loadState()
+  const goals = subjectGoals(name)
+  const raw = []   // 주간 확정본의 steps (진도 추천용)
+  for (let k = -7; k <= 7; k++) {
+    const d = new Date(); d.setDate(d.getDate() + k)
+    const p = findPlanFor(localDate(d))
+    if (!p) continue
+    const rawPlan = (() => { try { return JSON.parse(fs.readFileSync(path.join(inboxDir(), `weekly--${p.weekId}.json`), 'utf8')) } catch { return null } })()
+    for (const g of (rawPlan && rawPlan.goals) || []) if (g.subject === name && Array.isArray(g.steps)) for (const x of g.steps) if (typeof x === 'string' && !raw.includes(x)) raw.push(x)
+  }
+  return { subject: name, target: !!((c.examSubjects || {})[name] || {}).exam || goals.length > 0, steps: raw, last: (st.lastProgress || {})[name] || null, goalId: goals[0] ? goals[0].goalId : null, weekId: goals[0] ? goals[0].weekId : '' }
+})
+ipcMain.handle('study-progress', (event, r) => {
+  const subject = str(r && r.subject, 60), done = str(r && r.doneThrough, 80)
+  if (!subject) return { ok: false }
+  const st = loadState()
+  st.progressPending = st.progressPending || {}
+  if (!done) {   // [나중에] — 밤 마무리에서 한 번만 다시
+    st.progressPending[subject] = { studiedMinutes: Math.round(r.studiedMinutes || 0), studyStartedAt: r.studyStartedAt || null, at: new Date().toISOString() }
+    saveState(st)
+    return { ok: true, later: true }
+  }
+  delete st.progressPending[subject]
+  st.lastProgress = st.lastProgress || {}
+  st.lastProgress[subject] = { doneThrough: done, recordedAt: new Date().toISOString() }
+  saveState(st)
+  writePlanReceipt('study-progress', { weekId: str(r.weekId, 20), id: subject, title: subject }, {
+    goalId: r.goalId || null, subject, doneThrough: done, studiedMinutes: Math.round(r.studiedMinutes || 0),
+    studyStartedAt: r.studyStartedAt || null, recordedAt: new Date().toISOString(), askedAt: r.askedAt === 'wrapup' ? 'wrapup' : 'stop' })
+  return { ok: true }
+})
+ipcMain.handle('progress-pending', () => Object.entries(loadState().progressPending || {}).map(([subject, v]) => ({ subject, ...v })))
+ipcMain.on('progress-pending-drop', (event, subject) => { const st = loadState(); if (st.progressPending) { delete st.progressPending[subject]; saveState(st) } })
+
 // ── 시험 과목 (로드맵은 시험 과목만) — 설정 안 한 과목만 묻고, 설정에서 언제든 수정. 바뀌면 닷에게 subject-setup ──
 ipcMain.handle('exam-subjects-get', () => {
   const c = loadConfig()
