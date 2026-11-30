@@ -1,0 +1,98 @@
+{
+  "canvas": {
+    "width": 512,
+    "height": 512,
+    "feetY": 466
+  },
+  "dynamite": {
+    "base": "X0_dynamite_base.png",
+    "display": {
+      "x": 178,
+      "y": 354,
+      "w": 153,
+      "h": 45
+    },
+    "spark": [
+      "X0_spark_01.png",
+      "X0_spark_02.png",
+      "X0_spark_03.png"
+    ],
+    "sparkBig": [
+      "X0_spark_big_01.png",
+      "X0_spark_big_02.png",
+      "X0_spark_big_03.png"
+    ],
+    "sparkFps": 10,
+    "sparkAnchor": {
+      "x": 302,
+      "y": 254
+    }
+  },
+  "motions": [
+    {
+      "id": "X1",
+      "name": "plunger",
+      "frames": 8,
+      "fps": 12,
+      "loop": false,
+      "holdLast": true,
+      "files": [
+        "X1_plunger_01.png",
+        "X1_plunger_02.png",
+        "X1_plunger_03.png",
+        "X1_plunger_04.png",
+        "X1_plunger_05.png",
+        "X1_plunger_06.png",
+        "X1_plunger_07.png",
+        "X1_plunger_08.png"
+      ],
+      "explodeAtFrame": 7
+    },
+    {
+      "id": "X2",
+      "name": "boom",
+      "frames": 6,
+      "fps": 12,
+      "loop": false,
+      "holdLast": false,
+      "files": [
+        "X2_boom_01.png",
+        "X2_boom_02.png",
+        "X2_boom_03.png",
+        "X2_boom_04.png",
+        "X2_boom_05.png",
+        "X2_boom_06.png"
+      ]
+    },
+    {
+      "id": "X3",
+      "name": "nag",
+      "frames": 4,
+      "fps": 8,
+      "loop": false,
+      "holdLast": false,
+      "files": [
+        "X3_nag_01.png",
+        "X3_nag_02.png",
+        "X3_nag_03.png",
+        "X3_nag_04.png"
+      ]
+    }
+  ],
+  "overlays": {
+    "musicNote": {
+      "files": [
+        "X1_note_01.png",
+        "X1_note_02.png",
+        "X1_note_03.png"
+      ],
+      "fps": 8,
+      "startAtFrame": 6
+    },
+    "layerOrder": [
+      "boom",
+      "plunger",
+      "musicNote"
+    ]
+  }
+}
