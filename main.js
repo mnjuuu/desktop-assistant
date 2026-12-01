@@ -1472,7 +1472,7 @@ function createWindow() {
 // 'ready' 이벤트: Electron이 완전히 로드됐을 때 발생
 app.whenReady().then(() => {
   scheduleProgressFile(5000)
-  setTimeout(archiveOldReceipts, 60000)
+  setTimeout(() => { archiveOldReceipts(); archiveOldInbox() }, 60000)
   createWindow()
   focusPile = createFocusPile({ getMain: () => mainWin, runYpt, notice: text => sendToRenderer('focus-pile-notice', text) })
   startHitTestLoop()
@@ -3234,7 +3234,42 @@ function archiveOldReceipts() {
   } catch {}
   if (n) console.log(`영수증 ${n}개를 archive로 옮김`)
 }
-setInterval(archiveOldReceipts, 6 * 3600e3)
+// inbox 정리: 닷이 보낸 파일 중 끝난 게 확실한 것만 inbox/archive/로 옮김 (지우지 않음). 두기가 5분마다 다시 읽는 양을 줄임
+//  · 알림: 기한이 하루 넘게 지났거나, 처리(봤음·완료·관심 없음)한 지 14일 넘은 것 — 옮긴 알림의 '봤음' 기록도 정리
+//  · 브리핑·하루 계획: 14일 지난 날짜 · 주간 확정본·초안: 끝난 지 3주 지난 주
+function archiveOldInbox() {
+  const dir = inboxDir()
+  if (!dir) return
+  const arch = path.join(dir, 'archive'), now = Date.now(), DAY = 864e5
+  const st = loadState(), seen = st.seen || {}, done = new Set([...(st.completed || []), ...(st.dismissed || [])])
+  const old14 = localDate(new Date(now - 14 * DAY)), old21 = localDate(new Date(now - 21 * DAY))
+  const dropSeen = []
+  let n = 0
+  const move = (f) => { try { fs.mkdirSync(arch, { recursive: true }); fs.renameSync(path.join(dir, f), path.join(arch, f)); n++; return true } catch { return false } }
+  let files = []
+  try { files = fs.readdirSync(dir).filter(f => f.endsWith('.json')) } catch { return }
+  for (const f of files) {
+    let d = null
+    try { d = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')) } catch { continue }   // 읽다 만 파일(동기화 중)은 건드리지 않음
+    if (f.startsWith('notification--')) {
+      const expired = d.expiresAt && R.ts(d.expiresAt) && R.ts(d.expiresAt) < now - DAY
+      const handled = (d.notificationId && seen[d.notificationId]) || (d.taskId && done.has(d.taskId))
+      const old = R.ts(d.createdAt) && R.ts(d.createdAt) < now - 14 * DAY
+      if ((expired || (handled && old)) && move(f) && d.notificationId) dropSeen.push(d.notificationId)
+    } else if (f.startsWith('briefing--') || f.startsWith('dayplan--')) {
+      const date = (f.match(/--(\d{4}-\d{2}-\d{2})\.json$/) || [])[1]
+      if (date && date < old14) move(f)
+    } else if (f.startsWith('weekly--') || f.startsWith('weekly-draft--')) {
+      const start = /^\d{4}-\d{2}-\d{2}$/.test(d.weekStart || '') ? d.weekStart : null
+      if (!start) continue
+      const end = new Date(start + 'T00:00:00'); end.setDate(end.getDate() + 7)
+      if (localDate(end) < old21) move(f)
+    }
+  }
+  if (dropSeen.length) { const s2 = loadState(); for (const id of dropSeen) if (s2.seen) delete s2.seen[id]; saveState(s2) }
+  if (n) console.log(`우편함 파일 ${n}개를 inbox/archive로 옮김`)
+}
+setInterval(() => { archiveOldReceipts(); archiveOldInbox() }, 6 * 3600e3)
 var progressTimer = null, progressBuilding = false, progressAgain = false, progressLast = ''   // var: 맨 처음 저장 때도 쓸 수 있게
 function scheduleProgressFile(delay = 10000) {
   if (progressBuilding) { progressAgain = true; return }   // 만드는 중 생긴 저장(예전 체크를 기록으로 옮김 등)은 끝난 뒤 한 번 더
