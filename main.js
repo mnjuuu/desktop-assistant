@@ -371,16 +371,17 @@ ipcMain.handle('plan-conflict', (event, { key, keep }) => {
   if (!c) return { ok: false }
   const st = loadState(), m = (st.planMoves || {})[key]
   if (!m) return { ok: false }
-  if (keep === 'plan') { delete st.planMoves[key]; saveState(st); writePlanReceipt('plan-conflict', m.item, { keep: 'plan', plan: c.plan, mine: c.mine }) }
-  else { m.basePlan = c.confirmedAt; saveState(st); writePlanReceipt('plan-conflict', m.item, { keep: 'mine', plan: c.plan, mine: c.mine, note: '내가 옮긴 자리를 유지해. 다음 계획에 반영해 줘' }) }
-  return { ok: true }
+  let sent = false
+  if (keep === 'plan') { delete st.planMoves[key]; saveState(st); sent = writePlanReceipt('plan-conflict', m.item, { keep: 'plan', plan: c.plan, mine: c.mine }) }
+  else { m.basePlan = c.confirmedAt; saveState(st); sent = writePlanReceipt('plan-conflict', m.item, { keep: 'mine', plan: c.plan, mine: c.mine, note: '내가 옮긴 자리를 유지해. 다음 계획에 반영해 줘' }) }
+  return { ok: true, sent }
 })
 ipcMain.handle('plan-day', async (event, date) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) return { ok: false }
   const conflicts = reconcileMoves()
   const p = findPlanFor(date)
   if (!p) {   // 그날 계획표가 없어도 옮겨 온 할 일·지난날 남은 일은 보여 줌
-    const moved = movedInto(date)
+    const moved = movedInto(date, {})
     const leftovers = date === localDate() ? await planLeftovers(date) : []
     const dpOnly = dayPlanFor(date)
     if (!moved.length && !leftovers.length && !dpOnly) return { ok: true, date, plan: null }
@@ -394,7 +395,7 @@ ipcMain.handle('plan-day', async (event, date) => {
   const preview = !!(planPreview && planPreview.weekId === p.weekId && planPreview.days[date])
   const done = preview ? Object.fromEntries(Object.keys(planPreview._done || {}).map(k => [`${p.weekId}:${k}`, true])) : p.done
   const slots = normalizePlanDay(p.weekId, date, p.days[date] || {}, done, p.test)
-  const moved = preview ? [] : movedInto(date)
+  const moved = preview ? [] : movedInto(date, slots)
   let notion = null
   if (!preview) notion = await syncNotionChecks([...Object.values(slots).flat(), ...moved])
   if (!preview) resolvePlan(date, [...Object.values(slots).flat(), ...moved], dayPlanFor(date))
@@ -415,7 +416,7 @@ function applyPlanStatus(slots, date) {
   const today = localDate(), now = Date.now()
   for (const it of Object.values(slots).flat()) {
     const mv = moves[`${it.weekId}:${it.id}`]
-    if (mv && mv.from === date && mv.to !== date) { it.status = 'moved'; it.movedTo = md(mv.to); continue }
+    if (mv && mv.to !== date) { it.status = 'moved'; it.movedTo = md(mv.to); continue }   // 새 계획이 다른 날에 둬도 사용자가 옮긴 자리가 먼저 (충돌은 카드에서 고름)
     if (mv && mv.to === date) { it.relocate = mv.slot; if (mv.window != null) it.window = mv.window; if (mv.start) { it.start = mv.start; it.end = mv.end || null } if (mv.at) it.at = mv.at }
     if (it.done) continue
     if (it.kind === 'fixed') { if (date < today || (it.end && new Date(it.end).getTime() < now)) it.status = 'past' }
@@ -443,9 +444,10 @@ function finalizeSlots(slots) {
     slots[k] = [...timed, ...slots[k].filter(x => x.kind === 'task')]
   }
 }
-function movedInto(date) {
+function movedInto(date, slots) {
   const st = loadState(), moves = st.planMoves || {}, done = st.planDone || {}
-  return Object.entries(moves).filter(([, m]) => m.to === date && m.from !== date).map(([k, m]) => ({
+  const present = new Set(Object.values(slots || {}).flat().map(it => `${it.weekId}:${it.id}`))   // 그날 계획에 그대로 있으면 계획 쪽에서 칸만 바꿈
+  return Object.entries(moves).filter(([k, m]) => m.to === date && (m.from !== date || !present.has(k))).map(([k, m]) => ({
     ...m.item, subject: subj(m.item.subject) || R.subjectOfTitle(m.item.title), slot: m.slot, window: m.window || '', start: m.start || m.item.start || null, end: m.end || m.item.end || null, at: m.at || m.item.at || null,
     movedFrom: md(m.from), done: !!done[k], status: null }))
 }
@@ -458,7 +460,7 @@ function leftoverItems(today) {
     const date = localDate(d)
     const p = findPlanFor(date)
     const slots = p ? normalizePlanDay(p.weekId, date, p.days[date] || {}, p.done, p.test) : {}
-    const moved = movedInto(date).filter(it => it.kind === 'task')   // 그날로 옮겨 놓고 못 한 일도 남은 일
+    const moved = movedInto(date, slots).filter(it => it.kind === 'task')   // 그날로 옮겨 놓고 못 한 일도 남은 일
     const items = [...Object.values(slots).flat(), ...moved]
     if (!items.length) continue
     resolvePlan(date, items, dayPlanFor(date))
@@ -514,6 +516,7 @@ ipcMain.handle('plan-move', (event, it) => {
       goalId: str(it.goalId, 60), subject: str(it.subject, 60), sequenceId: str(it.sequenceId, 60), seq: Number.isFinite(+it.seq) && it.seq !== null ? +it.seq : null,
       estimatedMinutes: posMin(it.estimatedMinutes), priority: it.priority || null, dueBy: it.dueBy || '', dueKind: it.dueKind || '' } }
   saveState(state)
+  let sent = false   // 닷에게 영수증을 실제로 썼는지
   const config = loadConfig()
   if (config.mailboxFolder) {
     const dir = path.join(config.mailboxFolder, 'receipts')
@@ -524,9 +527,9 @@ ipcMain.handle('plan-move', (event, it) => {
       start: state.planMoves[key].start, end: state.planMoves[key].end, at: state.planMoves[key].at,
       notionBlockId: it.notionBlockId || null, reason: str(it.reason, 20) || null, test: !!it.test, actedAt: new Date().toISOString() }
     const fp = path.join(dir, `receipt--${receiptId}.json`)
-    try { fs.writeFileSync(fp + '.tmp', JSON.stringify(r, null, 2)); fs.renameSync(fp + '.tmp', fp) } catch (err) { console.error('이동 영수증 실패:', err) }
+    try { fs.writeFileSync(fp + '.tmp', JSON.stringify(r, null, 2)); fs.renameSync(fp + '.tmp', fp); sent = true } catch (err) { console.error('이동 영수증 실패:', err) }
   }
-  return { ok: true }
+  return { ok: true, sent }
 })
 
 // 하루 일정(옮김·삭제 반영, 노션 확인 없이) — 밤 마무리·지금 할 일 계산용
@@ -590,7 +593,7 @@ function goalStatus(today) {
 function daySlots(date) {
   const p = findPlanFor(date)
   const slots = p ? normalizePlanDay(p.weekId, date, p.days[date] || {}, p.done, p.test) : { morning: [], afternoon: [], evening: [] }
-  const moved = movedInto(date)
+  const moved = movedInto(date, slots)
   resolvePlan(date, [...Object.values(slots).flat(), ...moved], dayPlanFor(date))
   if (p) applyPlanStatus(slots, date)
   for (const it of moved) (slots[it.slot] || slots.morning).push(it)
@@ -613,15 +616,15 @@ function windowRange(date, w) {
   return [base + (+m[1] * 60 + +m[2]) * 60000, base + (+m[3] * 60 + +m[4]) * 60000]
 }
 const SLOT_HOURS = R.STUDY_HOURS   // 공부에 쓰는 시간 (rules.js)
-function writePlanReceipt(action, it, extra) {
+function writePlanReceipt(action, it, extra) {   // 닷에게 보낼 영수증 — 실제로 썼으면 true (못 쓰면 '보냈어요'라고 하지 않게)
   const config = loadConfig()
-  if (!config.mailboxFolder) return
+  if (!config.mailboxFolder) return false
   const dir = path.join(config.mailboxFolder, 'receipts')
   try { fs.mkdirSync(dir, { recursive: true }) } catch {}
   const receiptId = `${action}-${it.weekId}-${String(it.id).replace(/[^\w-]/g, '_').slice(0, 50)}-${Date.now()}`
   const r = { schemaVersion: 1, kind: 'receipt', receiptId, action, weekId: it.weekId, planItemId: it.id, title: str(it.title, 200), ...extra, test: !!it.test, actedAt: new Date().toISOString() }
   const fp = path.join(dir, `receipt--${receiptId}.json`)
-  try { fs.writeFileSync(fp + '.tmp', JSON.stringify(r, null, 2)); fs.renameSync(fp + '.tmp', fp) } catch {}
+  try { fs.writeFileSync(fp + '.tmp', JSON.stringify(r, null, 2)); fs.renameSync(fp + '.tmp', fp); return true } catch { return false }
 }
 ipcMain.handle('plan-unassigned-list', () => Object.entries(loadState().planUnassigned || {}).map(([k, v]) => ({ key: k, ...v })))
 
@@ -650,19 +653,21 @@ function writeHandoff(date) {
   const items = handoffItems(date)
   const st = loadState(); st.handoffSent = st.handoffSent || {}
   const sig = JSON.stringify(items)
-  if (st.handoffSent[date] === sig) return items
+  if (st.handoffSent[date] === sig) return { items, sent: true }
+  let sent = false   // 실제로 썼을 때만 '보냄'으로 기억 (못 썼으면 다음에 다시)
   const config = loadConfig()
   if (config.mailboxFolder) {
     const dir = path.join(config.mailboxFolder, 'receipts')
     try { fs.mkdirSync(dir, { recursive: true }) } catch {}
     const r = { schemaVersion: 1, kind: 'receipt', receiptId: `handoff-${date}`, action: 'plan-handoff', date, items, note: '내일 이후 배치는 닷이 정해 줘. 완료한 번호는 빼고 남은 번호만 보냄', actedAt: new Date().toISOString() }
     const fp = path.join(dir, `receipt--handoff-${date}.json`)
-    try { fs.writeFileSync(fp + '.tmp', JSON.stringify(r, null, 2)); fs.renameSync(fp + '.tmp', fp) } catch (err) { console.error('넘기기 영수증 실패:', err) }
+    try { fs.writeFileSync(fp + '.tmp', JSON.stringify(r, null, 2)); fs.renameSync(fp + '.tmp', fp); sent = true } catch (err) { console.error('넘기기 영수증 실패:', err) }
   }
+  if (!sent) return { items, sent }
   st.handoffSent[date] = sig
   for (const k of Object.keys(st.handoffSent)) if (k < localDate(new Date(Date.now() - 14 * 864e5))) delete st.handoffSent[k]
   saveState(st)
-  return items
+  return { items, sent }
 }
 ipcMain.handle('plan-wrapup', (event, date) => {
   const today = /^\d{4}-\d{2}-\d{2}$/.test(date || '') ? date : localDate()
@@ -674,8 +679,8 @@ ipcMain.handle('plan-wrapup', (event, date) => {
   const left = all.filter(it => !it.done && it.kind === 'task' && !it.superseded).map(it => it.restTitle ? { ...it, title: it.restTitle } : it)   // 일부만 했으면 남은 번호만
   const checks = all.filter(it => it.superseded && !it.done && it.checkRest && it.checkRest.length).map(it => ({ item: it, nums: it.checkRest, title: it.restTitle }))
   // 목표 데이터가 있으면 변경안 하나만, 없으면(예전 확정본) 지금처럼 빈 시간 제안
-  const handoff = writeHandoff(today)   // 내일 이후 배치는 닷이 — 두기는 남은 범위·예상 시간만 넘김 (proposeMoves는 안 씀)
-  return { ok: true, date: today, total: tasks.length, done: tasks.filter(it => it.done).length, checks, handoff, leftCount: left.length }
+  const { items: handoff, sent: handoffSent } = writeHandoff(today)   // 내일 이후 배치는 닷이 — 두기는 남은 범위·예상 시간만 넘김 (proposeMoves는 안 씀)
+  return { ok: true, date: today, total: tasks.length, done: tasks.filter(it => it.done).length, checks, handoff, handoffSent, leftCount: left.length }
 })
 // 지금 할 일: 지금 칸(없으면 그다음 칸)의 안 한 할 일
 ipcMain.handle('plan-now', () => {   // 열품타 과목 추천용 — '다음에 할 공부'와 같은 결과
@@ -953,6 +958,7 @@ ipcMain.handle('plan-rename', (event, it) => {
   state.planRenames = state.planRenames || {}
   state.planRenames[`${it.weekId}:${it.id}`] = title
   saveState(state)
+  let sent = false   // 닷에게 영수증을 실제로 썼는지
   const config = loadConfig()
   if (config.mailboxFolder) {
     const dir = path.join(config.mailboxFolder, 'receipts')
@@ -961,9 +967,9 @@ ipcMain.handle('plan-rename', (event, it) => {
     const r = { schemaVersion: 1, kind: 'receipt', receiptId, action: 'plan-rename', weekId: it.weekId, planItemId: it.id, date: str(it.date, 10), slot: it.slot || null,
       itemKind: it.kind || 'task', source: it.dpMust ? 'dayplan' : 'weekly', oldTitle: str(it.title, 200), newTitle: title, notionBlockId: it.notionBlockId || null, test: !!it.test, actedAt: new Date().toISOString() }
     const fp = path.join(dir, `receipt--${receiptId}.json`)
-    try { fs.writeFileSync(fp + '.tmp', JSON.stringify(r, null, 2)); fs.renameSync(fp + '.tmp', fp) } catch (err) { console.error('이름 영수증 실패:', err) }
+    try { fs.writeFileSync(fp + '.tmp', JSON.stringify(r, null, 2)); fs.renameSync(fp + '.tmp', fp); sent = true } catch (err) { console.error('이름 영수증 실패:', err) }
   }
-  return { ok: true }
+  return { ok: true, sent }
 })
 
 // 삭제: 두기에서 빼고 receipts(plan-delete)로 닷에게 — 노션에서 지우는 건 닷이
@@ -973,6 +979,7 @@ ipcMain.handle('plan-delete', (event, it) => {
   state.planDeleted = state.planDeleted || {}
   state.planDeleted[`${it.weekId}:${it.id}`] = new Date().toISOString()
   saveState(state)
+  let sent = false   // 닷에게 영수증을 실제로 썼는지
   const config = loadConfig()
   if (config.mailboxFolder) {
     const dir = path.join(config.mailboxFolder, 'receipts')
@@ -981,9 +988,9 @@ ipcMain.handle('plan-delete', (event, it) => {
     const r = { schemaVersion: 1, kind: 'receipt', receiptId, action: 'plan-delete', weekId: it.weekId, planItemId: it.id, title: str(it.title, 200),
       date: str(it.date, 10), slot: it.slot || null, itemKind: it.kind || 'task', notionBlockId: it.notionBlockId || null, test: !!it.test, actedAt: new Date().toISOString() }
     const fp = path.join(dir, `receipt--${receiptId}.json`)
-    try { fs.writeFileSync(fp + '.tmp', JSON.stringify(r, null, 2)); fs.renameSync(fp + '.tmp', fp) } catch (err) { console.error('삭제 영수증 실패:', err) }
+    try { fs.writeFileSync(fp + '.tmp', JSON.stringify(r, null, 2)); fs.renameSync(fp + '.tmp', fp); sent = true } catch (err) { console.error('삭제 영수증 실패:', err) }
   }
-  return { ok: true }
+  return { ok: true, sent }
 })
 
 // 확정본 도착 알림 — "아씨! 다음주 계획표가 도착했어요" (웅/아니 고를 때까지 안 사라짐). 같은 주가 다시 오면(수정본) 한 번 더
@@ -1026,7 +1033,11 @@ async function syncNotionChecks(items) {
       const r = await notionTimeout(notionRequest('GET', `blocks/${it.notionBlockId}`, null, token))
       const e = notionErr(r)
       if (e) { err = err || e; return }
-      if (r.type === 'to_do' && r.to_do) { it.done = !!r.to_do.checked; it.notionChecked = it.done }   // 노션에서 체크/해제한 것도 그대로
+      if (r.type === 'to_do' && r.to_do) {   // 노션에서 체크/해제한 것도 그대로 — 단 두기 체크가 노션 마지막 수정보다 나중이면 두기 쪽이 맞음 (노션 쓰기가 실패했을 수 있음)
+        const localAt = (loadState().planDone || {})[`${it.weekId}:${it.id}`]
+        if (!r.to_do.checked && localAt && R.ts(localAt) >= R.ts(r.last_edited_time)) { it.notionStale = true; return }
+        it.done = !!r.to_do.checked; it.notionChecked = it.done
+      }
     } catch { err = err || 'network' }
   }))
   // 노션 체크 = 실제 기록 (번호 범위가 있는 할 일). 해제하면 그 할 일이 넣은 기록만 뺌 — 다른 체크로 생긴 기록은 그대로
@@ -1069,16 +1080,17 @@ ipcMain.handle('plan-check', async (event, it) => {
   if (ref) { addRecords(state, ref, ref.nums, `${it.weekId}:${it.id}`); state.recordsFromDone = state.recordsFromDone || {}; state.recordsFromDone[`${it.weekId}:${it.id}`] = true }
   saveState(state)
   const config = loadConfig()
-  if (!config.mailboxFolder) { if (it.date) { try { await syncDerivedDone(it.date, { checkedItemId: it.id }) } catch {} } return { ok: true, notion } }
+  if (!config.mailboxFolder) { if (it.date) { try { await syncDerivedDone(it.date, { checkedItemId: it.id }) } catch {} } return { ok: true, notion, sent: false } }
   const dir = path.join(config.mailboxFolder, 'receipts')
   try { fs.mkdirSync(dir, { recursive: true }) } catch {}
   const receiptId = `plan-${it.weekId}-${String(it.id).replace(/[^\w-]/g, '_').slice(0, 60)}-${Date.now()}`
   const r = { schemaVersion: 1, kind: 'receipt', receiptId, action: 'plan-done', weekId: it.weekId, planItemId: it.id, date: str(it.date, 10), title: str(it.title, 200),
     notionBlockId: nb || null, notionUpdated: notion === 'checked', test: !!it.test, actedAt: new Date().toISOString() }
   const fp = path.join(dir, `receipt--${receiptId}.json`)
-  try { fs.writeFileSync(fp + '.tmp', JSON.stringify(r, null, 2)); fs.renameSync(fp + '.tmp', fp) } catch (err) { console.error('계획 영수증 실패:', err) }
+  let sent = false
+  try { fs.writeFileSync(fp + '.tmp', JSON.stringify(r, null, 2)); fs.renameSync(fp + '.tmp', fp); sent = true } catch (err) { console.error('계획 영수증 실패:', err) }
   if (it.date && /^\d{4}-\d{2}-\d{2}$/.test(it.date)) { try { await syncDerivedDone(it.date, { checkedItemId: it.id }) } catch (err) { console.error('연결 체크 실패:', err) } }
-  return { ok: true, notion }
+  return { ok: true, notion, sent }
 })
 ipcMain.handle('plan-settings-get', () => ({ ...planSettings(), notionDefault: PLAN_NOTION_DEFAULT }))
 ipcMain.handle('plan-settings-set', (event, next) => {
@@ -1930,7 +1942,7 @@ function dayplanLinksFor(date, w, dp) {
   const musts = Object.entries(dp.slots || {}).flatMap(([k, v]) => (v.must || []).map(x => ({ ...x, slot: k })))
   const wr = stepRangeOf(w.title)
   return musts.filter(x => {
-    if (!x.subject || !(R.sameSubject(w.subject, x.subject) || R.subjectOfTitle(w.title) === x.subject)) return false
+    if (!x.subject || !(R.sameSubject(w.subject, x.subject) || R.subjectIdOf(w) === R.subjectIdOf(x))) return false   // 과목 목록에 없는 과목도 이름 앞부분으로
     const xr = stepRangeOf(x.title)
     if (wr && xr && wr.unit === xr.unit) return xr.nums.some(n => wr.nums.includes(n))
     return x.slot === (w.relocate || w.slot)
@@ -2013,20 +2025,21 @@ ipcMain.handle('plan-part', async (event, { item, nums, did }) => {
   const key = `${item.weekId}:${item.id}`
   const ref = stepRef({ ...item, title: str(item.title, 200) })
   if (did && ref) { const st = loadState(); addRecords(st, ref, ns, `part:${key}`); saveState(st) }
-  writePlanReceipt(did ? 'plan-part-done' : 'plan-part-left', item, { date: str(item.date, 10), slot: item.slot || null, numbers: ns, partTitle: str(item.restTitle, 200), notionBlockId: item.notionBlockId || null })
+  const sent = writePlanReceipt(did ? 'plan-part-done' : 'plan-part-left', item, { date: str(item.date, 10), slot: item.slot || null, numbers: ns, partTitle: str(item.restTitle, 200), notionBlockId: item.notionBlockId || null })
   if (did && item.date) { try { await syncDerivedDone(item.date, { partNumbers: ns }) } catch {} }
-  return { ok: true }
+  return { ok: true, sent }
 })
 ipcMain.handle('dayplan-confirm', (event, { date, useRevision }) => {
   const file = readDayPlanFile(date)
-  if (!file) return { ok: false }
+  if (!file) return { ok: false, reason: 'missing' }
+  if (useRevision != null && file.revision !== useRevision) return { ok: false, reason: 'changed', revision: file.revision }   // 화면에서 본 수정본만 확정 (그사이 바뀌었으면 다시 보여 줌)
   const st = loadState()
   st.dayplanConfirmed = st.dayplanConfirmed || {}
   st.dayplanConfirmed[date] = { revision: file.revision, at: new Date().toISOString(), snapshot: file }
   for (const k of Object.keys(st.dayplanConfirmed)) if (k < localDate(new Date(Date.now() - 14 * 864e5))) delete st.dayplanConfirmed[k]
   saveState(st)
-  writePlanReceipt('dayplan-confirm', { weekId: file.weekId, id: date, title: date }, { date, revision: file.revision })
-  return { ok: true }
+  const sent = writePlanReceipt('dayplan-confirm', { weekId: file.weekId, id: date, title: date }, { date, revision: file.revision })
+  return { ok: true, sent }
 })
 ipcMain.handle('dayplan-choice', (event, { date, goalId, optionId, text }) => {
   writePlanReceipt('dayplan-choice', { weekId: '', id: `${date}-${goalId}`, title: text || optionId }, { date, goalId, optionId })

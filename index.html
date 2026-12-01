@@ -2356,8 +2356,11 @@
         cardButtons([
           ['그대로', () => { closeMailCard(false); showBubble('아씨, 밤에 남은 건 닷에게 넘길게요', 2800) }],
           [`${SLOT_KO[c.toSlot]}에 이어 하기`, async () => {
-            for (const x of c.items) await ipcRenderer.invoke('plan-move', { ...x, date: c.date, fromSlot: x.slot, to: c.date, slot: c.toSlot, window: '', reason: 'carry' })
-            closeMailCard(false); showBubble(`아씨, ${SLOT_KO[c.toSlot]}으로 옮겨뒀어요. 한 번호는 그대로예요`, 2800)
+            const rs = []
+            for (const x of c.items) rs.push(await ipcRenderer.invoke('plan-move', { ...x, date: c.date, fromSlot: x.slot, to: c.date, slot: c.toSlot, window: '', reason: 'carry' }).catch(() => null))
+            closeMailCard(false)
+            showBubble(rs.some(r => !r || !r.ok) ? '아씨, 몇 개는 못 옮겼어요. 하루 계획에서 확인해 주세요'
+              : rs.some(r => !r.sent) ? `아씨, ${SLOT_KO[c.toSlot]}으로 옮겼는데 닷에게는 못 알렸어요` : `아씨, ${SLOT_KO[c.toSlot]}으로 옮겨뒀어요. 한 번호는 그대로예요`, 3000)
           }, true]])
         return
       }
@@ -2387,7 +2390,7 @@
       const start = ['지금 시작', () => { closeMailCard(false); startTaskStudy(it) }, true]
       if (c.tight) cardButtons([['나머지는 나중에', () => { closeMailCard(false); showBubble('아씨, 이 칸이 끝나면 이어 할지 물어볼게요. 남으면 밤에 닷에게 넘겨요', 3200) }], start])   // 오늘 안 이어 하기 → 밤 넘기기와 같은 흐름
       else cardButtons([
-        ['이미 했어', async () => { closeMailCard(false); await ipcRenderer.invoke('plan-check', it); showBubble(`아씨, '${it.title}' 체크해뒀어욥!`, 2500) }],
+        ['이미 했어', async () => { closeMailCard(false); const r = await ipcRenderer.invoke('plan-check', it).catch(() => null); showBubble(!r || !r.ok ? '아씨, 체크를 못 했어요' : r.sent === false ? `아씨, '${it.title}' 체크했는데\n닷에게는 못 보냈어요` : `아씨, '${it.title}' 체크해뒀어욥!`, 2600) }],
         ['20분 뒤', () => { ipcRenderer.send('plan-nudge-snooze', { key: c.key, minutes: 20 }); closeMailCard(false) }],
         start])
     }
@@ -2558,10 +2561,10 @@
           const t = document.createElement('span'); t.className = 'wutitle'; t.textContent = c.title
           const ans = (did) => async (e) => {
             e.stopPropagation()
-            await ipcRenderer.invoke('plan-part', { item: { ...c.item, restTitle: c.title }, nums: c.nums, did })
+            const pr = await ipcRenderer.invoke('plan-part', { item: { ...c.item, restTitle: c.title }, nums: c.nums, did }).catch(() => null)
             w.answered = { ...(w.answered || {}), [c.item.weekId + ':' + c.item.id]: did ? 'did' : 'left' }
-            showBubble(did ? '아씨, 했다고 기록해뒀어요' : '아씨, 닷한테 남았다고 전할게요', 2200)
-            try { const nr = await ipcRenderer.invoke('plan-wrapup', w.date); Object.assign(w, { handoff: nr.handoff, done: nr.done, total: nr.total }) } catch {}
+            showBubble(!pr || !pr.ok ? '아씨, 기록을 못 했어요' : did ? '아씨, 했다고 기록해뒀어요' : pr.sent ? '아씨, 닷한테 남았다고 전할게요' : '아씨, 닷에게 못 전했어요.\n우편함 폴더를 확인해 주세요', 2600)
+            try { const nr = await ipcRenderer.invoke('plan-wrapup', w.date); Object.assign(w, { handoff: nr.handoff, handoffSent: nr.handoffSent, done: nr.done, total: nr.total }) } catch {}
             renderMail()
           }
           const b1 = document.createElement('button'); b1.className = 'plmove'; b1.textContent = '했어요'; b1.addEventListener('click', ans(true))
@@ -2574,7 +2577,7 @@
         const n = document.createElement('div'); n.className = 'pnone'; n.textContent = !w.total ? '내일 계획은 달력 아이콘에서 볼 수 있어요' : w.done >= w.total ? '다 했어욥! 푹 쉬어요' : '남은 건 이미 다음 계획에 들어가 있어요'
         mailList.appendChild(n)
       } else if (hand.length) {
-        const h = document.createElement('div'); h.className = 'msec'; h.textContent = '남은 건 닷에게 넘겼어요'
+        const h = document.createElement('div'); h.className = 'msec'; h.textContent = w.handoffSent === false ? '남은 건 아직 닷에게 못 넘겼어요 (우편함 폴더를 확인해 주세요)' : '남은 건 닷에게 넘겼어요'
         mailList.appendChild(h)
         for (const x of hand) {
           const row = document.createElement('div'); row.className = 'wurow wuplain'
@@ -2646,7 +2649,12 @@
         const tag = document.createElement('span'); tag.className = 'dptag'
         if (dpH.status === 'proposed' || dpH.pendingRevision) {
           tag.append(dpH.pendingRevision ? '수정 제안' : '닷 제안')
-          const cf = btn('dpconfirm', '확정', async () => { await ipcRenderer.invoke('dayplan-confirm', { date: planDate }); showBubble('아씨, 이 계획으로 확정했어욥!', 2500); loadPlan(planDate) })
+          const cf = btn('dpconfirm', '확정', async () => {   // 화면에서 본 수정본만 확정 — 실패하면 확정했다고 하지 않음
+            const r = await ipcRenderer.invoke('dayplan-confirm', { date: planDate, useRevision: dpH.pendingRevision || dpH.revision }).catch(() => null)
+            showBubble(!r || !r.ok ? (r && r.reason === 'changed' ? '아씨, 그사이 닷 새 수정본이 왔어요.\n다시 보고 확정해 주세요' : '아씨, 확정을 못 했어요.\n하루 계획 파일을 못 찾았어요')
+              : r.sent ? '아씨, 이 계획으로 확정했어욥!' : '아씨, 확정은 했는데 닷에게는 못 알렸어요.\n우편함 폴더를 확인해 주세요', 3200)
+            loadPlan(planDate)
+          })
           tag.appendChild(cf)
         } else tag.append('확정됨')
         mailHead.appendChild(tag)
@@ -2668,7 +2676,7 @@
           const a1 = document.createElement('span'); a1.className = 'k'; a1.textContent = label
           const a2 = document.createElement('span'); a2.className = 'v'; a2.textContent = where(x)
           b.append(a1, a2)
-          b.addEventListener('click', async (e) => { e.stopPropagation(); await ipcRenderer.invoke('plan-conflict', { key: c.key, keep }); showBubble(keep === 'plan' ? '아씨, 닷 계획대로 둘게요' : '아씨, 옮긴 대로 두고 닷에게 알렸어요', 2500); loadPlan(planDate) })
+          b.addEventListener('click', async (e) => { e.stopPropagation(); const r = await ipcRenderer.invoke('plan-conflict', { key: c.key, keep }).catch(() => null); showBubble(!r || !r.ok ? '아씨, 못 바꿨어요. 다시 열어 볼게요' : keep === 'plan' ? '아씨, 닷 계획대로 둘게요' : r.sent ? '아씨, 옮긴 대로 두고 닷에게 알렸어요' : '아씨, 옮긴 대로 뒀는데 닷에게는 못 알렸어요', 2600); loadPlan(planDate) })
           return b
         }
         opts.append(opt('닷 새 계획대로', c.plan, 'plan'), opt('내가 옮긴 대로', c.mine, 'mine'))
@@ -2793,7 +2801,8 @@
         const v = inp.value.trim()
         if (save && v && v !== it.title) {
           const r = await ipcRenderer.invoke('plan-rename', { ...it, newTitle: v })
-          if (r && r.ok) { it.title = v; planNote = '이름 바꾼 건 닷에게도 보냈어요'; if (mailMode === 'plan') { loadPlan(planDate); return } }
+          if (r && r.ok) { it.title = v; planNote = r.sent ? '이름 바꾼 건 닷에게도 보냈어요' : '이름은 바꿨는데 닷에게는 못 보냈어요 — 우편함 폴더를 확인해 주세요'; if (mailMode === 'plan') { loadPlan(planDate); return } }
+          else if (save && v && v !== it.title) planNote = '이름을 못 바꿨어요'
         }
         renderMail()
       }
@@ -3046,8 +3055,8 @@
         ev.stopPropagation()
         const to = target && target.dataset.slot
         if (!to || to === it.slot) return
-        await ipcRenderer.invoke('plan-move', { ...it, date: it.date || planDate, fromSlot: it.slot, to: planDate, slot: to, window: '' })
-        planNote = `${SLOT_NAME[to]}으로 옮기고 닷에게도 보냈어요`
+        const mr = await ipcRenderer.invoke('plan-move', { ...it, date: it.date || planDate, fromSlot: it.slot, to: planDate, slot: to, window: '' }).catch(() => null)
+        planNote = !mr || !mr.ok ? '못 옮겼어요' : mr.sent ? `${SLOT_NAME[to]}으로 옮기고 닷에게도 보냈어요` : `${SLOT_NAME[to]}으로 옮겼는데 닷에게는 못 보냈어요 — 우편함 폴더를 확인해 주세요`
         planOpenId = null; loadPlan(planDate)
       }
       d.timer = setTimeout(() => {
@@ -3074,7 +3083,8 @@
         renderMail()
         const r = await ipcRenderer.invoke('plan-check', it)
         const n = r && r.notion
-        planNote = n === 'not_shared' ? '노션 연결이 없어서 이 체크는 닷이 대신 반영해요'
+        planNote = r && r.sent === false ? '체크는 됐는데 닷에게는 못 보냈어요 — 우편함 폴더를 확인해 주세요'   // 영수증을 못 썼으면 '닷이 대신 반영'도 아님
+          : n === 'not_shared' ? '노션 연결이 없어서 이 체크는 닷이 대신 반영해요'
           : n === 'no_token' ? '노션 토큰이 없어서 이 체크는 닷이 대신 반영해요'
           : n && !['checked', 'no_block', 'preview', 'test_skip'].includes(n) ? '노션 체크 실패 — 닷이 대신 반영해요' : ''
         if (mailMode === 'plan') loadPlan(planDate)   // 다음에 할 공부·연결된 주간 할 일 완료도 다시 받기
@@ -3189,11 +3199,12 @@
     }, true)
     async function movePlanItem(it, to, slot, P = {}) {
       const iso = (h) => (h ? new Date(`${to}T${h}:00`).toISOString() : null)
-      await ipcRenderer.invoke('plan-move', { ...it, date: it.date || planDate, fromSlot: it.slot, to, slot,
+      const mr = await ipcRenderer.invoke('plan-move', { ...it, date: it.date || planDate, fromSlot: it.slot, to, slot,
         window: (P.window || '').trim(), newStart: it.kind === 'fixed' ? iso(P.start || hmOf(it.start)) : null, newEnd: it.kind === 'fixed' ? iso(P.end || hmOf(it.end)) : null,
-        newAt: it.kind === 'deadline' ? iso(P.at || hmOf(it.at)) : null })
+        newAt: it.kind === 'deadline' ? iso(P.at || hmOf(it.at)) : null }).catch(() => null)
       planPick = null; planCut = null; planTarget = null; planOpenId = null
-      showBubble(`아씨, ${to === ymd(new Date()) ? '오늘' : md2(to)} ${SLOT_NAME[slot]}으로 옮겼어요`, 2200)
+      const where = `${to === ymd(new Date()) ? '오늘' : md2(to)} ${SLOT_NAME[slot]}`
+      showBubble(!mr || !mr.ok ? '아씨, 못 옮겼어요' : mr.sent ? `아씨, ${where}으로 옮겼어요` : `아씨, ${where}으로 옮겼는데\n닷에게는 못 알렸어요`, 2600)
       loadPlan(planDate)
     }
     // 단축키: 줄을 고른 뒤 ⌫ 삭제 · ⌘X 잘라내기 → 날짜 넘기고 칸 이름 누르고 ⌘V 붙여넣기 · Esc 취소
