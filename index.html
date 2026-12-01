@@ -2438,12 +2438,12 @@
       showActionBubble()
     }, 30000)
     // 멈출 때: "어디까지 했어욥?" 글자 하나 (진도 목록에서 추천). 할 일 완료와 별개 · [나중에]면 밤 마무리에서 한 번만
-    function askStudyProgress(info, thenStop, askedAt = 'stop') {
+    function askStudyProgress(info, thenStop, askedAt = 'stop', snap = null, after = null) {
       const st = yptStudy
       if (st) st.progAsked = true
-      progressAsk = { info, thenStop, askedAt, subject: info.subject,
-        studied: st ? Math.max(1, Math.round((Date.now() - (st.confirmedAt || Date.now())) / 60000)) : (info.studiedMinutes || 0),
-        startedAt: st && st.confirmedAt ? new Date(st.confirmedAt).toISOString() : (info.studyStartedAt || null) }
+      progressAsk = { info, thenStop, askedAt, subject: info.subject, after, goal: snap ? snap.goal : null, stopped: !!snap,
+        studied: snap ? snap.studied : st ? Math.max(1, Math.round((Date.now() - (st.confirmedAt || Date.now())) / 60000)) : (info.studiedMinutes || 0),
+        startedAt: snap ? snap.startedAt : st && st.confirmedAt ? new Date(st.confirmedAt).toISOString() : (info.studyStartedAt || null) }
       if (mailMode) { mailMode = 'progress'; mailOpenId = null; renderMail() } else openMailCard('progress', null, false)
       setTimeout(() => { const i = document.querySelector('#mail-card .pgin'); if (i) i.focus() }, 300)
     }
@@ -2481,10 +2481,10 @@
         const t = (p.text || '').trim()
         if (!t) { inp.focus(); inp.classList.add('err'); return }
         await send(t)
-        const g = studyGoal && studyGoal.targetIdx >= 0 && p.subject === (yptStudy && yptStudy.subject) ? studyGoal : null
+        const g = p.goal || (studyGoal && studyGoal.targetIdx >= 0 && p.subject === (yptStudy && yptStudy.subject) ? studyGoal : null)   // 멈춘 뒤면 멈출 때의 목표
         if (g) {
           const di = await ipcRenderer.invoke('step-index', { text: t, steps: g.steps }).catch(() => -1)
-          g.doneIdx = di; g.last = { doneThrough: t }; renderStudyGoal()
+          g.doneIdx = di; g.last = { doneThrough: t }; if (!p.stopped) renderStudyGoal()
           const left = di >= 0 ? g.targetIdx - di : null
           if (left !== null && left <= 0) { endProgress(`아씨, 오늘 목표 달성이에요!\n${shortGoal(g.goal)} 끝!`); return }
           if (left !== null && p.thenStop) {   // 목표까지 남았으면 이어서 할지 한 번 묻기
@@ -2511,7 +2511,9 @@
       closeMailCard(false)
       progressAsk = null
       if (p && p.thenStop) { stopStudyNow(); if (msg) setTimeout(() => showBubble(msg, 2800), 3500) }
+      else if (msg && p && p.after) { showBubble(msg, 2600); setTimeout(p.after, 2600) }   // 기록 한마디 → 공부 시간 요약
       else if (msg) showBubble(msg, 2800)
+      else if (p && p.after) p.after()
       if (p && p.next) p.next()
     }
 
@@ -3515,7 +3517,14 @@
     function closeMailCard(deferRest) {
       { const f = document.getElementById('mp-float'); if (f) f.remove(); planPick = null }
       { const f = document.getElementById('dp-float'); if (f) f.remove() }
-      if (mailMode === 'progress') { if (yptStudy) yptStudy.progAsked = false; progressAsk = null }   // ✕ = 안 멈추고 계속 공부
+      if (mailMode === 'progress') {
+        const p = progressAsk
+        if (p && p.stopped) {   // 이미 멈춘 뒤의 기록 카드 ✕ = [나중에]와 같음 (밤 마무리에서 한 번 더) → 공부 시간 요약
+          ipcRenderer.invoke('study-progress', { subject: p.subject, doneThrough: '', goalId: p.info.goalId, weekId: p.info.weekId, studiedMinutes: p.studied, studyStartedAt: p.startedAt, askedAt: p.askedAt }).catch(() => {})
+          if (p.after) setTimeout(p.after, 300)
+        } else if (yptStudy) yptStudy.progAsked = false   // 공부 중에 물어본 카드 ✕ = 계속 공부
+        progressAsk = null
+      }
       if (mailMode === 'review' || (mailMode === 'plan' && wrActive)) { mailMode = null; wrFinish() }
       else if ((mailMode === 'weekly' || mailMode === 'plan-arrived') && wrActive) { mailMode = null; wrDecline() }
       for (const [, t] of checkTimers) clearTimeout(t)
@@ -5382,13 +5391,17 @@
       } else if (res.ok && !res.running && ++studyNotRunningCount >= 3) {   // 9초 연속 멈춤으로 읽혀야 끝냄
         // 열품타에서 직접 멈춘 경우 — 두기도 공부를 끝내고 공부 현황 카드를 띄움 (열품타는 건드리지 않음)
         const { subject, beforeSec } = yptStudy
+        const snap = { subject, studied: Math.max(1, Math.round((Date.now() - (yptStudy.confirmedAt || Date.now())) / 60000)),
+          startedAt: yptStudy.confirmedAt ? new Date(yptStudy.confirmedAt).toISOString() : null, goal: studyGoal && studyGoal.targetIdx >= 0 ? { ...studyGoal } : null }
+        const asked = yptStudy.progAsked
         endStudyMode()
         playStudyEnd()
         if (Array.isArray(res.subjects) && res.subjects.length) yptSubjects = res.subjects
-        reportRecord(subject, beforeSec, res.subjects)
-        ipcRenderer.invoke('progress-info', subject).then(info => {   // 열품타에서 직접 멈춰도 "어디까지 했어욥?"
-          if (info && info.target) setTimeout(() => askStudyProgress({ ...info, studiedMinutes: 0 }, false), 4000)
-        }).catch(() => {})
+        const summary = () => reportRecord(subject, beforeSec, res.subjects)
+        // 열품타에서 직접 멈춰도: "어디까지 했어욥?" 먼저 → 닫으면 공부 시간 요약 (같은 자리라 겹치지 않게)
+        const info = asked ? null : await ipcRenderer.invoke('progress-info', subject).catch(() => null)
+        if (info && info.target && !mailMode) askStudyProgress(info, false, 'stop', { ...snap, info }, summary)
+        else summary()
       }
     }
 
@@ -5508,14 +5521,17 @@
       setTimeout(() => yes.focus(), 30)
     }
 
+    // 멈추기: 열품타를 먼저 멈추고 → "어디까지 했어욥?" (시험·계획 과목만) → 공부 시간 요약
     async function stopStudy() {
-      if (yptStudy && !yptBusy && !yptStudy.progAsked) {   // 멈추기 전에 "어디까지 했어욥?" (시험·계획 과목만)
-        const info = await ipcRenderer.invoke('progress-info', yptStudy.subject).catch(() => null)
-        if (info && info.target) { askStudyProgress(info, true); return }
-      }
-      return stopStudyNow()
+      if (!yptStudy || yptBusy) return
+      const st = yptStudy
+      const info = !st.progAsked ? await ipcRenderer.invoke('progress-info', st.subject).catch(() => null) : null
+      if (!info || !info.target) return stopStudyNow()
+      const snap = { info, subject: st.subject, studied: Math.max(1, Math.round((Date.now() - (st.confirmedAt || Date.now())) / 60000)),
+        startedAt: st.confirmedAt ? new Date(st.confirmedAt).toISOString() : null, goal: studyGoal && studyGoal.targetIdx >= 0 ? { ...studyGoal } : null }
+      return stopStudyNow((showSummary) => askStudyProgress(snap.info, false, 'stop', snap, showSummary))
     }
-    async function stopStudyNow() {
+    async function stopStudyNow(afterStop) {
       if (!yptStudy || yptBusy) return
       yptBusy = true
       showBubble('아씨, 열품타 멈추는 중이에욥~', 20000)
@@ -5530,7 +5546,9 @@
       playStudyEnd()
       if (res.subjects && res.subjects.length) yptSubjects = res.subjects
       if (!res.ok) showBubble('아씨, 열품타 타이머는 이미 멈춰 있었어욥!', 3000)
-      setTimeout(() => reportRecord(subject, beforeSec, res.subjects), res.ok ? 0 : 3000)
+      const summary = () => setTimeout(() => reportRecord(subject, beforeSec, res.subjects), res.ok ? 0 : 3000)
+      if (afterStop) afterStop(summary)   // 기록 카드를 먼저 → 닫으면 요약 (같은 자리라 겹치지 않게)
+      else summary()
     }
 
     async function changeSubject(s) {
