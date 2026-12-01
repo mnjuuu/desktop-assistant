@@ -266,10 +266,11 @@ ipcMain.handle('plan-day', async (event, date) => {
     const dpOnly = dayPlanFor(date)
     if (!moved.length && !leftovers.length && !dpOnly) return { ok: true, date, plan: null }
     await syncNotionChecks(moved)
+    resolvePlan(date, moved, dpOnly)
     const slots = { morning: [], afternoon: [], evening: [] }
     for (const it of moved) slots[it.slot].push(it)
     finalizeSlots(slots)
-    return { ok: true, date, plan: { weekId: '', slots, leftovers, notion: null, preview: false, dayplan: dpOnly, subjects: subjectSummary(date), goals: [] } }
+    return { ok: true, date, plan: { weekId: '', slots, leftovers, notion: null, preview: false, dayplan: resolvedDayPlan(date), subjects: subjectSummary(date), goals: [] } }
   }
   const preview = !!(planPreview && planPreview.weekId === p.weekId && planPreview.days[date])
   const done = preview ? Object.fromEntries(Object.keys(planPreview._done || {}).map(k => [`${p.weekId}:${k}`, true])) : p.done
@@ -277,18 +278,14 @@ ipcMain.handle('plan-day', async (event, date) => {
   const moved = preview ? [] : movedInto(date)
   let notion = null
   if (!preview) notion = await syncNotionChecks([...Object.values(slots).flat(), ...moved])
-  if (!preview) linkDayplan(date, [...Object.values(slots).flat(), ...moved])
+  if (!preview) resolvePlan(date, [...Object.values(slots).flat(), ...moved], dayPlanFor(date))
   applyPlanStatus(slots, date)
   for (const it of moved) (slots[it.slot] || slots.morning).push(it)   // 다른 날에서 옮겨 온 일정
   if (!preview) finalizeSlots(slots)
   for (const it of Object.values(slots).flat()) if (it.kind === 'task') { const r = remainingMin(it); it.minutes = r || null; it.progress = ((loadState().planProgress || {})[`${it.weekId}:${it.id}`] || {}).progress || '' }
   const leftovers = !preview && date === localDate() ? await planLeftovers(date) : []
   const goals = preview ? [] : goalStatus(localDate()).filter(g => date <= g.targetDate)
-  const dayplan = preview ? null : dayPlanFor(date)
-  if (dayplan) {   // 닷 하루 계획 할 일의 완료 표시
-    const done = loadState().planDone || {}
-    for (const sl of Object.values(dayplan.slots)) for (const it of [...sl.must, ...sl.extra]) it.done = !!done[`${it.weekId}:${it.id}`]
-  }
+  const dayplan = preview ? null : resolvedDayPlan(date)   // 닷 하루 계획 할 일의 완료도 같은 판정기로
   return { ok: true, date, plan: { weekId: p.weekId, notionUrl: p.notionUrl, test: p.test, preview, slots, notion, leftovers, goals, studySlots: studySlotsOf(p, date), dayplan, subjects: preview ? [] : subjectSummary(date) } }
 })
 // 지난날·이동 상태: 옮긴 건 원래 날짜에 "12/3으로 이동", 지난 날의 할 일은 미완료, 수업·근로는 지난 일정, 마감은 마감 지남
@@ -342,13 +339,14 @@ async function planLeftovers(today) {
     const p = findPlanFor(date)
     if (!p) continue
     const slots = normalizePlanDay(p.weekId, date, p.days[date] || {}, p.done, p.test)
-    linkDayplan(date, Object.values(slots).flat())
+    resolvePlan(date, Object.values(slots).flat(), dayPlanFor(date))
     for (const it of Object.values(slots).flat()) {
       if (it.kind !== 'task' || it.done || it.superseded || moves[`${it.weekId}:${it.id}`] || (loadState().planDeleted || {})[`${it.weekId}:${it.id}`] || (loadState().planUnassigned || {})[`${it.weekId}:${it.id}`]) continue
-      out.push({ ...it, fromLabel: md(date) })
+      out.push({ ...it, title: it.restTitle || it.title, fromLabel: md(date) })   // 일부만 했으면 남은 번호만
     }
   }
   if (out.length) await syncNotionChecks(out)   // 노션에서 이미 체크한 건 빼기
+  if (out.length) resolvePlan(today, out, null)
   return out.filter(it => !it.done)
 }
 // 옮기기: 두기에 저장하고 receipts(plan-move)로 닷에게 — 노션 블록 위치는 닷이 옮김
@@ -443,7 +441,7 @@ function daySlots(date) {
   const p = findPlanFor(date)
   const slots = p ? normalizePlanDay(p.weekId, date, p.days[date] || {}, p.done, p.test) : { morning: [], afternoon: [], evening: [] }
   const moved = movedInto(date)
-  linkDayplan(date, [...Object.values(slots).flat(), ...moved])
+  resolvePlan(date, [...Object.values(slots).flat(), ...moved], dayPlanFor(date))
   if (p) applyPlanStatus(slots, date)
   for (const it of moved) (slots[it.slot] || slots.morning).push(it)
   finalizeSlots(slots)
@@ -678,10 +676,10 @@ ipcMain.handle('plan-wrapup', (event, date) => {
   const today = /^\d{4}-\d{2}-\d{2}$/.test(date || '') ? date : localDate()
   const { slots } = daySlots(today)
   const all = Object.values(slots).flat().filter(it => it.kind !== 'fixed' && it.status !== 'moved')
-  const dp = dayPlanFor(today), pdone = loadState().planDone || {}
-  const musts = dp ? Object.values(dp.slots || {}).flatMap(v => v.must || []).map(x => ({ ...x, done: !!pdone[`${x.weekId}:${x.id}`] })) : []
+  const dp = resolvedDayPlan(today)
+  const musts = dp ? Object.values(dp.slots || {}).flatMap(v => v.must || []) : []
   const tasks = [...all.filter(it => !it.superseded), ...musts]   // 하루 계획이 대체한 주간 할 일은 하루 계획 쪽으로 셈
-  const left = all.filter(it => !it.done && it.kind === 'task' && !it.superseded)
+  const left = all.filter(it => !it.done && it.kind === 'task' && !it.superseded).map(it => it.restTitle ? { ...it, title: it.restTitle } : it)   // 일부만 했으면 남은 번호만
   const checks = all.filter(it => it.superseded && !it.done && it.checkRest && it.checkRest.length).map(it => ({ item: it, nums: it.checkRest, title: it.restTitle }))
   const reflow = null   // 두기가 진도를 쪼개 옮기는 변경안은 끔 (닷이 다음 날 계획을 짬 — reflowProposal은 남겨 둠)
   // 목표 데이터가 있으면 변경안 하나만, 없으면(예전 확정본) 지금처럼 빈 시간 제안
@@ -986,9 +984,21 @@ async function syncNotionChecks(items) {
       const r = await notionTimeout(notionRequest('GET', `blocks/${it.notionBlockId}`, null, token))
       const e = notionErr(r)
       if (e) { err = err || e; return }
-      if (r.type === 'to_do' && r.to_do) it.done = !!r.to_do.checked   // 노션에서 체크/해제한 것도 그대로
+      if (r.type === 'to_do' && r.to_do) { it.done = !!r.to_do.checked; it.notionChecked = it.done }   // 노션에서 체크/해제한 것도 그대로
     } catch { err = err || 'network' }
   }))
+  // 노션 체크 = 실제 기록 (번호 범위가 있는 할 일). 해제하면 그 할 일이 넣은 기록만 뺌 — 다른 체크로 생긴 기록은 그대로
+  const st = loadState(); let changed = false
+  for (const it of linked) {
+    if (it.notionChecked === undefined) continue
+    const ref = stepRef(it), key = `${it.weekId}:${it.id}`
+    if (!ref) continue
+    if (it.notionChecked) changed = addRecords(st, ref, ref.nums, key) || changed
+    else changed = dropRecords(st, ref, key) || changed
+    st.recordsFromDone = st.recordsFromDone || {}
+    if (!st.recordsFromDone[key]) { st.recordsFromDone[key] = true; changed = true }
+  }
+  if (changed) saveState(st)
   return err
 }
 // 하루 계획 체크 → receipts에 plan-done (닷이 노션 해당 칸에 반영)
@@ -1013,9 +1023,11 @@ ipcMain.handle('plan-check', async (event, it) => {
   const state = loadState()
   state.planDone = state.planDone || {}
   state.planDone[`${it.weekId}:${it.id}`] = new Date().toISOString()
+  const ref = stepRef({ ...it, title: str(it.title, 200) })   // 번호 범위가 있으면 실제 기록에도
+  if (ref) { addRecords(state, ref, ref.nums, `${it.weekId}:${it.id}`); state.recordsFromDone = state.recordsFromDone || {}; state.recordsFromDone[`${it.weekId}:${it.id}`] = true }
   saveState(state)
   const config = loadConfig()
-  if (!config.mailboxFolder) { if (it.date) { try { await syncLinkedWeekly(it.date, { dayplanItemId: it.id }) } catch {} } return { ok: true, notion } }
+  if (!config.mailboxFolder) { if (it.date) { try { await syncDerivedDone(it.date, { checkedItemId: it.id }) } catch {} } return { ok: true, notion } }
   const dir = path.join(config.mailboxFolder, 'receipts')
   try { fs.mkdirSync(dir, { recursive: true }) } catch {}
   const receiptId = `plan-${it.weekId}-${String(it.id).replace(/[^\w-]/g, '_').slice(0, 60)}-${Date.now()}`
@@ -1023,7 +1035,7 @@ ipcMain.handle('plan-check', async (event, it) => {
     notionBlockId: nb || null, notionUpdated: notion === 'checked', test: !!it.test, actedAt: new Date().toISOString() }
   const fp = path.join(dir, `receipt--${receiptId}.json`)
   try { fs.writeFileSync(fp + '.tmp', JSON.stringify(r, null, 2)); fs.renameSync(fp + '.tmp', fp) } catch (err) { console.error('계획 영수증 실패:', err) }
-  if (it.date && /^\d{4}-\d{2}-\d{2}$/.test(it.date)) { try { await syncLinkedWeekly(it.date, { dayplanItemId: it.id }) } catch (err) { console.error('연결 체크 실패:', err) } }
+  if (it.date && /^\d{4}-\d{2}-\d{2}$/.test(it.date)) { try { await syncDerivedDone(it.date, { checkedItemId: it.id }) } catch (err) { console.error('연결 체크 실패:', err) } }
   return { ok: true, notion }
 })
 ipcMain.handle('plan-settings-get', () => ({ ...planSettings(), notionDefault: PLAN_NOTION_DEFAULT }))
@@ -1826,14 +1838,51 @@ function dayPlanFor(date) {
   if (!file) return null
   return { ...file, status: file.status === 'confirmed' ? 'confirmed' : 'proposed', pendingRevision: null }
 }
-// 닷 하루 계획(필수 계획) ↔ 주간 확정본 할 일 연결: 같은 날 같은 과목에서 범위가 겹치는(단위가 달라 못 비교하면 같은 칸) 주간 할 일은
-// 연결된 필수 계획이 다 체크되면 같이 끝난 걸로 봄 → 밤 마무리·지난날 남은 일에 다시 안 나옴
+// ── 실제 공부 기록 (계획과 분리) ──
+// 계획(주간 확정본·닷 하루 계획)은 '하려던 것', 기록(studyRecords)은 '실제로 한 번호'.
+// 번호 범위가 있는 할 일의 완료는 항상 기록에서 계산 → 화면·채팅·밤 마무리·지난날 남은 일이 같은 결과를 읽음
+// 기록 키: 과목 ID(공백 뺀 과목 이름) | 강의 자료 ID(05강 → 5강, 10주차-1 → 10w-1) → 번호별 { at, from }
 function stepRangeOf(title) {
   const m = String(title || '').match(/(\d{1,2})\s*(강|주차(?:-\d+)?)\s*(\d{1,2})(?:\s*~\s*(\d{1,2}))?\s*번/)
   return m ? { unit: `${+m[1]}${m[2].replace(/^주차/, 'w')}`, a: +m[3], b: +(m[4] || m[3]) } : null
 }
+function subjectIdOf(it) {
+  let s = String((it && it.subject) || '')
+  if (!s) { const m = String((it && it.title) || '').match(/^(.*?)\s*\d{1,2}\s*(?:강|주차)/); s = m ? m[1] : '' }
+  return s.replace(/\s+/g, '')
+}
+function stepRef(it) {   // { sid, unit, nums } — 번호 범위가 없는 할 일(L16, 복습 등)은 null → 예전처럼 체크 여부로만 판단
+  if (!it || it.kind === 'fixed' || it.kind === 'deadline') return null
+  const r = stepRangeOf(it.title), sid = r && subjectIdOf(it)
+  if (!r || !sid || r.b < r.a || r.b - r.a > 30) return null
+  return { sid, unit: r.unit, nums: Array.from({ length: r.b - r.a + 1 }, (_, i) => r.a + i) }
+}
+function recordsOf(st, ref) { return (st.studyRecords || {})[`${ref.sid}|${ref.unit}`] || {} }
+function addRecords(st, ref, nums, from) {
+  st.studyRecords = st.studyRecords || {}
+  const k = `${ref.sid}|${ref.unit}`, u = st.studyRecords[k] = st.studyRecords[k] || {}
+  let changed = false
+  for (const n of nums) if (ref.nums.includes(n) && !u[n]) { u[n] = { at: new Date().toISOString(), from }; changed = true }
+  return changed
+}
+function dropRecords(st, ref, from) {
+  const u = recordsOf(st, ref); let changed = false
+  for (const n of Object.keys(u)) if (u[n].from === from) { delete u[n]; changed = true }
+  return changed
+}
+function rangeTitle(it, nums) {
+  const unit = String(it.title).match(/\d{1,2}\s*(?:강|주차(?:-\d+)?)/)
+  if (!unit || !nums.length) return ''
+  const run = nums.length > 1 && nums[nums.length - 1] - nums[0] === nums.length - 1
+  return `${String(it.title).slice(0, unit.index).trim()} ${unit[0]} ${run ? `${nums[0]}~${nums[nums.length - 1]}` : nums.join('·')}번`
+}
+function applyRenames(items) {
+  const rn = loadState().planRenames || {}
+  for (const it of items) { const t = rn[`${it.weekId}:${it.id}`]; if (t) it.title = t }
+}
+// 닷 하루 계획 필수 계획 ↔ 주간 할 일 연결: 같은 과목에서 범위가 겹치면(단위가 달라 못 비교하면 같은 칸) 하루 계획이 대체(superseded)
 function dayplanLinksFor(date, w, dp) {
-  if (!dp || !w || w.kind !== 'task' || String(w.id).startsWith('d')) return []
+  if (!dp || !w || w.kind !== 'task' || w.dpMust || String(w.id).startsWith('d')) return []
   const musts = Object.entries(dp.slots || {}).flatMap(([k, v]) => (v.must || []).map(x => ({ ...x, slot: k })))
   const wr = stepRangeOf(w.title)
   return musts.filter(x => {
@@ -1843,59 +1892,84 @@ function dayplanLinksFor(date, w, dp) {
     return x.slot === (w.relocate || w.slot)
   })
 }
-// 연결 규칙 (임시 조치 — 구조 수정 전까지):
-//  · 하루 계획이 주간 할 일을 대체하면(superseded) 주간 할 일은 밤 마무리 '못 한 일'·지난날 남은 일에 그대로 안 넣음
-//  · 범위가 비교되면(같은 강) 하루 계획이 덮는 번호는 하루 계획 체크로 판단, 안 덮는 번호(예: 7~8 중 7)는 '했는지 확인'으로 따로 물음
-//  · 주간 할 일 완료(노션 체크 포함)는 덮인 하루 계획이 다 체크되고, 남은 번호도 '했어요'로 확인됐을 때만
-function linkDayplan(date, items) {
-  const dp = dayPlanFor(date)
-  if (!dp) return
-  const st = loadState(), done = st.planDone || {}, part = st.planPartDone || {}
+// 하나의 판정기: 기록으로 완료·남은 번호를 정하고, 하루 계획이 대체한 주간 할 일은 '했는지 확인할 번호'(checkRest)만 따로 남김
+//  · 하루 계획이 덮는 번호는 하루 계획 체크로, 안 덮는 번호(예: 7~8 중 7)는 밤 마무리에서 물어봄 — 자동 완료 안 함
+//  · 예전 체크(planDone)·부분 확인(planPartDone)은 처음 한 번 기록으로 옮김
+function resolvePlan(date, items, dp) {
+  applyRenames(items)
+  const st = loadState(), pdone = st.planDone || {}, part = st.planPartDone || {}
+  st.recordsFromDone = st.recordsFromDone || {}
+  let changed = false
+  const refs = new Map()
   for (const it of items) {
-    const links = dayplanLinksFor(date, it, dp)
+    const ref = stepRef(it); if (!ref) continue
+    refs.set(it, ref)
+    const key = `${it.weekId}:${it.id}`
+    if (pdone[key] && !st.recordsFromDone[key]) { addRecords(st, ref, ref.nums, key); st.recordsFromDone[key] = true; changed = true }
+    if (part[key] && !st.recordsFromDone[`part:${key}`]) { addRecords(st, ref, part[key], `part:${key}`); st.recordsFromDone[`part:${key}`] = true; changed = true }
+  }
+  if (changed) saveState(st)
+  for (const it of items) {
+    const ref = refs.get(it)
+    if (ref) {
+      const rec = recordsOf(st, ref)
+      it.doneNums = ref.nums.filter(n => rec[n]); it.restNums = ref.nums.filter(n => !rec[n])
+      it.done = !it.restNums.length
+      it.restTitle = it.doneNums.length && it.restNums.length ? rangeTitle(it, it.restNums) : ''
+    }
+    const links = dp ? dayplanLinksFor(date, it, dp) : []
     if (!links.length) continue
     it.dpLinked = links.map(x => x.id); it.superseded = true
-    if (it.done) continue
-    const wr = stepRangeOf(it.title), lr = links.map(x => stepRangeOf(x.title))
-    if (!wr || lr.some(r => !r || r.unit !== wr.unit)) continue   // 단위가 달라 비교 못 하면 자동 완료 안 함
+    if (it.done || !ref) continue
+    const lr = links.map(x => stepRangeOf(x.title))
+    if (lr.some(r => !r || r.unit !== ref.unit)) continue   // 단위가 달라 비교 못 하면 물어볼 번호도 못 정함
     const planned = new Set(lr.flatMap(r => Array.from({ length: r.b - r.a + 1 }, (_, i) => r.a + i)))
-    const ok = new Set(part[`${it.weekId}:${it.id}`] || [])
-    const rest = []
-    for (let n = wr.a; n <= wr.b; n++) if (!planned.has(n) && !ok.has(n)) rest.push(n)
-    it.checkRest = rest
-    it.restTitle = rest.length ? `${String(it.title).replace(/\s*\d{1,2}\s*(?:강|주차(?:-\d+)?)[\s\S]*$/, '')} ${String(it.title).match(/\d{1,2}\s*(?:강|주차(?:-\d+)?)/)[0]} ${rest.length > 1 && rest[rest.length - 1] - rest[0] === rest.length - 1 ? `${rest[0]}~${rest[rest.length - 1]}` : rest.join('·')}번` : ''
-    if (links.every(x => done[`${x.weekId}:${x.id}`]) && !rest.length) it.done = true
+    it.checkRest = it.restNums.filter(n => !planned.has(n))
+    it.restTitle = it.checkRest.length ? rangeTitle(it, it.checkRest) : ''
   }
 }
-// 주간 할 일이 위 규칙으로 끝났으면: 두기 기록 + 노션 체크 + receipts plan-done
-async function syncLinkedWeekly(date, via) {
-  if (!dayPlanFor(date)) return
-  const { slots } = daySlots(date)
-  const done = loadState().planDone || {}
+// 화면에 보일 하루 계획(필수·추가 할 일 완료도 같은 판정기로)
+function resolvedDayPlan(date) {
+  const dp = dayPlanFor(date)
+  if (!dp) return null
+  const pdone = loadState().planDone || {}
+  const items = Object.values(dp.slots || {}).flatMap(sl => [...(sl.must || []), ...(sl.extra || [])])
+  for (const it of items) { it.dpMust = true; it.done = !!pdone[`${it.weekId}:${it.id}`] }
+  resolvePlan(date, items, null)
+  return dp
+}
+// 기록으로 끝난 걸로 바뀐 할 일(주간·하루 계획): 두기 완료 표시 + 노션 체크 + receipts plan-done (이미 한 건 다시 안 보냄)
+async function syncDerivedDone(date, via) {
   const token = loadConfig().notionToken
-  for (const w of Object.values(slots).flat()) {
-    if (w.kind !== 'task' || !w.superseded || !w.done || done[`${w.weekId}:${w.id}`]) continue
-    let notionUpdated = false
-    const nb = String(w.notionBlockId || '').replace(/-/g, '')
-    if (/^[0-9a-f]{32}$/i.test(nb) && token && !TEST_DIR) {
-      try { const r = await notionTimeout(notionRequest('PATCH', `blocks/${nb}`, { to_do: { checked: true } }, token)); notionUpdated = !notionErr(r) && !!(r.to_do && r.to_do.checked) } catch {}
+  for (let k = -7; k <= 7; k++) {
+    const d = new Date(date + 'T00:00:00'); d.setDate(d.getDate() + k)
+    const day = localDate(d)
+    const dp = resolvedDayPlan(day)
+    const items = [...Object.values(daySlots(day).slots).flat(), ...(dp ? Object.values(dp.slots).flatMap(sl => [...(sl.must || []), ...(sl.extra || [])]) : [])]
+    for (const w of items) {
+      const key = `${w.weekId}:${w.id}`
+      if (w.kind !== 'task' || !w.done || !w.doneNums || (loadState().planDone || {})[key]) continue
+      let notionUpdated = false
+      const nb = String(w.notionBlockId || '').replace(/-/g, '')
+      if (/^[0-9a-f]{32}$/i.test(nb) && token && !TEST_DIR) {
+        try { const r = await notionTimeout(notionRequest('PATCH', `blocks/${nb}`, { to_do: { checked: true } }, token)); notionUpdated = !notionErr(r) && !!(r.to_do && r.to_do.checked) } catch {}
+      }
+      const st = loadState(); st.planDone = st.planDone || {}; st.planDone[key] = new Date().toISOString()
+      st.recordsFromDone = st.recordsFromDone || {}; st.recordsFromDone[key] = true; saveState(st)
+      writePlanReceipt('plan-done', w, { date: w.date || day, notionBlockId: nb || null, notionUpdated, via: { records: true, numbers: w.doneNums, dayplanItemIds: w.dpLinked || null, ...via } })
     }
-    const st = loadState(); st.planDone = st.planDone || {}; st.planDone[`${w.weekId}:${w.id}`] = new Date().toISOString(); saveState(st)
-    writePlanReceipt('plan-done', w, { date, notionBlockId: nb || null, notionUpdated, via: { dayplanItemIds: w.dpLinked, ...via } })
   }
 }
-// 밤 마무리 '했는지 확인': 했어요 → 그 번호 완료 기록(주간 할 일 전체가 끝났으면 체크), 아직 → 닷에게 남은 번호로 알림
+// 밤 마무리 '했는지 확인': 했어요 → 그 번호를 기록에 넣음(주간 할 일 전체가 끝났으면 체크), 아직 → 닷에게 남은 번호로 알림
 ipcMain.handle('plan-part', async (event, { item, nums, did }) => {
   if (!item || !WEEK_RE.test(item.weekId || '') || typeof item.id !== 'string' || !Array.isArray(nums)) return { ok: false }
   const ns = nums.map(Number).filter(n => Number.isInteger(n) && n > 0 && n < 100)
   if (!ns.length) return { ok: false }
   const key = `${item.weekId}:${item.id}`
-  if (did) {
-    const st = loadState(); st.planPartDone = st.planPartDone || {}
-    st.planPartDone[key] = [...new Set([...(st.planPartDone[key] || []), ...ns])].sort((a, b) => a - b); saveState(st)
-  }
+  const ref = stepRef({ ...item, title: str(item.title, 200) })
+  if (did && ref) { const st = loadState(); addRecords(st, ref, ns, `part:${key}`); saveState(st) }
   writePlanReceipt(did ? 'plan-part-done' : 'plan-part-left', item, { date: str(item.date, 10), slot: item.slot || null, numbers: ns, partTitle: str(item.restTitle, 200), notionBlockId: item.notionBlockId || null })
-  if (did && item.date) { try { await syncLinkedWeekly(item.date, { partNumbers: ns }) } catch {} }
+  if (did && item.date) { try { await syncDerivedDone(item.date, { partNumbers: ns }) } catch {} }
   return { ok: true }
 })
 ipcMain.handle('dayplan-confirm', (event, { date, useRevision }) => {
@@ -2871,7 +2945,7 @@ async function chatContext() {
         if (it.status === 'moved') continue
         const ref = `t${++n}`; chatRefs[ref] = { ...it, date, fromSlot: slot }
         const time = it.start ? `${hm(it.start)}~${hm(it.end)}` : it.at ? `마감 ${hm(it.at)}` : it.window || ''
-        const st = it.done ? '완료' : it.superseded ? `닷 하루 계획이 대신함${it.checkRest && it.checkRest.length ? ` · ${it.restTitle}만 했는지 확인 필요` : ''}` : it.status === 'past' ? '지난 일정' : it.status === 'overdue' ? '마감 지남' : ''
+        const st = it.done ? '완료' : !it.superseded && it.restTitle ? `${it.doneNums.join('·')}번은 함 · 남은 건 ${it.restTitle}` : it.superseded ? `닷 하루 계획이 대신함${it.checkRest && it.checkRest.length ? ` · ${it.restTitle}만 했는지 확인 필요` : ''}` : it.status === 'past' ? '지난 일정' : it.status === 'overdue' ? '마감 지남' : ''
         rows.push(`  [${ref}] ${SLOT_KO[slot] || slot} · ${it.kind === 'fixed' ? '일정' : it.kind === 'deadline' ? '마감' : '할 일'} · ${it.title}${it.subject ? ` (과목 ${it.subject})` : ''}${time ? ` · ${time}` : ''}${it.minutes ? ` · 약 ${it.minutes}분` : ''}${st ? ` · ${st}` : ''}${it.studyOk ? ' · 공부 가능' : ''}`)
       }
     }
@@ -2889,6 +2963,10 @@ async function chatContext() {
       lines.push('\n## 과목 진도')
       for (const s of subs) lines.push(`- ${s.subject}: 목표 ${s.goalTitle} · 한 데까지 ${s.done || '기록 없음'} · 다음 ${s.nextStep || '-'} · 중간 목표 ${s.milestone.date} ${s.milestone.through || ''} · ${({ ahead: '앞서 있음', ontrack: '순조로움', behind: '조금 밀림', unknown: '' })[s.pace]}${s.examDate ? ` · 시험 ${s.examDate}` : ''}`)
     }
+  } catch {}
+  try {   // 실제로 한 번호 (계획과 별개인 기록)
+    const rec = Object.entries(loadState().studyRecords || {}).map(([k, u]) => [k, Object.keys(u).map(Number).sort((a, b) => a - b)]).filter(([, ns]) => ns.length)
+    if (rec.length) { lines.push('\n## 실제로 한 번호 (기록)'); for (const [k, ns] of rec.slice(-20)) { const [sid, unit] = k.split('|'); lines.push(`- ${sid} ${unit.replace('w', '주차')} ${ns.join('·')}번`) } }
   } catch {}
   try {
     const arch = archiveList().filter(x => !x.past).slice(0, 12)
