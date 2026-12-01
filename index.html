@@ -499,6 +499,9 @@
     .wurow input:checked::after { content: '✓'; position: absolute; inset: 0; color: #fff; font-size: 8px; line-height: 10px; text-align: center; }
     .wurow input:disabled { opacity: .4; }
     .wutitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .wurow.wuplain { grid-template-columns: minmax(0, 1fr) auto; cursor: default; }   /* 체크 없는 줄: 제목 · 오른쪽 작은 글씨 */
+    .wurow.wuask { display: flex; align-items: center; gap: 6px; cursor: default; }   /* 제목 + [했어요][아직] */
+    .wurow.wuask .wutitle { flex: 1; min-width: 0; }
     .wuto { grid-column: 2; font-size: 11px; color: #777; font-variant-numeric: tabular-nums; }
     .pgwrap { display: flex; flex-direction: column; gap: 6px; padding: 2px 2px 0; }
     .pgin { padding: 6px 12px; border-radius: 99px; border: 0.5px solid rgba(0,0,0,.2); background: #fff; font-family: var(--font); font-size: 12.5px; outline: none; }
@@ -598,7 +601,15 @@
     .pleft { border-top: 0.5px solid var(--glass-line); padding: 6px 2px 2px; }
     .pleft-h { font-size: 11px; color: #777; cursor: pointer; }
     .pleft-h:hover { color: #333; }
-    .pconflict { background: #fff4e5; border-radius: 6px; padding: 4px 6px; margin-bottom: 4px; }
+    .cfbox { margin: 8px 0 4px; padding: 10px 11px; border-radius: 12px; background: #fff; border: 0.5px solid rgba(0,0,0,.12); }   /* 닷 새 계획 ↔ 내가 옮긴 자리 */
+    .cfk { display: flex; align-items: center; gap: 5px; font-size: 10px; color: #999; }
+    .cfk::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #d9822b; }
+    .cft { margin: 3px 0 8px; font-size: 13px; font-weight: 600; color: #222; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cfopts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .cfopt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 7px 9px; border-radius: 9px; border: 0.5px solid rgba(0,0,0,.16); background: #f7f6f3; cursor: pointer; font-family: var(--font); text-align: left; }
+    .cfopt:hover { border-color: rgba(0,0,0,.4); background: #fff; }
+    .cfopt .k { font-size: 10px; color: #888; }
+    .cfopt .v { font-size: 12px; font-weight: 600; color: #222; }
     .plrow { display: flex; align-items: baseline; gap: 8px; padding: 3px 0; font-size: 12px; }
     .plwhen { flex: none; width: 70px; font-size: 10.5px; color: #999; }
     .plmove { flex: none; padding: 1px 8px; border-radius: 99px; border: 0.5px solid rgba(0,0,0,.18); background: rgba(255,255,255,.6); font-size: 10.5px; color: #444; cursor: pointer; font-family: var(--font); }
@@ -2528,7 +2539,7 @@
         const h = document.createElement('div'); h.className = 'msec'; h.textContent = '이건 했는지 확인할게요'
         mailList.appendChild(h)
         for (const c of checks) {
-          const row = document.createElement('div'); row.className = 'wurow'
+          const row = document.createElement('div'); row.className = 'wurow wuask'
           const t = document.createElement('span'); t.className = 'wutitle'; t.textContent = c.title
           const ans = (did) => async (e) => {
             e.stopPropagation()
@@ -2543,7 +2554,7 @@
           row.append(t, b1, b2); mailList.appendChild(row)
         }
       }
-      const hand = w.handoff || []
+      const hand = (w.handoff || []).filter(x => !x.unconfirmed)   // 했는지 모르는 번호는 위 '확인'에서 물어봄
       if (!hand.length && !checks.length) {
         const n = document.createElement('div'); n.className = 'pnone'; n.textContent = !w.total ? '내일 계획은 달력 아이콘에서 볼 수 있어요' : w.done >= w.total ? '다 했어욥! 푹 쉬어요' : '남은 건 이미 다음 계획에 들어가 있어요'
         mailList.appendChild(n)
@@ -2551,8 +2562,8 @@
         const h = document.createElement('div'); h.className = 'msec'; h.textContent = '남은 건 닷에게 넘겼어요'
         mailList.appendChild(h)
         for (const x of hand) {
-          const row = document.createElement('div'); row.className = 'wurow'
-          const t = document.createElement('span'); t.className = 'wutitle'; t.textContent = x.remainingTitle
+          const row = document.createElement('div'); row.className = 'wurow wuplain'
+          const t = document.createElement('span'); t.className = 'wutitle'; t.textContent = String(x.remainingTitle).split(' · ')[0]
           const to = document.createElement('span'); to.className = 'wuto'; to.textContent = x.unconfirmed ? '했는지 확인 전' : x.remainingMinutes ? `약 ${minLabel(x.remainingMinutes)}` : ''
           row.append(t, to); mailList.appendChild(row)
         }
@@ -2672,15 +2683,22 @@
         mailList.appendChild(n)
         return
       }
-      for (const c of planData.conflicts || []) {   // 닷 새 계획 ↔ 내가 더 나중에 옮긴 일정이 다를 때만
-        const where = (x) => { const dd = new Date(x.date + 'T00:00:00'); return `${dd.getMonth() + 1}/${dd.getDate()} ${SLOT_NAME[x.slot] || ''}` }
-        const row = document.createElement('div'); row.className = 'plrow pconflict'
-        const t = document.createElement('span'); t.className = 'ptitle'; t.style.flex = '1'
-        t.textContent = `'${c.title}' 닷 새 계획은 ${where(c.plan)}, 내가 옮긴 건 ${where(c.mine)}`
-        const go = (keep) => async (e) => { e.stopPropagation(); await ipcRenderer.invoke('plan-conflict', { key: c.key, keep }); showBubble(keep === 'plan' ? '아씨, 닷 계획대로 둘게요' : '아씨, 옮긴 대로 두고 닷에게 알렸어요', 2500); loadPlan(planDate) }
-        const b1 = document.createElement('button'); b1.className = 'plmove'; b1.textContent = '닷 계획대로'; b1.addEventListener('click', go('plan'))
-        const b2 = document.createElement('button'); b2.className = 'plmove'; b2.textContent = '옮긴 대로'; b2.addEventListener('click', go('mine'))
-        row.append(t, b1, b2); mailList.appendChild(row)
+      for (const c of planData.conflicts || []) {   // 닷 새 계획 ↔ 내가 더 나중에 옮긴 일정이 다를 때만: 둘 중 하나를 눌러 고름
+        const where = (x) => { const dd = new Date(x.date + 'T00:00:00'); return `${dd.getMonth() + 1}/${dd.getDate()} ${WEEK[dd.getDay()]} ${SLOT_NAME[x.slot] || ''}` }
+        const box = document.createElement('div'); box.className = 'cfbox'
+        const k = document.createElement('div'); k.className = 'cfk'; k.textContent = '닷 새 계획과 내가 옮긴 자리가 달라요'
+        const t = document.createElement('div'); t.className = 'cft'; t.textContent = c.title
+        const opts = document.createElement('div'); opts.className = 'cfopts'
+        const opt = (label, x, keep) => {
+          const b = document.createElement('button'); b.className = 'cfopt'
+          const a1 = document.createElement('span'); a1.className = 'k'; a1.textContent = label
+          const a2 = document.createElement('span'); a2.className = 'v'; a2.textContent = where(x)
+          b.append(a1, a2)
+          b.addEventListener('click', async (e) => { e.stopPropagation(); await ipcRenderer.invoke('plan-conflict', { key: c.key, keep }); showBubble(keep === 'plan' ? '아씨, 닷 계획대로 둘게요' : '아씨, 옮긴 대로 두고 닷에게 알렸어요', 2500); loadPlan(planDate) })
+          return b
+        }
+        opts.append(opt('닷 새 계획대로', c.plan, 'plan'), opt('내가 옮긴 대로', c.mine, 'mine'))
+        box.append(k, t, opts); mailList.appendChild(box)
       }
       planItemsByKey = new Map()
       const dp = planData.dayplan
