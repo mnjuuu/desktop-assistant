@@ -36,7 +36,7 @@ function loadState() {
   try { return JSON.parse(fs.readFileSync(STATE_PATH, 'utf8')) }
   catch { return { seen: {}, completed: [], snoozed: {} } }
 }
-function saveState(s) { fs.writeFileSync(STATE_PATH, JSON.stringify(s, null, 2)) }
+function saveState(s) { fs.writeFileSync(STATE_PATH, JSON.stringify(s, null, 2)); if (typeof scheduleProgressFile === 'function') scheduleProgressFile() }
 
 // ── 메일박스 감시 ──────────────────────────────────────
 let mainWin = null
@@ -1264,6 +1264,7 @@ function createWindow() {
 // 앱이 준비되면 창을 만든다
 // 'ready' 이벤트: Electron이 완전히 로드됐을 때 발생
 app.whenReady().then(() => {
+  scheduleProgressFile(5000)
   createWindow()
   focusPile = createFocusPile({ getMain: () => mainWin, runYpt, notice: text => sendToRenderer('focus-pile-notice', text) })
   startHitTestLoop()
@@ -2926,6 +2927,84 @@ const WK_KO = ['일', '월', '화', '수', '목', '금', '토']
 function memoPath() { const c = loadConfig(); return c.mailboxFolder ? path.join(c.mailboxFolder, '두기-메모.md') : null }
 function hm(x) { if (!x) return ''; const d = new Date(x); return isNaN(d) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
 let chatRefs = {}   // 대답에서 고른 할 일 번호 → 실제 항목
+// ── 진도 공유 파일 (우편함/shared/진도-현황.md) — 일반 지피티 등이 드라이브에서 읽음 ──
+// · 한 방향: 두기가 만들기만 하고 다시 읽지 않음 (다른 프로그램이 고쳐도 두기 판단엔 영향 없음)
+// · 파일 하나를 덮어씀 (receipts처럼 쌓이지 않음) · 닷이 읽는 inbox/receipts와 다른 폴더
+// · 내용은 화면·채팅·밤 마무리와 같은 판정기(daySlots·resolvedDayPlan·기록)에서 — 노션 확인 없이(네트워크 안 씀)
+// · 상태가 저장되면 10초 모아서 한 번, 그리고 30분마다(날짜·지난 일정 바뀜). 내용이 같으면 안 씀
+function planStatusKo(it) {
+  return it.done ? '완료' : !it.superseded && it.restTitle ? `${it.doneNums.join('·')}번은 함 · 남은 건 ${it.restTitle}`
+    : it.superseded ? `닷 하루 계획이 대신함${it.checkRest && it.checkRest.length ? ` · ${it.restTitle}만 했는지 확인 필요` : ''}`
+    : it.status === 'past' ? '지난 일정' : it.status === 'overdue' ? '마감 지남' : it.status === 'missed' ? '못 함' : ''
+}
+function progressSections(today) {
+  const lines = []
+  try {
+    const subs = subjectSummary(today)
+    if (subs.length) {
+      lines.push('\n## 과목 진도')
+      for (const s of subs) lines.push(`- ${s.subject}: 목표 ${s.goalTitle} · 한 데까지 ${s.done || '기록 없음'} · 다음 ${s.nextStep || '-'} · 중간 목표 ${s.milestone.date} ${s.milestone.through || ''} · ${({ ahead: '앞서 있음', ontrack: '순조로움', behind: '조금 밀림', unknown: '' })[s.pace]}${s.examDate ? ` · 시험 ${s.examDate}` : ''}`)
+    }
+  } catch {}
+  try {   // 실제로 한 번호 (계획과 별개인 기록)
+    const rec = Object.entries(loadState().studyRecords || {}).map(([k, u]) => [k, Object.keys(u).map(Number).sort((a, b) => a - b)]).filter(([, ns]) => ns.length)
+    if (rec.length) { lines.push('\n## 실제로 한 번호 (기록)'); for (const [k, ns] of rec.slice(-20)) { const [sid, unit] = k.split('|'); lines.push(`- ${sid} ${unit.replace('w', '주차')} ${ns.join('·')}번`) } }
+  } catch {}
+  return lines
+}
+function progressFileText() {
+  const today = localDate(), lines = []
+  lines.push('# 공부 진도 현황', '', '> 두기가 자동으로 만드는 읽기 전용 파일이에요. 여기를 고쳐도 반영되지 않아요 — 진도는 두기에서 체크해 주세요.')
+  for (const [k, label] of [[0, '오늘'], [1, '내일']]) {
+    const d = new Date(today + 'T00:00:00'); d.setDate(d.getDate() + k)
+    const date = localDate(d), rows = []
+    for (const [slot, items] of Object.entries(daySlots(date).slots)) for (const it of items) {
+      if (it.status === 'moved' || it.kind === 'fixed') continue
+      const st = planStatusKo(it)
+      rows.push(`- ${SLOT_KO[slot] || slot} · ${it.kind === 'deadline' ? '마감 ' : ''}${it.title}${st ? ` — ${st}` : ''}`)
+    }
+    const dp = resolvedDayPlan(date)
+    const must = dp ? Object.entries(dp.slots || {}).flatMap(([slot, sl]) => (sl.must || []).map(x => `- ${SLOT_KO[slot] || slot} · ${x.title}${x.done ? ' — 완료' : ''}`)) : []
+    if (!rows.length && !must.length) continue
+    lines.push(`\n## ${label} ${date} (${WK_KO[d.getDay()]})`, ...rows)
+    if (must.length) lines.push(`\n### 닷 하루 계획(${dp.status === 'confirmed' ? '확정' : '제안'}) 꼭 할 범위`, ...must)
+  }
+  const left = []
+  for (let k = 7; k >= 1; k--) {   // 지난날 남은 일 (화면의 '지난날 남은 일'과 같은 기준, 노션 확인 없이)
+    const d = new Date(today + 'T00:00:00'); d.setDate(d.getDate() - k)
+    for (const it of Object.values(daySlots(localDate(d)).slots).flat())
+      if (it.kind === 'task' && !it.done && !it.superseded && it.status !== 'moved') left.push(`- ${md(localDate(d))} · ${it.restTitle || it.title}`)
+  }
+  if (left.length) lines.push('\n## 지난날 남은 일', ...left)
+  try {
+    const gs = goalStatus(today)
+    if (gs.length) { lines.push('\n## 목표 여유'); for (const g of gs) lines.push(`- ${g.title} (${g.targetDate}까지): 남은 공부 ${g.needMin}분 / 계획된 칸 ${g.capMin}분${g.shortMin ? ` · ${g.shortMin}분 모자람` : ' · 여유 있음'}`) }
+  } catch {}
+  lines.push(...progressSections(today))
+  return lines.join('\n') + '\n'
+}
+var progressTimer = null, progressBuilding = false, progressLast = ''   // var: 맨 처음 저장 때도 쓸 수 있게
+function scheduleProgressFile(delay = 10000) {
+  if (progressBuilding) return   // 만드는 중 생긴 저장(예전 체크 기록 옮기기)으로 다시 부르지 않음
+  clearTimeout(progressTimer)
+  progressTimer = setTimeout(writeProgressFile, delay)
+}
+function writeProgressFile() {
+  const folder = loadConfig().mailboxFolder
+  if (!folder) return
+  progressBuilding = true
+  try {
+    const body = progressFileText()
+    if (body === progressLast) return
+    const dir = path.join(folder, 'shared'), fp = path.join(dir, '진도-현황.md')
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(path.join(dir, '.진도-현황.tmp'), `${body}\n_갱신: ${localDate()} ${hm(new Date())}_\n`)
+    fs.renameSync(path.join(dir, '.진도-현황.tmp'), fp)
+    progressLast = body
+  } catch (err) { console.error('진도 공유 파일 실패:', err) }
+  finally { progressBuilding = false }
+}
+setInterval(() => scheduleProgressFile(0), 30 * 60 * 1000)
 async function chatContext() {
   chatRefs = {}
   const lines = []
@@ -2945,7 +3024,7 @@ async function chatContext() {
         if (it.status === 'moved') continue
         const ref = `t${++n}`; chatRefs[ref] = { ...it, date, fromSlot: slot }
         const time = it.start ? `${hm(it.start)}~${hm(it.end)}` : it.at ? `마감 ${hm(it.at)}` : it.window || ''
-        const st = it.done ? '완료' : !it.superseded && it.restTitle ? `${it.doneNums.join('·')}번은 함 · 남은 건 ${it.restTitle}` : it.superseded ? `닷 하루 계획이 대신함${it.checkRest && it.checkRest.length ? ` · ${it.restTitle}만 했는지 확인 필요` : ''}` : it.status === 'past' ? '지난 일정' : it.status === 'overdue' ? '마감 지남' : ''
+        const st = planStatusKo(it)
         rows.push(`  [${ref}] ${SLOT_KO[slot] || slot} · ${it.kind === 'fixed' ? '일정' : it.kind === 'deadline' ? '마감' : '할 일'} · ${it.title}${it.subject ? ` (과목 ${it.subject})` : ''}${time ? ` · ${time}` : ''}${it.minutes ? ` · 약 ${it.minutes}분` : ''}${st ? ` · ${st}` : ''}${it.studyOk ? ' · 공부 가능' : ''}`)
       }
     }
@@ -2957,17 +3036,7 @@ async function chatContext() {
     }
     if (rows.length) lines.push(`\n## ${date} (${WK_KO[d.getDay()]})${k === 0 ? ' 오늘' : k === -1 ? ' 어제' : k === 1 ? ' 내일' : ''}`, ...rows)
   }
-  try {
-    const subs = subjectSummary(today)
-    if (subs.length) {
-      lines.push('\n## 과목 진도')
-      for (const s of subs) lines.push(`- ${s.subject}: 목표 ${s.goalTitle} · 한 데까지 ${s.done || '기록 없음'} · 다음 ${s.nextStep || '-'} · 중간 목표 ${s.milestone.date} ${s.milestone.through || ''} · ${({ ahead: '앞서 있음', ontrack: '순조로움', behind: '조금 밀림', unknown: '' })[s.pace]}${s.examDate ? ` · 시험 ${s.examDate}` : ''}`)
-    }
-  } catch {}
-  try {   // 실제로 한 번호 (계획과 별개인 기록)
-    const rec = Object.entries(loadState().studyRecords || {}).map(([k, u]) => [k, Object.keys(u).map(Number).sort((a, b) => a - b)]).filter(([, ns]) => ns.length)
-    if (rec.length) { lines.push('\n## 실제로 한 번호 (기록)'); for (const [k, ns] of rec.slice(-20)) { const [sid, unit] = k.split('|'); lines.push(`- ${sid} ${unit.replace('w', '주차')} ${ns.join('·')}번`) } }
-  } catch {}
+  lines.push(...progressSections(today))   // 진도 공유 파일과 같은 내용
   try {
     const arch = archiveList().filter(x => !x.past).slice(0, 12)
     if (arch.length) { lines.push('\n## 보관함'); for (const a of arch) lines.push(`- ${a.title || a.text || ''}${a.dueAt ? ` · 마감 ${localDate(new Date(a.dueAt))} ${hm(a.dueAt)}` : ''}`) }
