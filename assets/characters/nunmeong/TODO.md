@@ -1,6 +1,6 @@
 # 눈멍이 캐릭터 팩 — 아직 필요한 그림
 
-> `node scripts/check-character.mjs nunmeong` 가 만든 파일이에요. 그림을 넣고 다시 돌리면 새로 써져요. 완성 9 / 200장.
+> `node scripts/check-character.mjs nunmeong` 가 만든 파일이에요. 그림을 넣고 다시 돌리면 새로 써져요. 완성 14 / 200장.
 
 ## 그림 규칙 (두기와 같음)
 
@@ -10,7 +10,7 @@
 - 같은 장면의 두기 그림(`assets/` 아래 같은 경로)을 포즈 참고로 쓰면 돼요
 - 아직 없는 그림은 앱에서 이 캐릭터의 대기 그림(A2 첫 장)으로 대신 보여요 → **A2_idle부터** 만들면 바로 써 볼 수 있어요
 
-## 기본 모션 — 9 / 146
+## 기본 모션 — 14 / 146
 
 assets/manifest.json 의 모션. 프레임 수를 바꾸고 싶으면 이 폴더에 manifest.json을 두고 같은 id 모션의 frames·durationsMs만 적으면 돼요.
 
@@ -54,15 +54,6 @@ assets/manifest.json 의 모션. 프레임 수를 바꾸고 싶으면 이 폴더
 - [ ] `motions/A5_evil_ward/A5_evil_ward_08.png`  (참고: `assets/motions/A5_evil_ward/A5_evil_ward_08.png`)
 - [ ] `motions/A5_evil_ward/A5_evil_ward_09.png`  (참고: `assets/motions/A5_evil_ward/A5_evil_ward_09.png`)
 - [ ] `motions/A5_evil_ward/A5_evil_ward_10.png`  (참고: `assets/motions/A5_evil_ward/A5_evil_ward_10.png`)
-
-**C3 writing** — 8장, 8fps, 반복
-- [ ] `motions/C3_writing/C3_writing_01.png`  (참고: `assets/motions/C3_writing/C3_writing_01.png`)
-- [ ] `motions/C3_writing/C3_writing_02.png`  (참고: `assets/motions/C3_writing/C3_writing_02.png`)
-- [ ] `motions/C3_writing/C3_writing_03.png`  (참고: `assets/motions/C3_writing/C3_writing_03.png`)
-- [ ] `motions/C3_writing/C3_writing_04.png`  (참고: `assets/motions/C3_writing/C3_writing_04.png`)
-
-**D1 done** — 1장, 8fps
-- [ ] `motions/D1_done/D1_done_01.png`  (참고: `assets/motions/D1_done/D1_done_01.png`)
 
 **C5 handover** — 4장, 8fps
 - [ ] `motions/C5_handover/C5_handover_01.png`  (참고: `assets/motions/C5_handover/C5_handover_01.png`)
