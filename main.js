@@ -32,11 +32,63 @@ function saveConfig(c) {
   fs.writeFileSync(CONFIG_PATH, JSON.stringify(c, null, 2))
 }
 
+// ── 상태 파일(mailbox-state.json) 저장은 여기 한 곳에서만 ──
+// · 읽은 뒤 다른 곳이 먼저 저장했으면(오래된 사본) 통째로 덮어쓰지 않고, 내가 바꾼 칸만 최신 상태 위에 얹음 (두 단계 깊이: planDone·studyRecords 같은 칸은 항목별로)
+// · 임시 파일에 쓴 뒤 바꿔 끼움 → 저장 중 꺼져도 파일이 반쯤 쓰이지 않음. 6시간마다 .bak 백업
+// · 파일이 깨졌으면 백업에서 읽고, 백업도 깨졌으면 저장을 멈춤 (빈 상태로 덮어써서 기록이 지워지는 일 방지)
+const EMPTY_STATE = () => ({ seen: {}, completed: [], snoozed: {} })
+const stateBase = new WeakMap()   // 읽은 객체 → { ver: 읽을 때 저장 번호, raw: 읽은 글 }
+let stateVer = 0, stateBroken = false
 function loadState() {
-  try { return JSON.parse(fs.readFileSync(STATE_PATH, 'utf8')) }
-  catch { return { seen: {}, completed: [], snoozed: {} } }
+  let raw = null, s = null
+  try { raw = fs.readFileSync(STATE_PATH, 'utf8') } catch {}
+  if (raw != null) { try { s = JSON.parse(raw) } catch {} }
+  if (raw != null && !s) {
+    try { raw = fs.readFileSync(STATE_PATH + '.bak', 'utf8'); s = JSON.parse(raw); console.error('상태 파일이 깨져서 백업에서 읽음') } catch { s = null }
+    if (!s && !stateBroken) { stateBroken = true; console.error('상태 파일과 백업이 모두 깨짐 — 저장을 멈춤') }
+  }
+  if (!s || typeof s !== 'object') { s = EMPTY_STATE(); raw = null }
+  stateBase.set(s, { ver: stateVer, raw })
+  return s
 }
-function saveState(s) { fs.writeFileSync(STATE_PATH, JSON.stringify(s, null, 2)); if (typeof scheduleProgressFile === 'function') scheduleProgressFile() }
+const plainObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v)
+function mergeChanges(fresh, base, mine) {
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+  for (const k of new Set([...Object.keys(base), ...Object.keys(mine)])) {
+    const bv = base[k], mv = mine[k]
+    if (same(bv, mv)) continue   // 내가 안 바꾼 칸은 최신 그대로
+    if (mv === undefined) { delete fresh[k]; continue }
+    if (plainObj(bv) && plainObj(mv) && plainObj(fresh[k])) {
+      for (const kk of new Set([...Object.keys(bv), ...Object.keys(mv)])) {
+        if (same(bv[kk], mv[kk])) continue
+        if (mv[kk] === undefined) delete fresh[k][kk]; else fresh[k][kk] = mv[kk]
+      }
+    } else fresh[k] = mv
+  }
+  return fresh
+}
+function saveState(s) {
+  if (stateBroken) return
+  const base = stateBase.get(s)
+  let out = s
+  if (base && base.ver !== stateVer) {   // 오래된 사본 → 바뀐 칸만 최신 위에
+    let b = {}
+    try { b = base.raw ? JSON.parse(base.raw) : {} } catch {}
+    out = mergeChanges(loadState(), b, s)
+  }
+  const text = JSON.stringify(out, null, 2)
+  try {
+    let bakOld = true
+    try { bakOld = Date.now() - fs.statSync(STATE_PATH + '.bak').mtimeMs > 6 * 3600e3 } catch {}
+    if (bakOld && fs.existsSync(STATE_PATH)) { try { JSON.parse(fs.readFileSync(STATE_PATH, 'utf8')); fs.copyFileSync(STATE_PATH, STATE_PATH + '.bak') } catch {} }
+    fs.writeFileSync(STATE_PATH + '.tmp', text)
+    fs.renameSync(STATE_PATH + '.tmp', STATE_PATH)
+  } catch (err) { console.error('상태 저장 실패:', err); return }
+  stateVer++
+  if (out === s) stateBase.set(s, { ver: stateVer, raw: text })   // 같은 객체를 이어서 고쳐 저장해도 됨
+  else { stateBase.set(out, { ver: stateVer, raw: text }); stateBase.set(s, { ver: -1, raw: JSON.stringify(s) }) }   // 오래된 사본은 다음에도 바뀐 칸만 얹음
+  if (typeof scheduleProgressFile === 'function') scheduleProgressFile()
+}
 
 // ── 메일박스 감시 ──────────────────────────────────────
 let mainWin = null
@@ -1021,12 +1073,12 @@ setInterval(async () => {
   const now = new Date()
   if (now.getHours() !== 23 || !mainWin) return
   const today = localDate(now)
-  const state = loadState()
-  if ((state.wrapupShown || {})[today]) return
+  if ((loadState().wrapupShown || {})[today]) return
   try { writeHandoff(today) } catch (err) { console.error('넘기기 실패:', err) }   // 카드를 못 봐도 닷은 예약 시각에 읽음
   const eve = examWeek(today).filter(x => x.dday === 1)
   const { plan } = daySlots(today)
   if (!plan && !eve.length) return
+  const state = loadState()   // 위에서 다른 저장이 끝난 뒤에 읽음
   state.wrapupShown = { ...(state.wrapupShown || {}), [today]: true }
   for (const k of Object.keys(state.wrapupShown)) if (k < localDate(new Date(Date.now() - 14 * 864e5))) delete state.wrapupShown[k]
   saveState(state)
