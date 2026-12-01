@@ -571,6 +571,8 @@
     .dpbar .asave { margin-left: auto; padding: 2px 12px; font-size: 11px; }
     .nextbox { display: flex; align-items: center; gap: 8px; padding: 8px 9px; border-radius: 10px; background: #fff; border: 0.5px solid rgba(0,0,0,.12); margin: 2px 0 4px; }
     .nexttxt { flex: 1; min-width: 0; }
+    .pdetail { margin-top: 3px; font-size: 11px; font-weight: 400; color: #777; line-height: 1.45; white-space: normal; }
+    .ptitle.open { display: block; -webkit-line-clamp: unset; overflow: visible; }
     .nextk { font-size: 10px; color: #999; }
     .nextt { font-size: 12.5px; font-weight: 600; color: #222; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .asave.dark { background: #2f2f2f; color: #fff; border-color: #2f2f2f; white-space: nowrap; }
@@ -2709,9 +2711,15 @@
       if (next) {
         const box = document.createElement('div'); box.className = 'nextbox'
         const txt = document.createElement('div'); txt.className = 'nexttxt'
-        const k = document.createElement('div'); k.className = 'nextk'; k.textContent = `다음에 할 공부${next.slot ? ' · ' + SLOT_KO[next.slot] : ''}`
-        const t = document.createElement('div'); t.className = 'nextt'; t.textContent = next.text
+        const { head, detail } = splitTitle(next.text, next.subject)
+        const k = document.createElement('div'); k.className = 'nextk'; k.textContent = `다음에 할 공부${next.slot ? ' · ' + SLOT_KO[next.slot] : ''}${next.at ? ' · ' + next.at : ''}${detail ? (nextOpen ? '  ▴' : '  ›') : ''}`
+        const t = document.createElement('div'); t.className = 'nextt'; t.textContent = head
         txt.append(k, t)
+        if (detail) {   // 자세한 설명은 눌러서 펼침
+          txt.style.cursor = 'pointer'
+          if (nextOpen) { const d = document.createElement('div'); d.className = 'pdetail'; d.textContent = detail; txt.appendChild(d) }
+          txt.addEventListener('click', (e) => { e.stopPropagation(); nextOpen = !nextOpen; renderMail() })
+        }
         const go = document.createElement('button'); go.className = 'asave dark'; go.textContent = '공부 시작'
         go.addEventListener('click', (e) => { e.stopPropagation(); startNextStudy(next) })
         box.append(txt, go); mailList.appendChild(box)
@@ -2805,14 +2813,30 @@
     let planOpenId = null, leftOpen = false, extraOpen = false, slotsOpen = false, riskOpen = null, mustOpen = true
     let planEdit = null, planLastTap = { key: '', at: 0 }, planDrag = null
     const shortSubject = (n) => { const m = String(n).replace(/(개론|처리|회로|의 ?이해)$/, ''); return m.length >= 2 ? m : n }
-    // 하루 계획(닷) 할 일 한 줄: ○ 체크 + 과목 점 + 범위 + 칸
+    // 긴 할 일 이름 → 과목+범위(head)와 자세한 설명(detail). "05강 8~10번 · 5강 마무리…" → head "인공지능개론 05강 8~10번"
+    function splitTitle(title, subject) {
+      const parts = String(title || '').split(/\s+·\s+/).filter(Boolean)
+      let i = parts.findIndex(x => /\d\s*번/.test(x)); if (i < 0) i = 0
+      let head = parts[i] || String(title || '')
+      if (subject && !head.includes(subject)) head = `${subject} ${head}`
+      return { head, detail: parts.filter((_, k) => k !== i).join(' · ') }
+    }
+    let dpOpenKey = null, nextOpen = false
+    // 하루 계획(닷) 할 일 한 줄: ○ 체크 + 과목 점 + 과목·범위 + 칸 (자세한 설명은 눌러서)
     function dayItemRow(it) {
       const row = document.createElement('div'); row.className = 'pit' + (it.done ? ' done' : '')
       const key = rowKeyOf(it), pend = planPending.get(key)
       const ck = document.createElement('button'); ck.className = 'pck' + (it.done || pend ? ' on' : ''); ck.textContent = it.done || pend ? '✓' : ''
       ck.addEventListener('click', (e) => { e.stopPropagation(); if (!it.done && !pend) startPlanPending(it, 'check') })
       const dot = document.createElement('span'); dot.className = 'pbarc'; if (yptColors[it.subject]) dot.style.background = yptColors[it.subject]
-      const t = document.createElement('span'); t.className = 'ptitle'; t.textContent = it.title
+      const { head, detail } = splitTitle(it.title, it.subject)
+      const t = document.createElement('span'); t.className = 'ptitle'; t.textContent = head
+      if (detail) {
+        const open = dpOpenKey === key
+        row.classList.add('tap')
+        if (open) { t.classList.add('open'); const d = document.createElement('div'); d.className = 'pdetail'; d.textContent = detail; t.appendChild(d) }
+        row.addEventListener('click', (e) => { if (planPending.get(key)) return; e.stopPropagation(); dpOpenKey = open ? null : key; renderMail() })
+      }
       const sl = document.createElement('span'); sl.className = 'pst'; sl.textContent = SLOT_KO[it.slot] || ''
       row.append(ck, dot, t, sl)
       if (pend) { const bar = document.createElement('span'); bar.className = 'pbar'; row.appendChild(bar); row.addEventListener('click', () => { clearTimeout(pend.timer); planPending.delete(key); renderMail() }) }
@@ -2829,7 +2853,8 @@
         const ft = dp.firstTask
         const firstMust = ft ? undone.find(it => it.subject === ft.subject && (!ft.slot || it.slot === ft.slot)) : null
         const it = firstMust || undone[0]
-        return { text: firstMust && ft.text ? ft.text : it.title, subject: it.subject, slot: it.slot, item: it, est: it.estimatedMinutes || 0 }
+        const at = firstMust && ft.text ? (String(ft.text).match(/(\d{1,2}(?::\d{2})?\s*시(?:\s*\d{1,2}\s*분)?|\d{1,2}:\d{2})/) || [])[1] : ''   // 닷 첫 할 일의 시작 시각
+        return { text: it.title, at: at || '', subject: it.subject, slot: it.slot, item: it, est: it.estimatedMinutes || 0 }
       }
       const nowH = new Date().getHours()
       const order = nowH < 12 ? ['morning', 'afternoon', 'evening'] : nowH < 18 ? ['afternoon', 'evening'] : ['evening']
@@ -3338,8 +3363,8 @@
         if (briefingNext) {
           const box = document.createElement('div'); box.className = 'nextbox'
           const txt = document.createElement('div'); txt.className = 'nexttxt'
-          const k = document.createElement('div'); k.className = 'nextk'; k.textContent = `다음에 할 공부${briefingNext.slot ? ' · ' + SLOT_KO[briefingNext.slot] : ''}`
-          const t = document.createElement('div'); t.className = 'nextt'; t.textContent = briefingNext.text
+          const k = document.createElement('div'); k.className = 'nextk'; k.textContent = `다음에 할 공부${briefingNext.slot ? ' · ' + SLOT_KO[briefingNext.slot] : ''}${briefingNext.at ? ' · ' + briefingNext.at : ''}`
+          const t = document.createElement('div'); t.className = 'nextt'; t.textContent = splitTitle(briefingNext.text, briefingNext.subject).head
           txt.append(k, t)
           const go = document.createElement('button'); go.className = 'asave dark'; go.textContent = '공부 시작'
           go.addEventListener('click', (e) => { e.stopPropagation(); startNextStudy(briefingNext) })
