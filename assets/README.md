@@ -1,5 +1,5 @@
 # 박두기 · 강의노트 비서 모션 팩
-Claude Code로 만드는 개인용 macOS 앱에 연결할 이미지 에셋. 앱 또는 설치 파일은 포함하지 않는다. `manifest.json`을 기준으로 불러오고, `preview/`는 연출 확인용으로만 사용한다. `reference/original-motion-brief.md`는 처음 받은 요청서이고, 충돌할 때는 이 README와 매니페스트를 우선한다.
+Claude Code로 만드는 개인용 macOS 앱에 연결할 이미지 에셋. 앱 또는 설치 파일은 포함하지 않는다. `manifest.json`을 기준으로 불러오고, 연출 확인용 미리보기는 앱에 안 들어가게 `docs/preview/`로 옮겼다. `reference/original-motion-brief.md`는 처음 받은 요청서이고, 충돌할 때는 이 README와 매니페스트를 우선한다.
 
 ## 이미지와 재생
 - `motions/`의 PNG는 512×512 RGBA, 파일 하나당 한 프레임. 기준점은 왼쪽 위 기준 (256,464). 앉기·웅크리기·공중 등장·소품 단독 클로즈업처럼 발 위치가 달라지는 컷은 화면 좌표를 고정하고, 프레임마다 자동 중앙 정렬하지 않는다.
