@@ -60,7 +60,7 @@
         <h2>두기 누르는 법</h2>
         <p class="lead">이 여섯 가지만 알면 모든 기능에 갈 수 있어요.</p>
         <div class="keys">
-          <div class="key"><b>클릭</b><span>링 메뉴</span></div>
+          <div class="key"><b>클릭</b><span>링 메뉴 (공부 중엔 하루 계획)</span></div>
           <div class="key"><b>더블클릭</b><span>공부 시작·멈춤</span></div>
           <div class="key"><b>꾹 누르기</b><span>두기와 대화하기</span></div>
           <div class="key"><b>우클릭</b><span>전체 메뉴·도움말</span></div>
@@ -89,6 +89,11 @@
           <dl><dt>추천</dt><dd>오늘 계획에 있는 과목이 맨 위</dd><dt>멈춤</dt><dd>다시 더블클릭 또는 알약의 ■</dd></dl>
         </div>
         <div class="card">
+          <div class="ct"><b>공부 중 하루 계획</b><span class="tag">클릭</span><span class="tag">우클릭</span></div>
+          <div class="sum">공부 중에 두기를 한 번 누르면 하루 계획 카드만 열려요. 다시 누르면 닫혀요.</div>
+          <dl><dt>공부</dt><dd>타이머·공부 모션은 그대로</dd><dt>메뉴</dt><dd>우클릭 → 📅 오늘 하루 계획</dd></dl>
+        </div>
+        <div class="card">
           <div class="ct"><b>오늘 목표</b><span class="tag">공부 알약</span></div>
           <div class="sum">알약 둘째 줄에 목표가 보이고, 누르면 진도 막대가 펼쳐져요.</div>
           <dl><dt>멈출 때</dt><dd>"어디까지 했어요?"에 한 줄 기록 → 목표와 비교</dd><dt>남았으면</dt><dd>[이어서 하기] · [여기까지]</dd></dl>
@@ -109,10 +114,27 @@
           <div class="ct"><b>하루 계획</b><span class="tag">링 메뉴 · 달력</span></div>
           <div class="sum">오늘 할 일을 오전·낮·저녁으로 보고, 맨 위 [공부 시작]으로 바로 시작해요.</div>
           <dl><dt>완료</dt><dd>동그라미를 누르면 노션에도 체크</dd><dt>확정</dt><dd>닷 제안은 [확정]을 눌러야 고정</dd><dt>과목</dt><dd>과목 칩을 누르면 단계·진도·D-day</dd></dl>
+          <dl class="w" style="margin-top:6px"><dt>필수 계획</dt><dd>과목·범위만 보여요. 한 번 누르면 설명이 펼쳐져요</dd><dt>이름 바꾸기</dt><dd>할 일을 더블클릭 → Enter 저장 · Esc 취소 (닷에게도 알려요)</dd><dt>옮기기</dt><dd>할 일을 꾹 누른 채 다른 칸으로 끌기</dd></dl>
+        </div>
+        <div class="card">
+          <div class="ct"><b>한 번호는 기록으로</b></div>
+          <div class="sum">체크하면 '과목 + 강의 + 번호'로 기록돼요. 어느 날 계획에서 했든 같은 번호면 다시 안 해도 돼요.</div>
+          <dl class="w"><dt>일부만</dt><dd>7~8번 중 8번만 했으면 남은 7번만 보여요</dd><dt>복습</dt><dd>점검·복습·문제풀이·총정리는 처음 공부와 따로 세요</dd></dl>
+        </div>
+        <div class="card">
+          <div class="ct"><b>못 한 일</b><span class="tag">칸이 끝날 때</span><span class="tag">밤 11시</span></div>
+          <div class="sum">오늘 안에서는 두기가, 내일부터는 닷이 정해요.</div>
+          <dl class="w"><dt>이어 하기</dt><dd>오전·낮 칸이 끝나면 못 한 일을 지금 칸에 이어 할지 물어요</dd><dt>했는지 확인</dt><dd>밤 마무리에서 [했어요] [아직]</dd><dt>닷에게 넘김</dt><dd>남은 범위와 예상 시간만 넘기고, 내일 자리는 닷이 정해요</dd><dt>미배정</dt><dd>닷 계획에 아직 안 들어간 일. 들어가면 사라져요</dd></dl>
+          <div class="tip">닷 새 계획이 내가 나중에 옮긴 자리와 다르면, 계획 카드 위에서 [닷 새 계획대로] [내가 옮긴 대로] 중 골라요.</div>
+        </div>
+        <div class="card">
+          <div class="ct"><b>진도 공유 파일</b><span class="tag">드라이브</span></div>
+          <div class="sum">우편함 폴더의 shared/진도-현황.md에 시험 범위·끝낸 번호·계획을 두기가 계속 적어요.</div>
+          <dl class="w"><dt>쓰는 곳</dt><dd>지피티(드라이브 연결)·닷·두기와 대화하기가 같은 내용을 읽어요</dd><dt>고치기</dt><dd>이 파일은 읽기 전용 — 완료는 두기에서, 계획은 닷에게</dd></dl>
         </div>
         <div class="card">
           <div class="ct"><b>두기가 먼저 말 거는 때</b></div>
-          <dl class="w" style="margin-top:9px"><dt>공부할 시간</dt><dd>시작 5분 뒤에도 공부 안 하면 [시작] [10분 뒤] [오늘은 쉴래]</dd><dt>시험 주간</dt><dd>7일 전부터 D-day, 바로 알림 · [30분만 할게]</dd><dt>밤 11시</dt><dd>오늘 마무리 · 시험 전날엔 시험 카드</dd><dt>일요일 8시</dt><dd>주간 기록 → [닷에게 보내기]</dd><dt>3시간마다</dt><dd>하루 계획 카드 (설정에서 시간대 변경)</dd></dl>
+          <dl class="w" style="margin-top:9px"><dt>공부할 시간</dt><dd>시작 5분 뒤에도 공부 안 하면 [시작] [10분 뒤] [오늘은 쉴래]</dd><dt>시험 주간</dt><dd>7일 전부터 D-day, 바로 알림 · [30분만 할게]</dd><dt>칸이 끝날 때</dt><dd>못 한 일 [그대로] [다음 칸에 이어 하기]</dd><dt>밤 11시</dt><dd>오늘 마무리 · 했는지 확인 · 남은 건 닷에게 · 시험 전날엔 시험 카드</dd><dt>일요일 8시</dt><dd>주간 기록 → [닷에게 보내기]</dd><dt>3시간마다</dt><dd>하루 계획 카드 (설정에서 시간대 변경)</dd></dl>
           <div class="tip">닷 제안 계획은 하루 계획에서 [확정]을 눌러야 알림과 목표가 그 계획대로 떠요.</div>
         </div>
       </section>
@@ -160,7 +182,7 @@
         <h2>설정과 문제 해결</h2>
         <p class="lead">우클릭 → 설정에서 바꿔요.</p>
         <div class="card">
-          <dl class="w"><dt>연결</dt><dd>우편함 폴더 · 노션 · 닷 대화 링크</dd><dt>공부</dt><dd>열품타 과목 색 · 시험 과목·날짜</dd><dt>다이너마이트</dt><dd>켜기 · 허용 시간 · 잔소리 간격</dd><dt>계획 카드</dt><dd>3시간마다 뜨는 시간대</dd></dl>
+          <dl class="w"><dt>연결</dt><dd>우편함 폴더 · 노션 · 닷 대화 링크</dd><dt>공부</dt><dd>열품타 과목 색 · 시험 과목·날짜</dd><dt>다이너마이트</dt><dd>켜기 · 허용 시간 · 잔소리 간격</dd><dt>계획 카드</dt><dd>3시간마다 뜨는 시간대</dd><dt>캐릭터</dt><dd>🐾 캐릭터에서 고르기 (그림이 없는 장면은 그 캐릭터의 기본 자세로)</dd></dl>
         </div>
         <div class="card">
           <div class="ct"><b>잠자기 방지</b><span class="tag">링 메뉴 · 노트북</span></div>
