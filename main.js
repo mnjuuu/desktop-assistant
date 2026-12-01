@@ -2925,7 +2925,7 @@ setInterval(async () => {
         if (target.kind === 'app') res = await runFocus(['quit', target.bundleId])
         else res = await runFocus(['close', JSON.stringify(siteWords(fg))])
       }
-      dyn.used = total - 10   // 다시 열면 10초 뒤 또 쾅
+      dyn.used = total - 30   // 다시 열면 30초 뒤 또 쾅
       dyn.on = false; dyn.prevAt = 0
       sendToRenderer('dynamite', { state: 'done', ok: !!(res && res.ok), label: target.label, item: cur.item, studying: !!cur.studying, closed: fg.autoClose !== false })
       dyn.booming = false
