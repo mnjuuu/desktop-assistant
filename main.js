@@ -9,6 +9,7 @@ const os = require('os')
 const CLAUDE_BIN = path.join(os.homedir(), '.local', 'bin', 'claude')   // 맥에 깔린 Claude Code (구독)
 const https = require('https')
 const { createOverlay: createFocusPile } = require('./focus-pile/main-overlay')
+const R = require('./rules')   // 시간·순서·이름 읽기 공통 규칙 (화면도 같은 파일을 씀)
 // 등록한 IPC 처리기를 main 안에서도 다시 부를 수 있게 모아 둠 (두기 채팅의 [웅] 실행용)
 const HANDLERS = {}
 { const h = ipcMain.handle.bind(ipcMain); ipcMain.handle = (ch, fn) => { HANDLERS[ch] = fn; return h(ch, fn) } }
@@ -258,7 +259,7 @@ function reopenWeeklyDraft() {
 }
 
 // 확정본: weekly--YYYY-Www.json → 날짜별 오전(12시 전)·낮(12–18시)·저녁(18시 이후)
-function slotOf(iso) { const h = new Date(iso).getHours(); return h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening' }
+const slotOf = R.slotOfTime   // 시간 규칙은 rules.js 한 곳
 function posMin(v) { const n = Math.round(Number(v)); return Number.isFinite(n) && n > 0 && n <= 24 * 60 ? n : null }
 function normalizePlanDay(weekId, date, raw, done, test) {
   const out = { morning: [], afternoon: [], evening: [] }
@@ -303,7 +304,7 @@ function findPlanFor(date) {
       if (!f.startsWith('weekly--') || !f.endsWith('.json')) continue
       try {
         const p = readWeeklyPlan(JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')), done)
-        if (p && p.days[date] && (!best || (p.confirmedAt || '') > (best.confirmedAt || ''))) best = p
+        if (p && p.days[date] && (!best || R.isLater(p.confirmedAt, best.confirmedAt))) best = p
       } catch {}
     }
   } catch {}
@@ -584,19 +585,9 @@ function windowRange(date, w) {
   const base = new Date(date + 'T00:00:00').getTime()
   return [base + (+m[1] * 60 + +m[2]) * 60000, base + (+m[3] * 60 + +m[4]) * 60000]
 }
-const SLOT_HOURS = { morning: [8, 12], afternoon: [12, 18], evening: [18, 23] }
+const SLOT_HOURS = R.STUDY_HOURS   // 공부에 쓰는 시간 (rules.js)
 // 못 한 일을 옮길 자리 찾기: 내일부터 6일, 원래 칸 종류 먼저 → 다른 칸. 고정 일정·이미 정한 할 일 시간과 안 겹치는 빈 시간(앞뒤 10분 여유)
-// "인공지능개론 05강 6번" → { subj, k: [5, 0, 6] } — 같은 과목 진도 순서 비교용
-function stepKeyOf(title, subject) {
-  const m = String(title || '').match(/^(.*?)\s*(\d{1,2})\s*(?:강|주차)(?:-(\d+))?\s*(\d{1,2})\s*(?:~\s*\d+\s*)?번/)
-  if (!m) return null
-  return { subj: String(subject || m[1] || '').trim(), k: [+m[2], +(m[3] || 0), +m[4]] }
-}
-function stepAfter(a, b) {   // b가 a보다 뒤 단계?
-  if (!a || !b || !a.subj || a.subj !== b.subj) return false
-  for (let i = 0; i < 3; i++) if (b.k[i] !== a.k[i]) return b.k[i] > a.k[i]
-  return false
-}
+const { stepKeyOf, stepAfter } = R   // 같은 과목 진도 순서 비교 (rules.js)
 const SLOT_SEQ = ['morning', 'afternoon', 'evening']
 function proposeMoves(today, items) {
   const busyByDay = new Map()
@@ -850,7 +841,7 @@ ipcMain.handle('plan-wrapup', (event, date) => {
 ipcMain.handle('plan-now', () => {
   const today = localDate(), h = new Date().getHours()
   const { slots } = daySlots(today)
-  const order = h < 12 ? ['morning', 'afternoon', 'evening'] : h < 18 ? ['afternoon', 'evening'] : ['evening']
+  const order = R.slotsFrom(h)
   for (const slot of order) {
     const it = (slots[slot] || []).find(x => x.kind === 'task' && !x.done && x.status !== 'moved')
     if (it) return { ok: true, slot, item: it, now: slot === order[0] }
@@ -860,7 +851,7 @@ ipcMain.handle('plan-now', () => {
 // ── 오늘 안 이어 하기: 지난 칸(오전·낮)에 못 한 할 일을 지금 칸에 이어 할지 한 번 묻기. 승인하면 오늘 칸만 옮김 ──
 function carryCandidate(at) {
   const now = at ? new Date(at) : new Date(), today = localDate(now), nowH = now.getHours() + now.getMinutes() / 60
-  const cur = nowH < 12 ? null : nowH < 18 ? 'afternoon' : nowH < 23 ? 'evening' : null
+  const cur = nowH < 12 ? null : R.studySlotAt(nowH)
   if (!cur) return null
   const { plan, slots } = daySlots(today)
   if (!plan) return null
@@ -885,7 +876,7 @@ setInterval(() => {
 // ── ② 낮 알림: 지금 칸을 놓치면 목표가 밀리는 할 일 하나 (칸마다 최대 한 번, [20분 뒤]면 한 번 더) ──
 function nudgeCandidate(at) {
   const now = at ? new Date(at) : new Date(), today = localDate(now), nowH = now.getHours() + now.getMinutes() / 60
-  const slot = nowH < 8 ? null : nowH < 12 ? 'morning' : nowH < 18 ? 'afternoon' : nowH < 23 ? 'evening' : null
+  const slot = R.studySlotAt(nowH)
   if (!slot) return null
   const st = loadState()
   const key = `${today}:${slot}`
@@ -948,7 +939,7 @@ function studyStartCandidate(at) {
 function studyTimeNow(at) {
   const now = at ? new Date(at) : new Date(), t = now.getTime(), today = localDate(now)
   const nowH = now.getHours() + now.getMinutes() / 60
-  const slot = nowH < 8 ? null : nowH < 12 ? 'morning' : nowH < 18 ? 'afternoon' : nowH < 23 ? 'evening' : null
+  const slot = R.studySlotAt(nowH)
   if (!slot) return null
   const { plan, slots } = daySlots(today)
   if (!plan && !dayPlanFor(today)) return null
@@ -1145,7 +1136,7 @@ function checkWeeklyPlanArrival(inboxPath = inboxDir()) {
     if (!p || !p.confirmedAt || p.test) continue
     const end = new Date(p.weekStart + 'T00:00:00'); end.setDate(end.getDate() + 7)
     if (localDate(end) <= today) continue   // 지난 주는 안 알림
-    if (seen[p.weekId] && seen[p.weekId] >= p.confirmedAt) continue
+    if (seen[p.weekId] && !R.isLater(p.confirmedAt, seen[p.weekId])) continue
     sendToRenderer('weekly-plan-arrived', { weekId: p.weekId, weekStart: p.weekStart, confirmedAt: p.confirmedAt, revised: !!seen[p.weekId], started: p.weekStart <= today })
     return
   }
@@ -1452,6 +1443,7 @@ function createWindow() {
 // 'ready' 이벤트: Electron이 완전히 로드됐을 때 발생
 app.whenReady().then(() => {
   scheduleProgressFile(5000)
+  setTimeout(archiveOldReceipts, 60000)
   createWindow()
   focusPile = createFocusPile({ getMain: () => mainWin, runYpt, notice: text => sendToRenderer('focus-pile-notice', text) })
   startHitTestLoop()
@@ -2020,7 +2012,8 @@ function dayPlanFor(date) {
   const file = readDayPlanFile(date)
   const conf = (loadState().dayplanConfirmed || {})[date]
   if (conf && conf.snapshot) {
-    const pending = file && file.revision > conf.revision ? file : null
+    // 수정본: 번호가 더 크거나, 번호가 같거나 작아도 더 나중에 만든 다른 내용이면 (닷이 번호를 다시 1부터 써도 놓치지 않게)
+    const pending = file && (file.revision > conf.revision || (R.isLater(file.createdAt, conf.snapshot.createdAt) && JSON.stringify(file.slots) !== JSON.stringify(conf.snapshot.slots))) ? file : null
     return { ...conf.snapshot, status: 'confirmed', pendingRevision: pending ? pending.revision : null }
   }
   if (!file) return null
@@ -2030,17 +2023,7 @@ function dayPlanFor(date) {
 // 계획(주간 확정본·닷 하루 계획)은 '하려던 것', 기록(studyRecords)은 '실제로 한 번호'.
 // 번호 범위가 있는 할 일의 완료는 항상 기록에서 계산 → 화면·채팅·밤 마무리·지난날 남은 일이 같은 결과를 읽음
 // 기록 키: 과목 ID(공백 뺀 과목 이름) | 강의 자료 ID(05강 → 5강, 10주차-1 → 10w-1) → 번호별 { at, from }
-function stepRangeOf(title) {
-  const m = String(title || '').match(/(\d{1,2})\s*(강|주차(?:-\d+)?)\s*(\d{1,2})(?:\s*~\s*(\d{1,2}))?\s*번/)
-  if (m) return { unit: `${+m[1]}${m[2].replace(/^주차/, 'w')}`, a: +m[3], b: +(m[4] || m[3]) }
-  const l = String(title || '').match(/L\s*(\d{1,2}(?:\s*[·,]\s*\d{1,2})*)\s+(\d{1,2})(?:\s*~\s*(\d{1,2}))?\s*번/)   // 자연어처리 L16 2~4번, L18·19 1~4번
-  return l ? { unit: `L${l[1].replace(/\s/g, '').replace(/,/g, '·')}`, a: +l[2], b: +(l[3] || l[2]) } : null
-}
-function subjectIdOf(it) {
-  let s = String((it && it.subject) || '')
-  if (!s) { const m = String((it && it.title) || '').match(/^(.*?)\s*(?:\d{1,2}\s*(?:강|주차)|L\s*\d)/); s = m ? m[1] : '' }
-  return s.replace(/\s+/g, '')
-}
+const { stepRangeOf, subjectIdOf } = R   // 이름 읽기 규칙 (rules.js)
 function stepRef(it) {   // { sid, unit, nums } — 번호 범위가 없는 할 일(L16, 복습 등)은 null → 예전처럼 체크 여부로만 판단
   if (!it || it.kind === 'fixed' || it.kind === 'deadline') return null
   const r = stepRangeOf(it.title), sid = r && subjectIdOf(it)
@@ -3144,7 +3127,7 @@ function examScopeLines(today) {
       for (const e of (raw && Array.isArray(raw.exams) ? raw.exams : [])) {
         if (!e || !e.subject) continue
         const at = String(raw.confirmedAt || '')
-        if (!best[e.subject] || at > best[e.subject].at) best[e.subject] = { ...e, at }
+        if (!best[e.subject] || R.isLater(at, best[e.subject].at)) best[e.subject] = { ...e, at }
       }
     }
   } catch {}
@@ -3202,6 +3185,22 @@ function progressFileText() {
   lines.push(...subjectLines(today))
   return lines.join('\n') + '\n'
 }
+// receipts 정리: 두기가 쓴 영수증 중 14일 지난 건 receipts/archive/로 옮김 (지우지 않음 — 닷이 읽는 폴더만 가볍게)
+function archiveOldReceipts() {
+  const folder = loadConfig().mailboxFolder
+  if (!folder) return
+  const dir = path.join(folder, 'receipts'), arch = path.join(dir, 'archive'), cut = Date.now() - 14 * 864e5
+  let n = 0
+  try {
+    for (const f of fs.readdirSync(dir)) {
+      if (!f.startsWith('receipt--') || !f.endsWith('.json')) continue
+      const fp = path.join(dir, f)
+      try { if (fs.statSync(fp).mtimeMs < cut) { fs.mkdirSync(arch, { recursive: true }); fs.renameSync(fp, path.join(arch, f)); n++ } } catch {}
+    }
+  } catch {}
+  if (n) console.log(`영수증 ${n}개를 archive로 옮김`)
+}
+setInterval(archiveOldReceipts, 6 * 3600e3)
 var progressTimer = null, progressBuilding = false, progressAgain = false, progressLast = ''   // var: 맨 처음 저장 때도 쓸 수 있게
 function scheduleProgressFile(delay = 10000) {
   if (progressBuilding) { progressAgain = true; return }   // 만드는 중 생긴 저장(예전 체크를 기록으로 옮김 등)은 끝난 뒤 한 번 더

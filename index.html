@@ -1129,6 +1129,7 @@
   <script>
     const { ipcRenderer, webUtils } = require('electron')
     const path = require('path')
+    const RULES = require(path.join(__dirname, 'rules.js'))   // 시간·순서·이름 읽기 공통 규칙 (본체와 같은 파일)
     const fs = require('fs')
 
     const ASSETS_DIR = path.join(__dirname, 'assets')
@@ -2634,7 +2635,7 @@
 
     // 하루 계획 카드: ‹ 12/1 화 › 오늘 · 오전(12시 전)/낮(12–18시)/저녁(18시 이후). 확정본(weekly--)만 보여 줌
     let planDate = null, planData = null, planNote = ''
-    const SLOTS = [['morning', '오전 · 12시 전', 0, 12], ['afternoon', '낮 · 12–18시', 12, 18], ['evening', '저녁 · 18시 이후', 18, 24]]
+    const SLOTS = [['morning', '오전 · 12시 전'], ['afternoon', '낮 · 12–18시'], ['evening', '저녁 · 18시 이후']].map(([k, label]) => [k, label, ...RULES.SLOT_BOUNDS[k]])
     async function loadPlan(date) {
       planDate = date
       const r = await ipcRenderer.invoke('plan-day', date)
@@ -2857,7 +2858,7 @@
         return { text: it.title, at: at || '', subject: it.subject, slot: it.slot, item: it, est: it.estimatedMinutes || 0 }
       }
       const nowH = new Date().getHours()
-      const order = nowH < 12 ? ['morning', 'afternoon', 'evening'] : nowH < 18 ? ['afternoon', 'evening'] : ['evening']
+      const order = RULES.slotsFrom(nowH)
       for (const k of order) {
         const it = (pd.slots[k] || []).find(x => x.kind === 'task' && !x.done && x.status !== 'moved')
         if (it) return { text: it.title, subject: it.subject || '', slot: k, item: it, est: it.minutes || it.estimatedMinutes || 0 }
@@ -3143,11 +3144,7 @@
     // ── 옮기기: 월별 달력 → 칸 → (할 일) 권장 시간 / (수업·근로) 시작·끝 / (마감) 시각 ──
     const hmOf = (iso) => (iso ? hm(new Date(iso)) : '')
     // 같은 과목 진도 순서: "05강 6번"은 "05강 7~8번"보다 앞 칸에
-    function stepKeyOf(title, subject) {
-      const m = String(title || '').match(/^(.*?)\s*(\d{1,2})\s*(?:강|주차)(?:-(\d+))?\s*(\d{1,2})\s*(?:~\s*\d+\s*)?번/)
-      return m ? { subj: String(subject || m[1] || '').trim(), k: [+m[2], +(m[3] || 0), +m[4]] } : null
-    }
-    function stepAfter(a, b) { if (!a || !b || !a.subj || a.subj !== b.subj) return false; for (let i = 0; i < 3; i++) if (b.k[i] !== a.k[i]) return b.k[i] > a.k[i]; return false }
+    const { stepKeyOf, stepAfter } = RULES
     function orderedSlot(it, slot) {   // 보고 있는 날에 같은 과목 뒤 단계가 더 앞 칸에 있으면 그 칸으로
       const me = stepKeyOf(it.title, it.subject); if (!me || !planData) return slot
       const order = ['morning', 'afternoon', 'evening']
@@ -3200,7 +3197,7 @@
       } else if (it.kind === 'fixed') {
         times.append(tin(P.start, v => { P.start = v }, '시작'), '–', tin(P.end, v => { P.end = v }, '끝'))
       } else times.append(tin(P.at, v => { P.at = v }, '마감'), ' 마감')
-      const slotOfHM = (h) => { const n = Number((h || '0').split(':')[0]); return n < 12 ? 'morning' : n < 18 ? 'afternoon' : 'evening' }
+      const slotOfHM = (h) => RULES.slotOfHour(Number((h || '0').split(':')[0]))
       const targetSlot = it.kind === 'task' ? P.slot : slotOfHM(it.kind === 'fixed' ? P.start : P.at)
       const go = document.createElement('button'); go.className = 'mp-go'
       go.textContent = `${P.to === today ? '오늘' : md2(P.to)} ${SLOT_NAME[targetSlot]}으로 옮기기`

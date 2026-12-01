@@ -32,7 +32,7 @@ rm -f "$RES/default_app.asar"
 
 echo "3/6 두기 코드 넣기"
 mkdir -p "$RES/app/scripts" "$RES/app/node_modules"
-cp main.js index.html settings.html help.html package.json "$RES/app/"
+cp main.js rules.js index.html settings.html help.html package.json "$RES/app/"
 ditto assets "$RES/app/assets"
 ditto focus-pile "$RES/app/focus-pile"
 ditto docs "$RES/app/docs"
