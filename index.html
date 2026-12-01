@@ -2615,7 +2615,7 @@
     function openPlan(date = ymd(new Date())) {
       ipcRenderer.send('plan-card-shown')   // 직접 열어도 3시간을 다시 셈
       if (mailMode === 'notify') { showBubble('아씨, 알림부터 확인하면\n계획 보여줄게요', 3000); return }
-      planData = null
+      planData = null; planNote = ''   // 새로 열 때는 지난 안내 문구 지움
       if (mailMode) { mailMode = 'plan'; mailOpenId = null; addOpenFor = null; renderMail() }
       else openMailCard('plan', null, false)
       loadPlan(date)
@@ -4202,11 +4202,15 @@
     let imagePickerOpen = false
     let clickTimer = null
     let longPressTimer = null
+    let studyClickHinted = false
     async function handleCharacterClick() {
       if (currentNotif) return   // 우편함 카드는 줄마다 골라야 닫힘
       if (menuAnimating) return
-      if (yptStudy) {
-        showBubble(`아씨, 지금 ${yptStudy.subject} 공부 중이에욥!\n더블클릭하면 그만할 수 있고, 우클릭엔 과목 변경도 있어요`, 4000)
+      if (yptStudy) {   // 공부 중 한 번 누르기: 하루 계획 카드 열고 닫기 (모션 없이 카드만)
+        if (mailMode === 'plan') { closeMailCard(false); return }
+        if (mailMode) return   // 다른 카드가 떠 있으면 그대로
+        openPlan()
+        if (!studyClickHinted) { studyClickHinted = true; planNote = '공부는 그대로예요 · 더블클릭하면 공부를 그만할 수 있어요' }
         return
       }
       if (studySummaryEl.style.display === 'block') { hideStudySummary(); return }

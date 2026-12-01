@@ -1364,6 +1364,7 @@ ipcMain.on('show-context-menu', (event, opts = {}) => {
       menu.append(new MenuItem({ label: '🎬 허용 모드 (이번 공부만)', type: 'checkbox', checked: guardAllowSites,
         click: (item) => { guardAllowSites = item.checked; if (item.checked) guardUsage.clear(); event.sender.send('focus-allow-changed', { on: item.checked }) } }))
     }
+    menu.append(new MenuItem({ label: '📅 오늘 하루 계획', click: () => event.sender.send('plan-open', localDate()) }))
     menu.append(new MenuItem({ label: '📋 오늘 브리핑', click: showTodayBriefing }))
     menu.append(new MenuItem({ label: `🗂 보관함${archiveCount()}`, click: showArchive }))
     if (focusPile && mainWin && event.sender === mainWin.webContents) {
