@@ -1588,7 +1588,7 @@
     const PRIO = { P1: 0, P2: 1, P3: 2 }
     const dueMs = (x) => (x.dueAt ? new Date(x.dueAt).getTime() : 9e15)
     const byPriority = (a, b) => ((PRIO[a.priority] ?? 3) - (PRIO[b.priority] ?? 3)) || (dueMs(a) - dueMs(b))
-    const WEEK = ['일', '월', '화', '수', '목', '금', '토']
+    const WEEK = RULES.WEEK_KO   // rules.js
 
     function at9pm(now = new Date()) {
       const t = new Date(now); t.setHours(21, 0, 0, 0)
@@ -1631,7 +1631,7 @@
       return wrap
     }
     const PCOLOR = { P1: '#e24b4a', P2: '#ef9f27', P3: '#b4b2a9' }
-    const hm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+    const hm = (d) => RULES.hm(d)   // rules.js
     function dueShort(iso) {
       const d = new Date(iso), now = new Date()
       if (d < now) return { text: '마감 지남', urgent: true }
@@ -2071,7 +2071,7 @@
     // ── 주간 계획 ──────────────────────────────────────────
     // 일요일 21시 초안 알림: [웅] = 닷 대화·노션 탭 열기만 (메시지 보내기·확정 없음), [지금은 안 열기] = 30분/1시간/직접 고른 시각에 다시
     let weeklyDraft = null, weeklyWaiting = null, weeklySnoozeOpen = false
-    const ymd = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
+    const ymd = (d) => RULES.ymd(d)   // rules.js
     function weekRange(start) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(start || '')) return ''
       const a = new Date(start + 'T00:00:00'), b = new Date(a); b.setDate(b.getDate() + 6)
@@ -2326,7 +2326,7 @@
 
     // ── ② 낮 알림 / ③ 공부 중·멈출 때 ──
     let nudgeWaiting = null, nudge = null, pendingStudyTask = null, progressAsk = null
-    const SLOT_KO = { morning: '오전', afternoon: '낮', evening: '저녁' }
+    const SLOT_KO = RULES.SLOT_KO   // rules.js
     ipcRenderer.on('plan-nudge', (e, c) => { if (!yptStudy) { nudgeWaiting = c; showNextNotif() } })
     function cardButtons(list) {
       const btns = document.createElement('div'); btns.className = 'wkbtns'
@@ -2814,14 +2814,7 @@
     let planOpenId = null, leftOpen = false, extraOpen = false, slotsOpen = false, riskOpen = null, mustOpen = true
     let planEdit = null, planLastTap = { key: '', at: 0 }, planDrag = null
     const shortSubject = (n) => { const m = String(n).replace(/(개론|처리|회로|의 ?이해)$/, ''); return m.length >= 2 ? m : n }
-    // 긴 할 일 이름 → 과목+범위(head)와 자세한 설명(detail). "05강 8~10번 · 5강 마무리…" → head "인공지능개론 05강 8~10번"
-    function splitTitle(title, subject) {
-      const parts = String(title || '').split(/\s+·\s+/).filter(Boolean)
-      let i = parts.findIndex(x => /\d\s*번/.test(x)); if (i < 0) i = 0
-      let head = parts[i] || String(title || '')
-      if (subject && !head.includes(subject)) head = `${subject} ${head}`
-      return { head, detail: parts.filter((_, k) => k !== i).join(' · ') }
-    }
+    const splitTitle = RULES.splitTitle   // rules.js
     let dpOpenKey = null, nextOpen = false
     // 하루 계획(닷) 할 일 한 줄: ○ 체크 + 과목 점 + 과목·범위 + 칸 (자세한 설명은 눌러서)
     function dayItemRow(it) {
@@ -2945,7 +2938,7 @@
     let planCut = null, planTarget = null   // ⌘X로 잘라낸 일정, 붙여 넣을 칸
     let planItemsByKey = new Map()
     const STATUS_LABEL = { missed: '미완료', past: '지난 일정', overdue: '마감 지남' }
-    const SLOT_NAME = { morning: '오전', afternoon: '낮', evening: '저녁' }
+    const SLOT_NAME = RULES.SLOT_KO   // rules.js (SLOT_KO와 같음)
     const rowKeyOf = (it) => it.weekId + ':' + it.id
     function planRow(it) {
       const row = document.createElement('div')

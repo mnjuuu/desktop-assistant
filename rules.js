@@ -15,6 +15,21 @@ function slotsFrom(h) { return SLOT_KEYS.slice(SLOT_KEYS.indexOf(slotOfHour(h)))
 function ts(x) { const t = Date.parse(x || ''); return Number.isFinite(t) ? t : 0 }
 function isLater(a, b) { return ts(a) > ts(b) }
 
+// ── 날짜·시각 표시 ──
+const SLOT_KO = { morning: '오전', afternoon: '낮', evening: '저녁' }
+const WEEK_KO = ['일', '월', '화', '수', '목', '금', '토']
+const pad2 = (n) => String(n).padStart(2, '0')
+function ymd(d = new Date()) { return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}` }   // 이 컴퓨터 시간 기준 날짜
+function hm(x) { if (!x) return ''; const d = x instanceof Date ? x : new Date(x); return isNaN(d) ? '' : `${pad2(d.getHours())}:${pad2(d.getMinutes())}` }
+// 긴 할 일 이름 → 과목+범위(head)와 설명(detail). "05강 8~10번 · 5강 마무리…" → head "인공지능개론 05강 8~10번"
+function splitTitle(title, subject) {
+  const parts = String(title || '').split(/\s+·\s+/).filter(Boolean)
+  let i = parts.findIndex(x => /\d\s*번/.test(x)); if (i < 0) i = 0
+  let head = parts[i] || String(title || '')
+  if (subject && !head.replace(/\s+/g, '').includes(String(subject).replace(/\s+/g, ''))) head = `${subject} ${head}`
+  return { head, detail: parts.filter((_, k) => k !== i).join(' · ') }
+}
+
 // ── 할 일 이름 읽기: 과목 + 강의 자료 + 번호 ──
 // "인공지능개론 05강 7~8번" → { unit: '5강', a: 7, b: 8 } · "자연어처리 10주차-1 2~4번" → '10w-1' · "자연어처리 L16 2~4번" → 'L16'
 function stepRangeOf(title) {
@@ -75,4 +90,4 @@ function stepAfter(a, b) {   // b가 a보다 뒤 단계?
   return false
 }
 
-module.exports = { setSubjects, canonSubject, sameSubject, subjectOfTitle, unknownSubjects, SLOT_KEYS, SLOT_BOUNDS, STUDY_HOURS, slotOfHour, slotOfTime, studySlotAt, slotsFrom, ts, isLater, stepRangeOf, subjectIdOf, stepKeyOf, stepAfter }
+module.exports = { SLOT_KO, WEEK_KO, ymd, hm, splitTitle, setSubjects, canonSubject, sameSubject, subjectOfTitle, unknownSubjects, SLOT_KEYS, SLOT_BOUNDS, STUDY_HOURS, slotOfHour, slotOfTime, studySlotAt, slotsFrom, ts, isLater, stepRangeOf, subjectIdOf, stepKeyOf, stepAfter }

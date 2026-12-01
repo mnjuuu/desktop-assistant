@@ -1294,9 +1294,7 @@ ipcMain.on('plan-preview', (event, kind) => {
 })
 
 // ── 오늘 브리핑 — 로그인·잠금 해제 때 오늘 날짜 것이 있으면 하루 한 번. 아직 없으면 도착할 때까지 지켜봄 ──
-function localDate(d = new Date()) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
+function localDate(d = new Date()) { return R.ymd(d) }   // rules.js
 // 같은 할 일(taskId)의 최신 알림 — 브리핑의 챙길 일에서 미루기·완료를 같은 기록으로 남기려고 찾음
 function latestNotificationFor(inboxPath, taskId) {
   let best = null
@@ -3135,10 +3133,9 @@ app.on('window-all-closed', () => {
 
 // ── 두기 채팅: 꾹 누르기 / 메뉴 💬 ──────────────────────────
 // 두기가 가진 자료(앞뒤 계획·진도·보관함·두기 메모)만 넘겨 claude -p(구독)로 대답. 바꾸는 일은 제안만 하고 [웅]을 눌러야 실행.
-const SLOT_KO = { morning: '오전', afternoon: '낮', evening: '저녁' }
-const WK_KO = ['일', '월', '화', '수', '목', '금', '토']
+const SLOT_KO = R.SLOT_KO, WK_KO = R.WEEK_KO   // rules.js
 function memoPath() { const c = loadConfig(); return c.mailboxFolder ? path.join(c.mailboxFolder, '두기-메모.md') : null }
-function hm(x) { if (!x) return ''; const d = new Date(x); return isNaN(d) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
+function hm(x) { return R.hm(x) }   // rules.js
 let chatRefs = {}   // 대답에서 고른 할 일 번호 → 실제 항목
 // ── 진도 공유 파일 (우편함/shared/진도-현황.md) — 일반 지피티 등이 드라이브에서 읽음 ──
 // · 한 방향: 두기가 만들기만 하고 다시 읽지 않음 (다른 프로그램이 고쳐도 두기 판단엔 영향 없음)
