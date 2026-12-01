@@ -2904,7 +2904,7 @@ setInterval(async () => {
     if (!target) {
       dyn.prevAt = 0
       if (dyn.on && now - dyn.lastSeen > 20000) { dyn.on = false; sendToRenderer('dynamite', { state: 'hide' }) }
-      else if (dyn.on) sendToRenderer('dynamite', { state: 'pause', remain: Math.max(0, total - dyn.used) })
+      else if (dyn.on) sendToRenderer('dynamite', { state: 'pause', remain: Math.max(0, Math.round(total - dyn.used)) })
       return
     }
     const step = dyn.prevAt ? Math.min(15, Math.max(1, (now - dyn.prevAt) / 1000)) : 0

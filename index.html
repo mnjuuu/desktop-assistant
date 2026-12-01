@@ -3594,7 +3594,7 @@
     function dynDraw() {
       if (dynRemain == null) return
       const paused = dynEl.classList.contains('paused')
-      const sec = Math.max(0, paused ? dynRemain : Math.round(dynRemain - (Date.now() - dynRemainAt) / 1000))
+      const sec = Math.max(0, paused ? Math.round(dynRemain) : Math.round(dynRemain - (Date.now() - dynRemainAt) / 1000))
       const t = fmtMS(sec)
       if (t === dynShown) return
       dynShown = t
