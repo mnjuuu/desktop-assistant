@@ -598,6 +598,7 @@
     .pleft { border-top: 0.5px solid var(--glass-line); padding: 6px 2px 2px; }
     .pleft-h { font-size: 11px; color: #777; cursor: pointer; }
     .pleft-h:hover { color: #333; }
+    .pconflict { background: #fff4e5; border-radius: 6px; padding: 4px 6px; margin-bottom: 4px; }
     .plrow { display: flex; align-items: baseline; gap: 8px; padding: 3px 0; font-size: 12px; }
     .plwhen { flex: none; width: 70px; font-size: 10.5px; color: #999; }
     .plmove { flex: none; padding: 1px 8px; border-radius: 99px; border: 0.5px solid rgba(0,0,0,.18); background: rgba(255,255,255,.6); font-size: 10.5px; color: #444; cursor: pointer; font-family: var(--font); }
@@ -2324,6 +2325,17 @@
     }
     function renderNudge() {
       const c = nudge, it = c.item
+      if (c.kind === 'carry') {   // 오늘 안 이어 하기: 승인하면 오늘 칸만 옮김, 아니면 밤에 닷에게 넘김
+        setMailHead(`아씨, ${SLOT_KO[c.fromSlot]}에 못 한 게 있어요.\n${SLOT_KO[c.toSlot]}에 이어 할까요?`)
+        for (const x of c.items) { const r = document.createElement('div'); r.className = 'mline'; r.style.paddingLeft = '12px'; r.textContent = `· ${x.shown}`; mailList.appendChild(r) }
+        cardButtons([
+          ['그대로', () => { closeMailCard(false); showBubble('아씨, 밤에 남은 건 닷에게 넘길게요', 2800) }],
+          [`${SLOT_KO[c.toSlot]}에 이어 하기`, async () => {
+            for (const x of c.items) await ipcRenderer.invoke('plan-move', { ...x, date: c.date, fromSlot: x.slot, to: c.date, slot: c.toSlot, window: '', reason: 'carry' })
+            closeMailCard(false); showBubble(`아씨, ${SLOT_KO[c.toSlot]}으로 옮겨뒀어요. 한 번호는 그대로예요`, 2800)
+          }, true]])
+        return
+      }
       if (c.kind === 'start' && c.exam) {   // ⑤ 시험 주간: 시작하자마자, [30분만 할게]
         const dd = c.exam.dday === 0 ? 'D-day' : `D-${c.exam.dday}`
         setMailHead(`아씨, ${c.exam.subject} 시험 ${dd}예요!\n${SLOT_KO[c.slot]} 공부할 시간이에요.\n${it.title}부터 할까요?`)
@@ -2522,53 +2534,35 @@
             e.stopPropagation()
             await ipcRenderer.invoke('plan-part', { item: { ...c.item, restTitle: c.title }, nums: c.nums, did })
             w.answered = { ...(w.answered || {}), [c.item.weekId + ':' + c.item.id]: did ? 'did' : 'left' }
-            showBubble(did ? '아씨, 했다고 기록해뒀어요' : '아씨, 닷한테 남았다고 전할게요', 2200); renderMail()
+            showBubble(did ? '아씨, 했다고 기록해뒀어요' : '아씨, 닷한테 남았다고 전할게요', 2200)
+            try { const nr = await ipcRenderer.invoke('plan-wrapup', w.date); Object.assign(w, { handoff: nr.handoff, done: nr.done, total: nr.total }) } catch {}
+            renderMail()
           }
           const b1 = document.createElement('button'); b1.className = 'plmove'; b1.textContent = '했어요'; b1.addEventListener('click', ans(true))
           const b2 = document.createElement('button'); b2.className = 'plmove'; b2.textContent = '아직'; b2.addEventListener('click', ans(false))
           row.append(t, b1, b2); mailList.appendChild(row)
         }
       }
-      const props = w.proposals || []
-      if (!props.length && !checks.length) {
-        const n = document.createElement('div'); n.className = 'pnone'; n.textContent = !w.total ? '내일 계획은 달력 아이콘에서 볼 수 있어요' : w.done >= w.total ? '다 했어욥! 푹 쉬어요' : '남은 건 닷이 내일 계획에 반영해 줄 거예요'
+      const hand = w.handoff || []
+      if (!hand.length && !checks.length) {
+        const n = document.createElement('div'); n.className = 'pnone'; n.textContent = !w.total ? '내일 계획은 달력 아이콘에서 볼 수 있어요' : w.done >= w.total ? '다 했어욥! 푹 쉬어요' : '남은 건 이미 다음 계획에 들어가 있어요'
         mailList.appendChild(n)
-      } else if (props.length) {
-        const h = document.createElement('div'); h.className = 'msec'; h.textContent = '못 한 일 → 이렇게 옮길까요?'
+      } else if (hand.length) {
+        const h = document.createElement('div'); h.className = 'msec'; h.textContent = '남은 건 닷에게 넘겼어요'
         mailList.appendChild(h)
-        for (const p of props) {
-          const key = p.item.weekId + ':' + p.item.id
-          const row = document.createElement('label'); row.className = 'wurow'
-          const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = w.pick.has(key); cb.disabled = !p.to
-          cb.addEventListener('change', () => { if (cb.checked) w.pick.add(key); else w.pick.delete(key); renderMail() })
-          const t = document.createElement('span'); t.className = 'wutitle'; t.textContent = p.item.title
-          const to = document.createElement('span'); to.className = 'wuto'
-          if (p.to) { const d = new Date(p.to + 'T00:00:00'); const k = Math.round((d - new Date(new Date().toDateString())) / 864e5)
-            to.textContent = `→ ${k === 1 ? '내일' : `${d.getMonth() + 1}/${d.getDate()} ${WEEK[d.getDay()]}`} ${({ morning: '오전', afternoon: '낮', evening: '저녁' })[p.slot]} ${p.window}` }
-          else to.textContent = '→ 6일 안에 빈 시간이 없어요'
-          row.append(cb, t, to)
-          mailList.appendChild(row)
+        for (const x of hand) {
+          const row = document.createElement('div'); row.className = 'wurow'
+          const t = document.createElement('span'); t.className = 'wutitle'; t.textContent = x.remainingTitle
+          const to = document.createElement('span'); to.className = 'wuto'; to.textContent = x.unconfirmed ? '했는지 확인 전' : x.remainingMinutes ? `약 ${minLabel(x.remainingMinutes)}` : ''
+          row.append(t, to); mailList.appendChild(row)
         }
+        const n = document.createElement('div'); n.className = 'mline'; n.style.marginTop = '4px'; n.textContent = '내일 자리는 닷이 정해요. 그 전까지는 하루 계획의 미배정에 있어요'
+        mailList.appendChild(n)
       }
       const btns = document.createElement('div'); btns.className = 'wkbtns'
-      const keep = document.createElement('button'); keep.className = 'acancel'; keep.textContent = props.length ? '그대로 두기' : '닫기'
+      const keep = document.createElement('button'); keep.className = 'acancel'; keep.textContent = '닫기'
       keep.addEventListener('click', (e) => { e.stopPropagation(); closeMailCard(false) })
       btns.appendChild(keep)
-      const n = props.filter(p => p.to && w.pick.has(p.item.weekId + ':' + p.item.id)).length
-      if (n) {
-        const go = document.createElement('button'); go.className = 'asave'; go.textContent = `옮기기 (${n})`
-        go.addEventListener('click', async (e) => {
-          e.stopPropagation()
-          go.disabled = true
-          for (const p of props) {
-            if (!p.to || !w.pick.has(p.item.weekId + ':' + p.item.id)) continue
-            await ipcRenderer.invoke('plan-move', { ...p.item, date: p.item.date, fromSlot: p.item.slot, to: p.to, slot: p.slot, window: p.window })
-          }
-          closeMailCard(false)
-          showBubble(`아씨, ${n}개 옮겨뒀어욥! 내일 봐요`, 3000)
-        })
-        btns.appendChild(go)
-      }
       mailList.appendChild(btns)
     }
 
@@ -2603,7 +2597,7 @@
       const g = document.createElement('div'); g.className = 'rfgoal' + (r.lateMin > 0 ? ' short' : '')
       g.textContent = r.lateMin > 0 ? `${r.goal.title} · ${dayLabel(r.goal.targetDate)} · 약 ${minLabel(r.lateMin)} 부족 (${r.lateUntil}까지 밀려욥)` : `${r.goal.title} · ${dayLabel(r.goal.targetDate)} · 목표는 그대로예요`
       mailList.appendChild(g)
-      if (r.others > 0) { const o = document.createElement('div'); o.className = 'mline'; o.style.marginTop = '4px'; o.textContent = `다른 못 한 일 ${r.others}개는 하루 계획의 '지난날 남은 일'에 있어요`; mailList.appendChild(o) }
+      if (r.others > 0) { const o = document.createElement('div'); o.className = 'mline'; o.style.marginTop = '4px'; o.textContent = `다른 못 한 일 ${r.others}개는 하루 계획의 '미배정'에 있어요`; mailList.appendChild(o) }
       const reload = async () => { const nr = await ipcRenderer.invoke('plan-wrapup', w.date); wrapup = { ...wrapup, ...nr }; renderMail() }
       const apply = async () => { await ipcRenderer.invoke('plan-reflow-apply', r); closeMailCard(false); showBubble('아씨, 옮겨뒀어욥! 내일 봐요', 3000) }
       const unassign = async () => { await ipcRenderer.invoke('plan-unassign', x); closeMailCard(false); showBubble('아씨, 미배정에 뒀어요. 일요일에 닷이랑 다시 봐요', 3200) }
@@ -2678,6 +2672,16 @@
         mailList.appendChild(n)
         return
       }
+      for (const c of planData.conflicts || []) {   // 닷 새 계획 ↔ 내가 더 나중에 옮긴 일정이 다를 때만
+        const where = (x) => { const dd = new Date(x.date + 'T00:00:00'); return `${dd.getMonth() + 1}/${dd.getDate()} ${SLOT_NAME[x.slot] || ''}` }
+        const row = document.createElement('div'); row.className = 'plrow pconflict'
+        const t = document.createElement('span'); t.className = 'ptitle'; t.style.flex = '1'
+        t.textContent = `'${c.title}' 닷 새 계획은 ${where(c.plan)}, 내가 옮긴 건 ${where(c.mine)}`
+        const go = (keep) => async (e) => { e.stopPropagation(); await ipcRenderer.invoke('plan-conflict', { key: c.key, keep }); showBubble(keep === 'plan' ? '아씨, 닷 계획대로 둘게요' : '아씨, 옮긴 대로 두고 닷에게 알렸어요', 2500); loadPlan(planDate) }
+        const b1 = document.createElement('button'); b1.className = 'plmove'; b1.textContent = '닷 계획대로'; b1.addEventListener('click', go('plan'))
+        const b2 = document.createElement('button'); b2.className = 'plmove'; b2.textContent = '옮긴 대로'; b2.addEventListener('click', go('mine'))
+        row.append(t, b1, b2); mailList.appendChild(row)
+      }
       planItemsByKey = new Map()
       const dp = planData.dayplan
       const isTodayPlan = planDate === today
@@ -2751,7 +2755,7 @@
         const a = document.createElement('span'); a.className = 'tapsec'
         if (dp) { a.textContent = `오전·낮·저녁 공부 시간 ${slotsOpen ? '▴' : '›'}`; a.addEventListener('click', (e) => { e.stopPropagation(); slotsOpen = !slotsOpen; renderMail() }) }
         const b = document.createElement('span'); b.className = 'tapsec'
-        if (lefts) { b.textContent = `지난날 남은 일 ${lefts.length} ${leftOpen ? '▴' : '›'}`; b.addEventListener('click', (e) => { e.stopPropagation(); leftOpen = !leftOpen; planPick = null; renderMail() }) }
+        if (lefts) { b.textContent = `미배정 ${lefts.length} ${leftOpen ? '▴' : '›'}`; b.title = '닷이 아직 다음 계획에 안 넣은 일이에요. 닷 계획에 들어가면 사라져요'; b.addEventListener('click', (e) => { e.stopPropagation(); leftOpen = !leftOpen; planPick = null; renderMail() }) }
         f.append(a, b); mailList.appendChild(f)
       }
       if (!dp || slotsOpen) {
