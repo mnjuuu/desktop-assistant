@@ -3150,9 +3150,9 @@ function progressFileText() {
   lines.push(...subjectLines(today))
   return lines.join('\n') + '\n'
 }
-var progressTimer = null, progressBuilding = false, progressLast = ''   // var: 맨 처음 저장 때도 쓸 수 있게
+var progressTimer = null, progressBuilding = false, progressAgain = false, progressLast = ''   // var: 맨 처음 저장 때도 쓸 수 있게
 function scheduleProgressFile(delay = 10000) {
-  if (progressBuilding) return   // 만드는 중 생긴 저장(예전 체크 기록 옮기기)으로 다시 부르지 않음
+  if (progressBuilding) { progressAgain = true; return }   // 만드는 중 생긴 저장(예전 체크를 기록으로 옮김 등)은 끝난 뒤 한 번 더
   clearTimeout(progressTimer)
   progressTimer = setTimeout(writeProgressFile, delay)
 }
@@ -3169,7 +3169,7 @@ function writeProgressFile() {
     fs.renameSync(path.join(dir, '.진도-현황.tmp'), fp)
     progressLast = body
   } catch (err) { console.error('진도 공유 파일 실패:', err) }
-  finally { progressBuilding = false }
+  finally { progressBuilding = false; if (progressAgain) { progressAgain = false; scheduleProgressFile(2000) } }
 }
 setInterval(() => scheduleProgressFile(0), 30 * 60 * 1000)
 async function chatContext() {
