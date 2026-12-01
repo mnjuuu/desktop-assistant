@@ -1980,11 +1980,13 @@ function dayPlanFor(date) {
 // 기록 키: 과목 ID(공백 뺀 과목 이름) | 강의 자료 ID(05강 → 5강, 10주차-1 → 10w-1) → 번호별 { at, from }
 function stepRangeOf(title) {
   const m = String(title || '').match(/(\d{1,2})\s*(강|주차(?:-\d+)?)\s*(\d{1,2})(?:\s*~\s*(\d{1,2}))?\s*번/)
-  return m ? { unit: `${+m[1]}${m[2].replace(/^주차/, 'w')}`, a: +m[3], b: +(m[4] || m[3]) } : null
+  if (m) return { unit: `${+m[1]}${m[2].replace(/^주차/, 'w')}`, a: +m[3], b: +(m[4] || m[3]) }
+  const l = String(title || '').match(/L\s*(\d{1,2}(?:\s*[·,]\s*\d{1,2})*)\s+(\d{1,2})(?:\s*~\s*(\d{1,2}))?\s*번/)   // 자연어처리 L16 2~4번, L18·19 1~4번
+  return l ? { unit: `L${l[1].replace(/\s/g, '').replace(/,/g, '·')}`, a: +l[2], b: +(l[3] || l[2]) } : null
 }
 function subjectIdOf(it) {
   let s = String((it && it.subject) || '')
-  if (!s) { const m = String((it && it.title) || '').match(/^(.*?)\s*\d{1,2}\s*(?:강|주차)/); s = m ? m[1] : '' }
+  if (!s) { const m = String((it && it.title) || '').match(/^(.*?)\s*(?:\d{1,2}\s*(?:강|주차)|L\s*\d)/); s = m ? m[1] : '' }
   return s.replace(/\s+/g, '')
 }
 function stepRef(it) {   // { sid, unit, nums } — 번호 범위가 없는 할 일(L16, 복습 등)은 null → 예전처럼 체크 여부로만 판단
@@ -2007,7 +2009,7 @@ function dropRecords(st, ref, from) {
   return changed
 }
 function rangeTitle(it, nums) {
-  const unit = String(it.title).match(/\d{1,2}\s*(?:강|주차(?:-\d+)?)/)
+  const unit = String(it.title).match(/\d{1,2}\s*(?:강|주차(?:-\d+)?)|L\s*\d{1,2}(?:\s*[·,]\s*\d{1,2})*/)
   if (!unit || !nums.length) return ''
   const run = nums.length > 1 && nums[nums.length - 1] - nums[0] === nums.length - 1
   return `${String(it.title).slice(0, unit.index).trim()} ${unit[0]} ${run ? `${nums[0]}~${nums[nums.length - 1]}` : nums.join('·')}번`
@@ -2143,8 +2145,14 @@ function subjectSummary(date) {
       const steps = Array.isArray(g.steps) ? g.steps.filter(x => typeof x === 'string') : []
       const norm = (t) => String(t || '').replace(/\s|까지/g, '')
       const last = (st.lastProgress || {})[g.subject]
-      const doneIdx = last ? steps.reduce((acc, x, i) => (norm(last.doneThrough).includes(norm(x)) ? i : acc), -1) : -1
+      const textIdx = last ? steps.reduce((acc, x, i) => (norm(last.doneThrough).includes(norm(x)) ? i : acc), -1) : -1
       const startIdx = Math.max(0, steps.indexOf(g.startFrom))
+      // 단계 완료: 번호가 있는 단계(05강 8번)는 실제 기록으로, 번호로 못 읽는 단계(L16 2번, 5장-1)만 손으로 적은 진도 글로
+      const isDone = steps.map((x, i) => { const ref = stepRef({ kind: 'task', title: `${g.subject} ${x}`, subject: g.subject }); if (ref) { const rec = recordsOf(st, ref); return ref.nums.every(n => rec[n]) } return i <= textIdx })
+      let nextIdx = steps.findIndex((x, i) => i >= startIdx && !isDone[i])
+      if (nextIdx < 0) nextIdx = steps.length
+      const doneIdx = nextIdx - 1   // 시작 지점부터 빈틈없이 끝낸 데까지
+      const doneLabel = doneIdx >= startIdx ? `${steps[doneIdx]}까지` : (last && textIdx < 0 ? last.doneThrough : null)
       const ms = (Array.isArray(g.milestones) ? g.milestones : []).filter(m => m && m.date >= date).sort((a, b) => a.date.localeCompare(b.date))[0]
         || { date: g.targetDate, through: steps[steps.length - 1], title: g.title }
       const msIdx = steps.indexOf(ms.through)
@@ -2156,10 +2164,10 @@ function subjectSummary(date) {
       const exCfg = (c.examSubjects || {})[g.subject] || {}
       const exam = exams.find(e => e.subject === g.subject) || null
       out.push({ subject: g.subject, goalId: g.goalId, goalTitle: g.title, weekId: p.weekId, steps,
-        done: last ? last.doneThrough : null, doneRange: doneIdx >= startIdx && steps[startIdx] ? `${steps[startIdx]} ~ ${steps[doneIdx]}` : (last ? last.doneThrough : null),
+        done: doneLabel, doneRange: doneIdx >= startIdx && steps[startIdx] ? `${steps[startIdx]} ~ ${steps[doneIdx]}` : doneLabel,
         milestone: { date: ms.date, through: ms.through, title: ms.title || '' }, left,
         pace: left === null ? 'unknown' : left <= 0 ? 'ahead' : doneIdx >= expected ? 'ontrack' : 'behind',
-        nextStep: doneIdx + 1 < steps.length ? steps[doneIdx + 1] : null,
+        nextStep: nextIdx < steps.length ? steps[nextIdx] : null,
         examDate: (exam && exam.examDate) || exCfg.examDate || '', examName: (exam && exam.examName) || exCfg.examName || '',
         phases: exam && Array.isArray(exam.phases) ? exam.phases.map(ph => ({ title: str(ph.title, 30), start: ph.start, end: ph.end, goalId: ph.goalId || '' })) : [] })
     }
