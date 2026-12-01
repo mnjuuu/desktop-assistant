@@ -1,1 +1,29 @@
-{"motions":[{"id":"A2","durationsMs":[3300,75,90,75]}]}
+{
+  "motions": [
+    {
+      "id": "A2",
+      "durationsMs": [
+        3300,
+        75,
+        90,
+        75
+      ]
+    },
+    {
+      "id": "B2",
+      "durationsMs": [
+        250,
+        160,
+        200,
+        240
+      ],
+      "dynamicPaper": null
+    },
+    {
+      "id": "C2",
+      "durationsMs": [
+        1100
+      ]
+    }
+  ]
+}
