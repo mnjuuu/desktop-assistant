@@ -2059,8 +2059,8 @@ const { stepRangeOf, subjectIdOf } = R   // 이름 읽기 규칙 (rules.js)
 function stepRef(it) {   // { sid, unit, nums } — 번호 범위가 없는 할 일(L16, 복습 등)은 null → 예전처럼 체크 여부로만 판단
   if (!it || it.kind === 'fixed' || it.kind === 'deadline') return null
   const r = stepRangeOf(it.title), sid = r && subjectIdOf(it)
-  if (!r || !sid || r.b < r.a || r.b - r.a > 30) return null
-  return { sid, unit: r.unit, nums: Array.from({ length: r.b - r.a + 1 }, (_, i) => r.a + i) }
+  if (!r || !sid || !r.nums.length || r.nums.length > 40) return null
+  return { sid, unit: r.unit, nums: r.nums }   // 번호 없이 자료 통째로면 [0]
 }
 function recordsOf(st, ref) { return (st.studyRecords || {})[`${ref.sid}|${ref.unit}`] || {} }
 function addRecords(st, ref, nums, from) {
@@ -2075,11 +2075,11 @@ function dropRecords(st, ref, from) {
   for (const n of Object.keys(u)) if (u[n].from === from) { delete u[n]; changed = true }
   return changed
 }
-function rangeTitle(it, nums) {
-  const unit = String(it.title).match(/\d{1,2}\s*(?:강|주차(?:-\d+)?)|L\s*\d{1,2}(?:\s*[·,]\s*\d{1,2})*/)
-  if (!unit || !nums.length) return ''
-  const run = nums.length > 1 && nums[nums.length - 1] - nums[0] === nums.length - 1
-  return `${String(it.title).slice(0, unit.index).trim()} ${unit[0]} ${run ? `${nums[0]}~${nums[nums.length - 1]}` : nums.join('·')}번`
+function rangeTitle(it, nums) {   // "인공지능개론 05강 7~8번" + [7] → "인공지능개론 5강 7번" (단위 이름은 rules.js unitLabel)
+  const r = stepRangeOf(it.title)
+  if (!r || !nums.length) return ''
+  const pre = String(it.title).slice(0, r.start).trim() || it.subject || ''
+  return `${pre ? pre + ' ' : ''}${R.unitLabel(r.unit, nums)}`
 }
 function applyRenames(items) {
   const rn = loadState().planRenames || {}
@@ -2093,7 +2093,7 @@ function dayplanLinksFor(date, w, dp) {
   return musts.filter(x => {
     if (!x.subject || !(R.sameSubject(w.subject, x.subject) || R.subjectOfTitle(w.title) === x.subject)) return false
     const xr = stepRangeOf(x.title)
-    if (wr && xr && wr.unit === xr.unit) return xr.a <= wr.b && wr.a <= xr.b
+    if (wr && xr && wr.unit === xr.unit) return xr.nums.some(n => wr.nums.includes(n))
     return x.slot === (w.relocate || w.slot)
   })
 }
@@ -2128,7 +2128,7 @@ function resolvePlan(date, items, dp) {
     if (it.done || !ref) continue
     const lr = links.map(x => stepRangeOf(x.title))
     if (lr.some(r => !r || r.unit !== ref.unit)) continue   // 단위가 달라 비교 못 하면 물어볼 번호도 못 정함
-    const planned = new Set(lr.flatMap(r => Array.from({ length: r.b - r.a + 1 }, (_, i) => r.a + i)))
+    const planned = new Set(lr.flatMap(r => r.nums))
     it.checkRest = it.restNums.filter(n => !planned.has(n))
     it.restTitle = it.checkRest.length ? rangeTitle(it, it.checkRest) : ''
   }
@@ -3178,7 +3178,7 @@ function recordLines() {   // 실제로 끝낸 번호 (계획과 별개인 기�
   try {
     const rec = Object.entries(loadState().studyRecords || {}).map(([k, u]) => [k, Object.keys(u).map(Number).sort((a, b) => a - b)]).filter(([, ns]) => ns.length)
     if (!rec.length) return []
-    return ['\n## 실제로 끝낸 번호 (기록)', ...rec.slice(-30).map(([k, ns]) => { const [sid, unit] = k.split('|'); return `- ${sid} ${unit.replace('w', '주차')} ${ns.join('·')}번` })]
+    return ['\n## 실제로 끝낸 번호 (기록)', ...rec.slice(-30).map(([k, ns]) => { const [sid, unit] = k.split('|'); return `- ${sid} ${R.unitLabel(unit, ns) + (ns.includes(0) ? ' (통째로)' : '')}` })]
   } catch { return [] }
 }
 function subjectLines(today) {

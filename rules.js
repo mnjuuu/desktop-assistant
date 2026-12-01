@@ -30,13 +30,58 @@ function splitTitle(title, subject) {
   return { head, detail: parts.filter((_, k) => k !== i).join(' · ') }
 }
 
-// ── 할 일 이름 읽기: 과목 + 강의 자료 + 번호 ──
-// "인공지능개론 05강 7~8번" → { unit: '5강', a: 7, b: 8 } · "자연어처리 10주차-1 2~4번" → '10w-1' · "자연어처리 L16 2~4번" → 'L16'
+// ── 할 일 이름 읽기: 과목 + 강의 자료(단위) + 번호 ──
+// 과목과 상관없는 일반 규칙. 단위 = 숫자 + (강·장·주차·차시·단원·과) [-부분], 또는 L숫자. 그 뒤 번호 쓰는 방식:
+//  · "05강 7~8번" → 5강 [7,8] · "10주차-1 2~4번" → 10w-1 [2,3,4] · "L18·19 1~4번" → L18·19 [1..4]
+//  · "2강 2-3~2-4" (절 번호) → 2강 [3,4]  (앞 숫자가 강 번호와 다르면 단위가 2강-앞숫자)
+//  · "5장-1·2" (장의 절) → 5장 [1,2]
+//  · 번호 없이 자료 통째로: "13주차-1 RAG", "14주차-1·2" → 그 단위 [0] (0 = 통째로)
+// 결과: { unit, nums, a, b } (a·b = 가장 작은·큰 번호)
+const UNIT_WORDS = '강|장|주차|차시|단원|과'
+const LIST = String.raw`\d{1,2}(?:\s*[·,]\s*\d{1,2})*`
+const listOf = (x) => String(x).split(/\s*[·,]\s*/).map(Number)
+const rangeOf = (a, b) => { const out = []; for (let n = +a; n <= +(b == null ? a : b) && out.length < 40; n++) out.push(n); return out }
 function stepRangeOf(title) {
-  const m = String(title || '').match(/(\d{1,2})\s*(강|주차(?:-\d+)?)\s*(\d{1,2})(?:\s*~\s*(\d{1,2}))?\s*번/)
-  if (m) return { unit: `${+m[1]}${m[2].replace(/^주차/, 'w')}`, a: +m[3], b: +(m[4] || m[3]) }
-  const l = String(title || '').match(/L\s*(\d{1,2}(?:\s*[·,]\s*\d{1,2})*)\s+(\d{1,2})(?:\s*~\s*(\d{1,2}))?\s*번/)
-  return l ? { unit: `L${l[1].replace(/\s/g, '').replace(/,/g, '·')}`, a: +l[2], b: +(l[3] || l[2]) } : null
+  const t = String(title || '')
+  const m = t.match(new RegExp(String.raw`(?:^|[^\d\w])(${LIST})\s*(${UNIT_WORDS})(?:\s*-\s*(${LIST}))?(?![가-힣])`)) || null
+  const l = !m && t.match(new RegExp(String.raw`(?:^|[^A-Za-z])L\s*(${LIST})(?![\d])`))
+  if (!m && !l) return null
+  const at = (m || l).index + (m || l)[0].length, rest = t.slice(at)
+  const word = m ? m[2] : 'L', main = m ? m[1].replace(/\s/g, '') : l[1].replace(/\s/g, ''), part = m && m[3] ? m[3].replace(/\s/g, '') : ''
+  const base = m ? `${main.split(/[·,]/).map(Number).join('·')}${word === '주차' ? 'w' : word}` : `L${main.replace(/,/g, '·')}`
+  let unit = base, nums = null
+  const bun = rest.match(/^\s*(\d{1,2})(?:\s*~\s*(\d{1,2}))?\s*번/)                       // a~b번
+  const sec = rest.match(/^\s*(\d{1,2})\s*-\s*(\d{1,2})(?:\s*~\s*(?:(\d{1,2})\s*-\s*)?(\d{1,2}))?(?![\d])/)   // A-B~A-C
+  if (bun) { unit = part ? `${base}-${part}` : base; nums = rangeOf(bun[1], bun[2]) }
+  else if (sec) { unit = (part ? `${base}-${part}` : base) + (+sec[1] === +main.split(/[·,]/)[0] ? '' : `-${+sec[1]}`); nums = rangeOf(sec[2], sec[4] || sec[2]) }
+  else if (part && word === '장') { unit = base; nums = listOf(part) }                     // 5장-1·2 = 5장의 1·2절
+  else { unit = part ? `${base}-${part}` : base; nums = [0] }                               // 번호 없음 = 통째로
+  if (!nums.length) return null
+  const pass = passOf(t)
+  if (pass) unit += `#${pass}`   // 처음 공부와 복습·문제풀이·총정리는 따로 기록 (5장-1 1회독 ≠ 5장-1 점검)
+  return { unit, nums, a: Math.min(...nums), b: Math.max(...nums), start: (m || l).index, pass }
+}
+// 다시 보는 공부인지: 이름 앞부분(' · ' 앞)에 있는 말로만 판단 — 설명에 '복습'이 들어 있어도 처음 공부로 봄
+function passOf(title) {
+  const head = String(title || '').split(/\s+·\s+/)[0]
+  if (/문제\s*풀이|기출|연습\s*문제/.test(head)) return '문제풀이'
+  if (/총\s*정리|최종\s*정리/.test(head)) return '총정리'
+  if (/점검|복습|다시\s*보기|재독|[2-9]\s*회독/.test(head)) return '복습'
+  return ''
+}
+// 기록·확인에 쓸 이름: unitLabel('10w-1', [2,3]) → "10주차-1 2~3번", ('5장', [1,2]) → "5장-1·2", ('13w-1', [0]) → "13주차-1"
+function unitLabel(unit, nums) {
+  const [u0, pass] = String(unit).split('#')
+  const label = unitLabel0(u0, nums)
+  return pass ? `${label} ${pass}` : label
+}
+function unitLabel0(unit, nums) {
+  const u = String(unit).replace(/^([\d·]+)w/, '$1주차')
+  const ns = (nums || []).filter(n => n !== 0)
+  if (!ns.length) return u
+  const run = ns.length > 1 && ns[ns.length - 1] - ns[0] === ns.length - 1
+  if (/장$/.test(u)) return `${u}-${ns.join('·')}`
+  return `${u} ${run ? `${ns[0]}~${ns[ns.length - 1]}` : ns.join('·')}번`
 }
 // ── 과목 이름: 기준은 열품타 과목 목록. 닷 자료는 읽어 들일 때 한 번 기준 이름으로 바꿈 ──
 // 순서: 띄어쓰기 빼고 같음 → 별칭(설정 subjectAliases) → 한쪽이 다른 쪽을 포함(하나로만 좁혀질 때). 못 찾으면 받은 이름 그대로(모르는 과목으로 기록)
@@ -74,14 +119,14 @@ function subjectOfTitle(title) {
 function unknownSubjects() { return [...SUBJ.unknown] }
 function subjectIdOf(it) {   // 기록 키용: 기준 과목 이름에서 띄어쓰기만 뺀 것 (과목 칸이 없으면 제목 앞부분)
   let s = String((it && it.subject) || '')
-  if (!s) { const m = String((it && it.title) || '').match(/^(.*?)\s*(?:\d{1,2}\s*(?:강|주차)|L\s*\d)/); s = m ? m[1] : '' }
+  if (!s) { const r = stepRangeOf(it && it.title); s = r ? String(it.title).slice(0, r.start).trim() : '' }
   return canonSubject(s).replace(/\s+/g, '')
 }
 // 같은 과목 진도 순서 비교용: { subj, k: [강, 부분, 번호] }
 function stepKeyOf(title, subject) {
   const r = stepRangeOf(title)
   if (!r) return null
-  const part = r.unit.match(/w-(\d+)/)
+  const part = r.unit.match(/-(\d+)/)
   return { subj: subjectIdOf({ title, subject }), k: [+r.unit.match(/\d+/)[0], part ? +part[1] : 0, r.a] }
 }
 function stepAfter(a, b) {   // b가 a보다 뒤 단계?
@@ -90,4 +135,4 @@ function stepAfter(a, b) {   // b가 a보다 뒤 단계?
   return false
 }
 
-module.exports = { SLOT_KO, WEEK_KO, ymd, hm, splitTitle, setSubjects, canonSubject, sameSubject, subjectOfTitle, unknownSubjects, SLOT_KEYS, SLOT_BOUNDS, STUDY_HOURS, slotOfHour, slotOfTime, studySlotAt, slotsFrom, ts, isLater, stepRangeOf, subjectIdOf, stepKeyOf, stepAfter }
+module.exports = { unitLabel, passOf, SLOT_KO, WEEK_KO, ymd, hm, splitTitle, setSubjects, canonSubject, sameSubject, subjectOfTitle, unknownSubjects, SLOT_KEYS, SLOT_BOUNDS, STUDY_HOURS, slotOfHour, slotOfTime, studySlotAt, slotsFrom, ts, isLater, stepRangeOf, subjectIdOf, stepKeyOf, stepAfter }
