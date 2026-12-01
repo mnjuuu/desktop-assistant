@@ -23,10 +23,44 @@ function stepRangeOf(title) {
   const l = String(title || '').match(/L\s*(\d{1,2}(?:\s*[·,]\s*\d{1,2})*)\s+(\d{1,2})(?:\s*~\s*(\d{1,2}))?\s*번/)
   return l ? { unit: `L${l[1].replace(/\s/g, '').replace(/,/g, '·')}`, a: +l[2], b: +(l[3] || l[2]) } : null
 }
-function subjectIdOf(it) {   // 공백 뺀 과목 이름 (과목 칸이 없으면 제목 앞부분)
+// ── 과목 이름: 기준은 열품타 과목 목록. 닷 자료는 읽어 들일 때 한 번 기준 이름으로 바꿈 ──
+// 순서: 띄어쓰기 빼고 같음 → 별칭(설정 subjectAliases) → 한쪽이 다른 쪽을 포함(하나로만 좁혀질 때). 못 찾으면 받은 이름 그대로(모르는 과목으로 기록)
+const SUBJ = { known: [], aliases: {}, unknown: new Set() }
+const normS = (x) => String(x || '').replace(/\s+/g, '').toLowerCase()
+function setSubjects(known, aliases) {
+  SUBJ.known = [...new Set((known || []).map(x => String(x || '').trim()).filter(Boolean))]
+  SUBJ.aliases = aliases && typeof aliases === 'object' ? aliases : {}
+}
+function canonSubject(name) {
+  const raw = String(name || '').trim(), n = normS(raw)
+  if (!n) return ''
+  const same = SUBJ.known.find(k => normS(k) === n)
+  if (same) return same
+  for (const [a, k] of Object.entries(SUBJ.aliases)) if (normS(a) === n && k) return String(k)
+  const part = SUBJ.known.filter(k => { const kn = normS(k); return kn.length >= 2 && n.length >= 2 && (n.includes(kn) || kn.includes(n)) })
+  if (part.length === 1) return part[0]
+  const seq = (w, cs) => { let i = 0; for (const ch of w) if (ch === cs[i]) i++; return i >= cs.length }   // 오픈소스 ↔ 오소응 (앞 두 글자가 차례로)
+  const sq = SUBJ.known.filter(k => k.length >= 2 && raw.length >= 2 && seq(raw, [...k].slice(0, 2)))
+  if (sq.length === 1) return sq[0]
+  if (SUBJ.known.length) SUBJ.unknown.add(raw)
+  return raw
+}
+function sameSubject(a, b) { const x = canonSubject(a); return !!x && normS(x) === normS(canonSubject(b)) }
+// 할 일 제목에서 과목 찾기: 과목 이름(또는 별칭)이 들어 있으면 가장 긴 것, 아니면 첫 낱말에 과목 앞 두 글자가 차례로 (오소응 ↔ 오픈소스)
+function subjectOfTitle(title) {
+  const t = normS(title)
+  const hit = SUBJ.known.filter(k => normS(k).length >= 2 && t.includes(normS(k))).sort((a, b) => b.length - a.length)[0]
+  if (hit) return hit
+  for (const [a, k] of Object.entries(SUBJ.aliases)) if (normS(a).length >= 2 && t.includes(normS(a)) && k) return String(k)
+  const first = String(title || '').trim().split(/\s+/)[0]
+  const seq = (w, cs) => { let i = 0; for (const ch of w) if (ch === cs[i]) i++; return i >= cs.length }
+  return SUBJ.known.find(k => k.length >= 2 && seq(first, [...k].slice(0, 2))) || ''
+}
+function unknownSubjects() { return [...SUBJ.unknown] }
+function subjectIdOf(it) {   // 기록 키용: 기준 과목 이름에서 띄어쓰기만 뺀 것 (과목 칸이 없으면 제목 앞부분)
   let s = String((it && it.subject) || '')
   if (!s) { const m = String((it && it.title) || '').match(/^(.*?)\s*(?:\d{1,2}\s*(?:강|주차)|L\s*\d)/); s = m ? m[1] : '' }
-  return s.replace(/\s+/g, '')
+  return canonSubject(s).replace(/\s+/g, '')
 }
 // 같은 과목 진도 순서 비교용: { subj, k: [강, 부분, 번호] }
 function stepKeyOf(title, subject) {
@@ -41,4 +75,4 @@ function stepAfter(a, b) {   // b가 a보다 뒤 단계?
   return false
 }
 
-module.exports = { SLOT_KEYS, SLOT_BOUNDS, STUDY_HOURS, slotOfHour, slotOfTime, studySlotAt, slotsFrom, ts, isLater, stepRangeOf, subjectIdOf, stepKeyOf, stepAfter }
+module.exports = { setSubjects, canonSubject, sameSubject, subjectOfTitle, unknownSubjects, SLOT_KEYS, SLOT_BOUNDS, STUDY_HOURS, slotOfHour, slotOfTime, studySlotAt, slotsFrom, ts, isLater, stepRangeOf, subjectIdOf, stepKeyOf, stepAfter }

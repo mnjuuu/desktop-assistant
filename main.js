@@ -10,6 +10,7 @@ const CLAUDE_BIN = path.join(os.homedir(), '.local', 'bin', 'claude')   // 맥�
 const https = require('https')
 const { createOverlay: createFocusPile } = require('./focus-pile/main-overlay')
 const R = require('./rules')   // 시간·순서·이름 읽기 공통 규칙 (화면도 같은 파일을 씀)
+const subj = (x) => R.canonSubject(str(x, 60))   // 닷 자료의 과목 이름 → 기준 과목 이름 (읽어 들일 때 한 번)
 // 등록한 IPC 처리기를 main 안에서도 다시 부를 수 있게 모아 둠 (두기 채팅의 [웅] 실행용)
 const HANDLERS = {}
 { const h = ipcMain.handle.bind(ipcMain); ipcMain.handle = (ch, fn) => { HANDLERS[ch] = fn; return h(ch, fn) } }
@@ -31,7 +32,12 @@ function loadConfig() {
 function saveConfig(c) {
   if (TEST_DIR) { const real = (() => { try { return JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8')) } catch { return {} } })(); c = { ...c, mailboxFolder: real.mailboxFolder } }
   fs.writeFileSync(CONFIG_PATH, JSON.stringify(c, null, 2))
+  refreshSubjects(c)
 }
+// 기준 과목 목록 = 열품타 과목 + 시험 설정 과목, 별칭 = 설정 subjectAliases (예: { "NLP": "자연어처리" })
+function refreshSubjects(c = loadConfig()) { R.setSubjects([...(c.yptSubjectNames || []), ...Object.keys(c.examSubjects || {})], c.subjectAliases || {}) }
+refreshSubjects()
+ipcMain.handle('subject-rules', () => { const c = loadConfig(); return { known: [...(c.yptSubjectNames || []), ...Object.keys(c.examSubjects || {})], aliases: c.subjectAliases || {} } })   // 화면도 같은 기준으로
 
 // ── 상태 파일(mailbox-state.json) 저장은 여기 한 곳에서만 ──
 // · 읽은 뒤 다른 곳이 먼저 저장했으면(오래된 사본) 통째로 덮어쓰지 않고, 내가 바꾼 칸만 최신 상태 위에 얹음 (두 단계 깊이: planDone·studyRecords 같은 칸은 항목별로)
@@ -271,7 +277,7 @@ function normalizePlanDay(weekId, date, raw, done, test) {
     return { id, kind, title, tag: str(x.tag, 40), location: str(x.location, 80), detail: str(x.detail, 300), window: str(x.suggestedWindow, 60), slot, studyOk: x.studyOk === true,
       start: validDate(x.start), end: validDate(x.end), at: validDate(x.at),
       done: !!done[`${weekId}:${id}`], weekId, date, test, notionBlockId: /^[0-9a-f]{32}$/i.test(nb) ? nb : '',
-      goalId: str(x.goalId, 60), subject: str(x.subject, 60), sequenceId: str(x.sequenceId, 60), seq: Number.isFinite(+x.seq) ? +x.seq : null,
+      goalId: str(x.goalId, 60), subject: subj(x.subject) || (kind === 'task' ? R.subjectOfTitle(title) : ''), sequenceId: str(x.sequenceId, 60), seq: Number.isFinite(+x.seq) ? +x.seq : null,
       estimatedMinutes: posMin(x.estimatedMinutes), priority: ['P1', 'P2', 'P3'].includes(x.priority) ? x.priority : null,
       dueBy: /^\d{4}-\d{2}-\d{2}/.test(x.dueBy || '') ? String(x.dueBy).slice(0, 10) : '', dueKind: ['hard', 'target'].includes(x.dueKind) ? x.dueKind : '' }
   }
@@ -289,7 +295,7 @@ function normalizePlanDay(weekId, date, raw, done, test) {
 }
 function readWeeklyPlan(raw, done) {
   if (!raw || raw.kind !== 'weekly-plan' || raw.schemaVersion !== 1 || !WEEK_RE.test(raw.weekId || '') || !raw.days || typeof raw.days !== 'object') return null
-  const goals = (Array.isArray(raw.goals) ? raw.goals : []).map(g => ({ goalId: str(g && g.goalId, 60), subject: str(g && g.subject, 60), title: str(g && g.title, 80), targetDate: /^\d{4}-\d{2}-\d{2}$/.test(g && g.targetDate || '') ? g.targetDate : '' }))
+  const goals = (Array.isArray(raw.goals) ? raw.goals : []).map(g => ({ goalId: str(g && g.goalId, 60), subject: subj(g && g.subject), title: str(g && g.title, 80), targetDate: /^\d{4}-\d{2}-\d{2}$/.test(g && g.targetDate || '') ? g.targetDate : '' }))
     .filter(g => g.goalId && g.title && g.targetDate)
   return { weekId: raw.weekId, weekStart: str(raw.weekStart, 10), confirmedAt: validDate(raw.confirmedAt), notionUrl: notionUrl(raw.notionUrl), test: raw.test === true, days: raw.days, done, goals }
 }
@@ -363,7 +369,7 @@ ipcMain.handle('plan-day', async (event, date) => {
     const slots = { morning: [], afternoon: [], evening: [] }
     for (const it of moved) slots[it.slot].push(it)
     finalizeSlots(slots)
-    return { ok: true, date, plan: { weekId: '', slots, leftovers, conflicts, notion: null, preview: false, dayplan: resolvedDayPlan(date), subjects: subjectSummary(date), goals: [] } }
+    return { ok: true, date, plan: { next: date === localDate() ? nextStudy(date) : null, weekId: '', slots, leftovers, conflicts, notion: null, preview: false, dayplan: resolvedDayPlan(date), subjects: subjectSummary(date), goals: [] } }
   }
   const preview = !!(planPreview && planPreview.weekId === p.weekId && planPreview.days[date])
   const done = preview ? Object.fromEntries(Object.keys(planPreview._done || {}).map(k => [`${p.weekId}:${k}`, true])) : p.done
@@ -379,7 +385,8 @@ ipcMain.handle('plan-day', async (event, date) => {
   const leftovers = !preview && date === localDate() ? await planLeftovers(date) : []
   const goals = preview ? [] : goalStatus(localDate()).filter(g => date <= g.targetDate)
   const dayplan = preview ? null : resolvedDayPlan(date)   // 닷 하루 계획 할 일의 완료도 같은 판정기로
-  return { ok: true, date, plan: { weekId: p.weekId, notionUrl: p.notionUrl, test: p.test, preview, slots, notion, leftovers, conflicts: preview ? [] : conflicts, goals, studySlots: studySlotsOf(p, date), dayplan, subjects: preview ? [] : subjectSummary(date) } }
+  const next = !preview && date === localDate() ? nextStudy(date) : null
+  return { ok: true, date, plan: { next, weekId: p.weekId, notionUrl: p.notionUrl, test: p.test, preview, slots, notion, leftovers, conflicts: preview ? [] : conflicts, goals, studySlots: studySlotsOf(p, date), dayplan, subjects: preview ? [] : subjectSummary(date) } }
 })
 // 지난날·이동 상태: 옮긴 건 원래 날짜에 "12/3으로 이동", 지난 날의 할 일은 미완료, 수업·근로는 지난 일정, 마감은 마감 지남
 function md(date) { const [, m, d] = date.split('-').map(Number); return `${m}/${d}` }
@@ -419,7 +426,7 @@ function finalizeSlots(slots) {
 function movedInto(date) {
   const st = loadState(), moves = st.planMoves || {}, done = st.planDone || {}
   return Object.entries(moves).filter(([, m]) => m.to === date && m.from !== date).map(([k, m]) => ({
-    ...m.item, slot: m.slot, window: m.window || '', start: m.start || m.item.start || null, end: m.end || m.item.end || null, at: m.at || m.item.at || null,
+    ...m.item, subject: subj(m.item.subject) || R.subjectOfTitle(m.item.title), slot: m.slot, window: m.window || '', start: m.start || m.item.start || null, end: m.end || m.item.end || null, at: m.at || m.item.at || null,
     movedFrom: md(m.from), done: !!done[k], status: null }))
 }
 // 오늘 기준 지난 7일의 못 한 할 일 (자동으로 옮기지 않음 — 골라서 옮김). 수업·근로·마감은 제외
@@ -838,15 +845,9 @@ ipcMain.handle('plan-wrapup', (event, date) => {
   return { ok: true, date: today, total: tasks.length, done: tasks.filter(it => it.done).length, reflow, checks, proposals: [], handoff, leftCount: left.length }
 })
 // 지금 할 일: 지금 칸(없으면 그다음 칸)의 안 한 할 일
-ipcMain.handle('plan-now', () => {
-  const today = localDate(), h = new Date().getHours()
-  const { slots } = daySlots(today)
-  const order = R.slotsFrom(h)
-  for (const slot of order) {
-    const it = (slots[slot] || []).find(x => x.kind === 'task' && !x.done && x.status !== 'moved')
-    if (it) return { ok: true, slot, item: it, now: slot === order[0] }
-  }
-  return { ok: true, item: null }
+ipcMain.handle('plan-now', () => {   // 열품타 과목 추천용 — '다음에 할 공부'와 같은 결과
+  const n = nextStudy(localDate())
+  return n ? { ok: true, slot: n.slot, item: n.item, now: n.slot === R.slotOfHour(new Date().getHours()) } : { ok: true, item: null }
 })
 // ── 오늘 안 이어 하기: 지난 칸(오전·낮)에 못 한 할 일을 지금 칸에 이어 할지 한 번 묻기. 승인하면 오늘 칸만 옮김 ──
 function carryCandidate(at) {
@@ -926,7 +927,7 @@ function studyStartCandidate(at) {
   if (!cur) return null
   const t = at ? new Date(at).getTime() : Date.now()
   const names = loadConfig().yptSubjectNames || []
-  const sj = cur.item.subject || names.find(n => String(cur.item.title || '').includes(n)) || ''
+  const sj = cur.item.subject || R.subjectOfTitle(cur.item.title) || ''
   const exam = sj ? examWeek().find(x => x.subject === sj) || null : null
   if (t < cur.start + (exam ? 0 : 5) * 60000) return null   // 시험 주간 과목이면 시작하자마자
   const st = (loadState().studyStartAsk || {})[cur.key] || {}
@@ -934,6 +935,36 @@ function studyStartCandidate(at) {
   if (st.shown && !(st.snoozeUntil && t >= new Date(st.snoozeUntil).getTime() && !st.snoozeShown)) return null
   if (st.snoozeUntil && t < new Date(st.snoozeUntil).getTime()) return null
   return { kind: 'start', key: cur.key, slot: cur.slot, item: { ...cur.item, subject: sj || cur.item.subject }, startAt: new Date(cur.start).toISOString(), exam }
+}
+// ── 지금 할 공부: '다음에 할 공부' 카드 · 공부할 시간 알림 · 열품타 추천이 모두 이 순서를 씀 ──
+// 닷 하루 계획이 있으면: 안 한 필수 계획(닷 첫 할 일 먼저, 그다음 칸 순서) → 안 한 추가 할 일. 완료는 실제 기록 판정 그대로
+// 닷 하루 계획이 없으면: 주간 할 일 중 안 한 것 (오늘이면 지금 칸부터)
+function studyQueue(date, at) {
+  const now = at ? new Date(at) : new Date(), h = now.getHours() + now.getMinutes() / 60
+  const dp = resolvedDayPlan(date)
+  const { plan, slots } = daySlots(date)
+  const list = []
+  let ftAt = ''
+  if (dp) {
+    const pick = (kind) => R.SLOT_KEYS.flatMap(k => ((dp.slots[k] || {})[kind] || []).filter(x => !x.done).map(x => ({ item: x, slot: k, must: kind === 'must' })))
+    const musts = pick('must'), ft = dp.firstTask
+    const i = ft ? musts.findIndex(m => subjectIdOf({ subject: m.item.subject, title: m.item.title }) === subjectIdOf({ subject: ft.subject }) && (!ft.slot || m.slot === ft.slot)) : -1
+    if (i >= 0) { const [m] = musts.splice(i, 1); musts.unshift(m); ftAt = (String(ft.text || '').match(/(\d{1,2}(?::\d{2})?\s*시(?:\s*\d{1,2}\s*분)?|\d{1,2}:\d{2})/) || [])[1] || ''; m.first = true }
+    list.push(...musts, ...pick('extra'))
+  }
+  const from = date === localDate(now) ? R.slotsFrom(h) : R.SLOT_KEYS
+  for (const k of R.SLOT_KEYS) for (const it of slots[k] || []) {
+    if (it.kind !== 'task' || it.done || it.superseded || it.status === 'moved') continue
+    list.push({ item: it, slot: k, weekly: true, later: from.includes(k) })
+  }
+  return { plan, dp, list, ftAt }
+}
+function nextStudy(date, at) {
+  const q = studyQueue(date, at)
+  const m = q.dp ? q.list.find(x => x.must) : q.list.find(x => x.later)
+  if (!m) return null
+  const it = m.item
+  return { text: it.title, at: m.first ? q.ftAt : '', subject: it.subject || '', slot: m.slot, item: it, est: it.minutes || it.estimatedMinutes || 0 }
 }
 // 지금이 계획한 공부할 시간인지: { key, slot, item, start } (수업·근로 중, 예비 시간, 계획 없음이면 null)
 function studyTimeNow(at) {
@@ -945,11 +976,11 @@ function studyTimeNow(at) {
   if (!plan && !dayPlanFor(today)) return null
   const fixed = Object.values(slots).flat().filter(it => it.kind === 'fixed' && !it.studyOk && it.start && it.status !== 'moved')
   if (fixed.some(it => t >= new Date(it.start).getTime() - 15 * 60000 && t <= new Date(it.end || it.start).getTime() + 15 * 60000)) return null
-  const dp = dayPlanFor(today)
-  const dpItems = dp && dp.slots[slot] ? [...dp.slots[slot].must, ...dp.slots[slot].extra].filter(x => !x.done) : []
+  const q = studyQueue(today, at)   // 카드와 같은 순서 (닷 하루 계획에서 이미 한 것은 빠짐)
   const tasks = (slots[slot] || []).filter(it => it.kind === 'task' && !it.done && it.status !== 'moved' && it.subject)
   const ss = plan ? studySlotsOf(plan, today)[slot] : null
-  const item = dpItems.find(x => x.subject) || tasks[0] || null
+  const hit = q.list.find(x => x.slot === slot && !x.weekly && x.item.subject) || q.list.find(x => x.slot === slot && x.weekly && x.item.subject)
+  const item = hit ? hit.item : null
   if (!item || (ss && ss.reserve)) return null
   const base = new Date(today + 'T00:00:00').getTime()
   let start = base + SLOT_HOURS[slot][0] * 3600000
@@ -1993,7 +2024,7 @@ function readDayPlanFile(date) {
       const text = str(x && (x.text || x.title), 200); if (!text) return null
       const nb = str(x.notionBlockId, 40).replace(/-/g, '')
       return { id: str(x.id, 120) || `${date}-${slot}-${text.slice(0, 20)}`, weekId: str(d.weekId, 20), date, slot, kind: 'task', must: kind === 'must',
-        title: text, subject: str(x.subject, 60), goalId: str(x.goalId, 60), estimatedMinutes: posMin(x.estimatedMinutes), notionBlockId: /^[0-9a-f]{32}$/i.test(nb) ? nb : '' }
+        title: text, subject: subj(x.subject) || R.subjectOfTitle(text), goalId: str(x.goalId, 60), estimatedMinutes: posMin(x.estimatedMinutes), notionBlockId: /^[0-9a-f]{32}$/i.test(nb) ? nb : '' }
     }
     const slots = {}
     for (const k of ['morning', 'afternoon', 'evening']) {
@@ -2001,7 +2032,7 @@ function readDayPlanFile(date) {
       if (!v) continue
       slots[k] = { must: (Array.isArray(v.must) ? v.must : []).map(x => item(x, k, 'must')).filter(Boolean), extra: (Array.isArray(v.extra) ? v.extra : []).map(x => item(x, k, 'extra')).filter(Boolean) }
     }
-    const ft = d.firstTask && typeof d.firstTask === 'object' ? { subject: str(d.firstTask.subject, 60), goalId: str(d.firstTask.goalId, 60), slot: ['morning', 'afternoon', 'evening'].includes(d.firstTask.slot) ? d.firstTask.slot : '', text: str(d.firstTask.text, 200) } : null
+    const ft = d.firstTask && typeof d.firstTask === 'object' ? { subject: subj(d.firstTask.subject), goalId: str(d.firstTask.goalId, 60), slot: ['morning', 'afternoon', 'evening'].includes(d.firstTask.slot) ? d.firstTask.slot : '', text: str(d.firstTask.text, 200) } : null
     const risks = (Array.isArray(d.risks) ? d.risks : []).map(r => ({ goalId: str(r.goalId, 60), milestone: str(r.milestone, 80), status: str(r.status, 20), behind: str(r.behind, 40),
       options: (Array.isArray(r.options) ? r.options : []).map(o => ({ optionId: str(o.optionId, 40), text: str(o.text, 160) })).filter(o => o.optionId && o.text) })).filter(r => r.options.length)
     return { date, weekId: str(d.weekId, 20), status: d.status === 'confirmed' ? 'confirmed' : 'proposed', revision: Number.isFinite(+d.revision) ? +d.revision : 1, createdAt: validDate(d.createdAt), firstTask: ft, slots, risks, note: str(d.note, 200) }
@@ -2012,6 +2043,9 @@ function dayPlanFor(date) {
   const file = readDayPlanFile(date)
   const conf = (loadState().dayplanConfirmed || {})[date]
   if (conf && conf.snapshot) {
+    // 예전에 확정해 둔 사본도 과목 이름은 지금 기준으로
+    for (const sl of Object.values(conf.snapshot.slots || {})) for (const x of [...(sl.must || []), ...(sl.extra || [])]) x.subject = subj(x.subject) || R.subjectOfTitle(x.title)
+    if (conf.snapshot.firstTask) conf.snapshot.firstTask.subject = subj(conf.snapshot.firstTask.subject)
     // 수정본: 번호가 더 크거나, 번호가 같거나 작아도 더 나중에 만든 다른 내용이면 (닷이 번호를 다시 1부터 써도 놓치지 않게)
     const pending = file && (file.revision > conf.revision || (R.isLater(file.createdAt, conf.snapshot.createdAt) && JSON.stringify(file.slots) !== JSON.stringify(conf.snapshot.slots))) ? file : null
     return { ...conf.snapshot, status: 'confirmed', pendingRevision: pending ? pending.revision : null }
@@ -2059,7 +2093,7 @@ function dayplanLinksFor(date, w, dp) {
   const musts = Object.entries(dp.slots || {}).flatMap(([k, v]) => (v.must || []).map(x => ({ ...x, slot: k })))
   const wr = stepRangeOf(w.title)
   return musts.filter(x => {
-    if (!x.subject || !(w.subject === x.subject || String(w.title).startsWith(x.subject))) return false
+    if (!x.subject || !(R.sameSubject(w.subject, x.subject) || R.subjectOfTitle(w.title) === x.subject)) return false
     const xr = stepRangeOf(x.title)
     if (wr && xr && wr.unit === xr.unit) return xr.a <= wr.b && wr.a <= xr.b
     return x.slot === (w.relocate || w.slot)
@@ -2173,8 +2207,8 @@ function subjectSummary(date) {
     if (!p) continue
     let raw = null
     try { raw = JSON.parse(fs.readFileSync(path.join(inboxDir(), `weekly--${p.weekId}.json`), 'utf8')) } catch {}
-    const exams = (raw && Array.isArray(raw.exams)) ? raw.exams : []
-    for (const g of (raw && raw.goals) || []) {
+    const exams = ((raw && Array.isArray(raw.exams)) ? raw.exams : []).map(e => ({ ...e, subject: subj(e.subject) }))
+    for (const g of ((raw && raw.goals) || []).map(g => ({ ...g, subject: subj(g.subject) }))) {
       if (!g.subject || seen.has(g.subject)) continue
       seen.add(g.subject)
       const steps = Array.isArray(g.steps) ? g.steps.filter(x => typeof x === 'string') : []
@@ -2231,7 +2265,7 @@ ipcMain.handle('progress-info', (event, subject) => {
     const p = findPlanFor(localDate(d))
     if (!p) continue
     const rawPlan = (() => { try { return JSON.parse(fs.readFileSync(path.join(inboxDir(), `weekly--${p.weekId}.json`), 'utf8')) } catch { return null } })()
-    for (const g of (rawPlan && rawPlan.goals) || []) if (g.subject === name && Array.isArray(g.steps)) for (const x of g.steps) if (typeof x === 'string' && !raw.includes(x)) raw.push(x)
+    for (const g of (rawPlan && rawPlan.goals) || []) if (R.sameSubject(g.subject, name) && Array.isArray(g.steps)) for (const x of g.steps) if (typeof x === 'string' && !raw.includes(x)) raw.push(x)
   }
   const last = (st.lastProgress || {})[name] || null
   return { subject: name, target: !!((c.examSubjects || {})[name] || {}).exam || goals.length > 0, steps: raw, last, goalId: goals[0] ? goals[0].goalId : null, weekId: goals[0] ? goals[0].weekId : '',
@@ -3124,7 +3158,8 @@ function examScopeLines(today) {
       if (!f.startsWith('weekly--') || !f.endsWith('.json')) continue
       let raw = null
       try { raw = JSON.parse(fs.readFileSync(path.join(inboxDir(), f), 'utf8')) } catch { continue }
-      for (const e of (raw && Array.isArray(raw.exams) ? raw.exams : [])) {
+      for (const e0 of (raw && Array.isArray(raw.exams) ? raw.exams : [])) {
+        const e = e0 && { ...e0, subject: subj(e0.subject) }
         if (!e || !e.subject) continue
         const at = String(raw.confirmedAt || '')
         if (!best[e.subject] || R.isLater(at, best[e.subject].at)) best[e.subject] = { ...e, at }
@@ -3183,6 +3218,8 @@ function progressFileText() {
     if (gs.length) { lines.push('\n## 목표 여유'); for (const g of gs) lines.push(`- ${g.title} (${g.targetDate}까지): 남은 공부 ${g.needMin}분 / 계획된 칸 ${g.capMin}분${g.shortMin ? ` · ${g.shortMin}분 모자람` : ' · 여유 있음'}`) }
   } catch {}
   lines.push(...subjectLines(today))
+  const unk = R.unknownSubjects()
+  if (unk.length) lines.push('\n## 모르는 과목 이름', `- ${unk.join(', ')} — 열품타 과목과 이름이 달라요. 닷에게 같은 이름을 써 달라고 하거나 설정 subjectAliases에 별칭을 넣어 주세요`)
   return lines.join('\n') + '\n'
 }
 // receipts 정리: 두기가 쓴 영수증 중 14일 지난 건 receipts/archive/로 옮김 (지우지 않음 — 닷이 읽는 폴더만 가볍게)
@@ -3464,7 +3501,7 @@ async function weekReport(weekId) {
   const st = loadState(), dates = []
   for (let i = 0; i < 7; i++) { const d = new Date(p.weekStart + 'T00:00:00'); d.setDate(d.getDate() + i); dates.push(localDate(d)) }
   const names = loadConfig().yptSubjectNames || []
-  const subjOf = (it) => it.subject || names.find(n => String(it.title || '').includes(n)) || ''
+  const subjOf = (it) => it.subject || R.subjectOfTitle(it.title) || ''
   const subjects = {}, days = {}
   let total = 0, done = 0, moved = 0
   const ask = st.studyStartAsk || {}

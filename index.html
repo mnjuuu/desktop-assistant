@@ -2843,28 +2843,8 @@
       if (pend) { const bar = document.createElement('span'); bar.className = 'pbar'; row.appendChild(bar); row.addEventListener('click', () => { clearTimeout(pend.timer); planPending.delete(key); renderMail() }) }
       return row
     }
-    // 다음에 할 공부: 닷 첫 할 일(아직 안 했으면) → 필수 계획 중 안 한 첫 것 → (닷 계획 없으면) 지금/다음 칸 할 일
-    function nextStudyOf(pd) {
-      const dp = pd.dayplan
-      if (dp) {
-        const order = ['morning', 'afternoon', 'evening']
-        const must = order.flatMap(k => (dp.slots[k] ? dp.slots[k].must.map(it => ({ ...it, slot: k })) : []))
-        const undone = must.filter(it => !it.done)
-        if (!undone.length) return null
-        const ft = dp.firstTask
-        const firstMust = ft ? undone.find(it => it.subject === ft.subject && (!ft.slot || it.slot === ft.slot)) : null
-        const it = firstMust || undone[0]
-        const at = firstMust && ft.text ? (String(ft.text).match(/(\d{1,2}(?::\d{2})?\s*시(?:\s*\d{1,2}\s*분)?|\d{1,2}:\d{2})/) || [])[1] : ''   // 닷 첫 할 일의 시작 시각
-        return { text: it.title, at: at || '', subject: it.subject, slot: it.slot, item: it, est: it.estimatedMinutes || 0 }
-      }
-      const nowH = new Date().getHours()
-      const order = RULES.slotsFrom(nowH)
-      for (const k of order) {
-        const it = (pd.slots[k] || []).find(x => x.kind === 'task' && !x.done && x.status !== 'moved')
-        if (it) return { text: it.title, subject: it.subject || '', slot: k, item: it, est: it.minutes || it.estimatedMinutes || 0 }
-      }
-      return null
-    }
+    // 다음에 할 공부: 본체가 정한 결과(plan-day의 next) 그대로 — 알림·열품타 추천과 같은 순서
+    function nextStudyOf(pd) { return (pd && pd.next) || null }
     // [공부 시작]: 누르는 순간 다시 확인 — 다른 공부 중 / 수업·근로·이동 중 / 칸이 지났거나 짧음 / 바로 시작
     async function startNextStudy(next) {
       const fromPlan = mailMode === 'plan' || mailMode === 'briefing'
@@ -3117,7 +3097,7 @@
         planNote = n === 'not_shared' ? '노션 연결이 없어서 이 체크는 닷이 대신 반영해요'
           : n === 'no_token' ? '노션 토큰이 없어서 이 체크는 닷이 대신 반영해요'
           : n && !['checked', 'no_block', 'preview', 'test_skip'].includes(n) ? '노션 체크 실패 — 닷이 대신 반영해요' : ''
-        if (planNote && mailMode === 'plan') renderMail()
+        if (mailMode === 'plan') loadPlan(planDate)   // 다음에 할 공부·연결된 주간 할 일 완료도 다시 받기
       }, 3000)
       planPending.set(key, { type, timer })
       planPick = null
@@ -5232,14 +5212,14 @@
       showYptPicker(null, suggest)
     }
     // 할 일 제목 → 열품타 과목: 과목 이름이 들어 있으면 그 과목, 아니면 첫 낱말에 과목 앞 두 글자가 차례로 있으면(오소응 ↔ 오픈소스)
+    // 할 일 제목 → 열품타 과목: 본체와 같은 규칙(rules.js subjectOfTitle) — 과목 이름·별칭이 들어 있으면 그 과목, 아니면 첫 낱말에 앞 두 글자가 차례로
+    let subjectAliases = {}
     function subjectForTitle(title, subjects) {
-      const t = String(title || '').replace(/\s+/g, '')
-      const hit = subjects.filter(s => t.includes(s.name.replace(/\s+/g, ''))).sort((a, b) => b.name.length - a.name.length)[0]
-      if (hit) return hit
-      const first = String(title || '').split(/\s+/)[0]
-      const seq = (word, chars) => { let i = 0; for (const ch of word) if (ch === chars[i]) i++; return i >= chars.length }
-      return subjects.find(s => s.name.length >= 2 && seq(first, [...s.name].slice(0, 2))) || null
+      if (subjects && subjects.length) RULES.setSubjects(subjects.map(s => s.name), subjectAliases)   // 지금 받은 열품타 과목 기준
+      const name = RULES.subjectOfTitle(title)
+      return (name && subjects.find(s => s.name === name)) || null
     }
+    ipcRenderer.invoke('subject-rules').then(r => { if (r) { subjectAliases = r.aliases || {}; RULES.setSubjects(r.known, subjectAliases) } }).catch(() => {})
 
     function applyYptFocus(res) {
       if (!yptStudy || res?.ok !== true || res.running !== true) return
