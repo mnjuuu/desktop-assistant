@@ -562,6 +562,10 @@
     .dpbar .asave { margin-left: auto; padding: 2px 12px; font-size: 11px; }
     .nextbox { display: flex; align-items: center; gap: 8px; padding: 8px 9px; border-radius: 10px; background: #fff; border: 0.5px solid rgba(0,0,0,.12); margin: 2px 0 4px; }
     .nexttxt { flex: 1; min-width: 0; }
+    .dppreview { margin: 6px 0 4px; padding: 8px 10px; border-radius: 10px; background: #fff; border: 0.5px dashed rgba(0,0,0,.25); font-size: 11.5px; }
+    .dppv-head { font-size: 10.5px; color: #b06b1f; margin-bottom: 4px; }
+    .dppv-line { color: #333; line-height: 1.5; }
+    .dppv-btns { display: flex; justify-content: flex-end; margin-top: 6px; }
     .pdetail { margin-top: 3px; font-size: 11px; font-weight: 400; color: #777; line-height: 1.45; white-space: normal; }
     .ptitle.open { display: block; -webkit-line-clamp: unset; overflow: visible; }
     .nextk { font-size: 10px; color: #999; }
@@ -2563,7 +2567,7 @@
             e.stopPropagation()
             const pr = await ipcRenderer.invoke('plan-part', { item: { ...c.item, restTitle: c.title }, nums: c.nums, did }).catch(() => null)
             w.answered = { ...(w.answered || {}), [c.item.weekId + ':' + c.item.id]: did ? 'did' : 'left' }
-            showBubble(!pr || !pr.ok ? '아씨, 기록을 못 했어요' : did ? '아씨, 했다고 기록해뒀어요' : pr.sent ? '아씨, 닷한테 남았다고 전할게요' : '아씨, 닷에게 못 전했어요.\n우편함 폴더를 확인해 주세요', 2600)
+            showBubble(!pr || !pr.ok ? '아씨, 기록을 못 했어요' : did ? '아씨, 했다고 기록해뒀어요' : pr.sent ? '아씨, 남은 일로 표시했어요' : '아씨, 우편함에 못 남겼어요.\n우편함 폴더를 확인해 주세요', 2600)
             try { const nr = await ipcRenderer.invoke('plan-wrapup', w.date); Object.assign(w, { handoff: nr.handoff, handoffSent: nr.handoffSent, done: nr.done, total: nr.total }) } catch {}
             renderMail()
           }
@@ -2577,7 +2581,7 @@
         const n = document.createElement('div'); n.className = 'pnone'; n.textContent = !w.total ? '내일 계획은 달력 아이콘에서 볼 수 있어요' : w.done >= w.total ? '다 했어욥! 푹 쉬어요' : '남은 건 이미 다음 계획에 들어가 있어요'
         mailList.appendChild(n)
       } else if (hand.length) {
-        const h = document.createElement('div'); h.className = 'msec'; h.textContent = w.handoffSent === false ? '남은 건 아직 닷에게 못 넘겼어요 (우편함 폴더를 확인해 주세요)' : '남은 건 닷에게 넘겼어요'
+        const h = document.createElement('div'); h.className = 'msec'; h.textContent = w.handoffSent === false ? '남은 일을 아직 우편함에 넣지 못했어요' : '남은 일을 두기 우편함에 넣었어요'
         mailList.appendChild(h)
         for (const x of hand) {
           const row = document.createElement('div'); row.className = 'wurow wuplain'
@@ -2585,7 +2589,7 @@
           const to = document.createElement('span'); to.className = 'wuto'; to.textContent = x.unconfirmed ? '했는지 확인 전' : x.remainingMinutes ? `약 ${minLabel(x.remainingMinutes)}` : ''
           row.append(t, to); mailList.appendChild(row)
         }
-        const n = document.createElement('div'); n.className = 'mline'; n.style.marginTop = '4px'; n.textContent = '내일 자리는 닷이 정해요. 그 전까지는 하루 계획의 미배정에 있어요'
+        const n = document.createElement('div'); n.className = 'mline'; n.style.marginTop = '4px'; n.textContent = w.handoffSent === false ? '우편함 폴더를 확인하고 밤 마무리를 다시 열어 주세요' : '내일 자리는 닷이 정해요. 그 전까지는 하루 계획의 미배정에 있어요'
         mailList.appendChild(n)
       }
       const btns = document.createElement('div'); btns.className = 'wkbtns'
@@ -2620,7 +2624,7 @@
     function openPlan(date = ymd(new Date())) {
       ipcRenderer.send('plan-card-shown')   // 직접 열어도 3시간을 다시 셈
       if (mailMode === 'notify') { showBubble('아씨, 알림부터 확인하면\n계획 보여줄게요', 3000); return }
-      planData = null; planNote = ''   // 새로 열 때는 지난 안내 문구 지움
+      planData = null; planNote = ''; dpPreviewOpen = false   // 새로 열 때는 지난 안내 문구·수정 제안 펼침 지움
       if (mailMode) { mailMode = 'plan'; mailOpenId = null; addOpenFor = null; renderMail() }
       else openMailCard('plan', null, false)
       loadPlan(date)
@@ -2647,15 +2651,32 @@
       const dpH = planData && planData.dayplan
       if (dpH) {   // 닷 제안 [확정] / 확정됨 / 수정 제안 [확정]
         const tag = document.createElement('span'); tag.className = 'dptag'
-        if (dpH.status === 'proposed' || dpH.pendingRevision) {
-          tag.append(dpH.pendingRevision ? '수정 제안' : '닷 제안')
-          const cf = btn('dpconfirm', '확정', async () => {   // 화면에서 본 수정본만 확정 — 실패하면 확정했다고 하지 않음
-            const r = await ipcRenderer.invoke('dayplan-confirm', { date: planDate, useRevision: dpH.pendingRevision || dpH.revision }).catch(() => null)
-            showBubble(!r || !r.ok ? (r && r.reason === 'changed' ? '아씨, 그사이 닷 새 수정본이 왔어요.\n다시 보고 확정해 주세요' : '아씨, 확정을 못 했어요.\n하루 계획 파일을 못 찾았어요')
-              : r.sent ? '아씨, 이 계획으로 확정했어욥!' : '아씨, 확정은 했는데 닷에게는 못 알렸어요.\n우편함 폴더를 확인해 주세요', 3200)
-            loadPlan(planDate)
+        if (dpH.status === 'proposed' || dpH.pendingRevision != null) {
+          tag.append(dpH.pendingRevision != null ? '수정 제안' : '닷 제안')
+          const date = planDate
+          const cf = btn('dpconfirm', '확정', async () => {   // 화면에서 본 수정본(번호+작성 시각)만 확정 — 실패하면 확정했다고 하지 않음
+            cf.disabled = true
+            const pend = dpH.pendingRevision != null
+            const r = await ipcRenderer.invoke('dayplan-confirm', { date, useRevision: pend ? dpH.pendingRevision : dpH.revision, useCreatedAt: pend ? (dpH.pendingPlan && dpH.pendingPlan.createdAt) : dpH.createdAt }).catch(() => null)
+            showBubble(!r || !r.ok ? (r && r.reason === 'changed' ? '아씨, 그사이 닷 새 수정본이 왔어요.\n다시 보고 확정해 주세요' : r && r.reason === 'save' ? '아씨, 두기에 저장을 못 해서 확정 못 했어요' : '아씨, 확정을 못 했어요.\n하루 계획 파일을 못 찾았어요')
+              : r.sent ? '아씨, 이 계획으로 확정했어욥!' : '아씨, 확정은 했는데 우편함에는 못 남겼어요.\n우편함 폴더를 확인해 주세요', 3200)
+            cf.disabled = false
+            if (planDate === date) loadPlan(date)
           })
-          tag.appendChild(cf)
+          if (dpH.pendingPlan) {   // 수정 제안은 새 내용을 먼저 펼쳐 보고 그 안에서 확정 (안 본 내용을 확정하지 않게)
+            const preview = document.createElement('div'); preview.className = 'dppreview'; preview.hidden = !dpPreviewOpen
+            const head = document.createElement('div'); head.className = 'dppv-head'; head.textContent = '수정 제안 · 아직 적용 안 됐어요'
+            preview.appendChild(head)
+            for (const [slot, label] of [['morning', '오전'], ['afternoon', '낮'], ['evening', '저녁']]) {
+              const g = dpH.pendingPlan.slots[slot] || {}
+              for (const [k, kind] of [['must', '필수'], ['extra', '여유 되면']]) for (const x of g[k] || []) {
+                const line = document.createElement('div'); line.className = 'dppv-line'; line.textContent = `${label} · ${kind} · ${splitTitle(x.title, x.subject).head}`; preview.appendChild(line)
+              }
+            }
+            const row = document.createElement('div'); row.className = 'dppv-btns'; row.appendChild(cf); preview.appendChild(row)
+            mailList.appendChild(preview)
+            tag.appendChild(btn('dpconfirm', dpPreviewOpen ? '닫기' : '내용 보기', () => { dpPreviewOpen = !dpPreviewOpen; renderMail() }))
+          } else tag.appendChild(cf)
         } else tag.append('확정됨')
         mailHead.appendChild(tag)
       }
@@ -2815,7 +2836,7 @@
     }
     const shortSubject = (n) => { const m = String(n).replace(/(개론|처리|회로|의 ?이해)$/, ''); return m.length >= 2 ? m : n }
     const splitTitle = RULES.splitTitle   // rules.js
-    let dpOpenKey = null, nextOpen = false
+    let dpOpenKey = null, nextOpen = false, dpPreviewOpen = false
     // 하루 계획(닷) 할 일 한 줄: ○ 체크 + 과목 점 + 과목·범위 + 칸 (자세한 설명은 눌러서)
     function dayItemRow(it) {
       const row = document.createElement('div'); row.className = 'pit' + (it.done ? ' done' : '')

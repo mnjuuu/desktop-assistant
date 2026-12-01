@@ -32,10 +32,11 @@ test('하루 계획 [확정]은 화면에서 본 수정본만 확정한다 (그�
   const shown = (await D.invoke('plan-day', D1)).plan.dayplan
   assert.equal(shown.revision, 2)
   D.writeInbox(`dayplan--${D1}.json`, dayplan(3, iso(-1), '인공지능개론 05강 9~10번'))   // 누르기 직전에 닷 새 수정본 도착
-  const r = await D.invoke('dayplan-confirm', { date: D1, useRevision: shown.revision })
+  const r = await D.invoke('dayplan-confirm', { date: D1, useRevision: shown.revision, useCreatedAt: shown.createdAt })
   assert.equal(r.ok, false, '본 적 없는 수정본(3)을 확정하면 안 됨')
   assert.notEqual(D.dayPlanFor(D1).status, 'confirmed')
-  const r2 = await D.invoke('dayplan-confirm', { date: D1, useRevision: 3 })   // 새로 보고 누르면 확정
+  const seen = (await D.invoke('plan-day', D1)).plan.dayplan
+  const r2 = await D.invoke('dayplan-confirm', { date: D1, useRevision: seen.revision, useCreatedAt: seen.createdAt })   // 새로 보고 누르면 확정
   assert.equal(r2.ok, true)
   assert.equal(D.dayPlanFor(D1).revision, 3)
 })
@@ -43,8 +44,9 @@ test('하루 계획 [확정]은 화면에서 본 수정본만 확정한다 (그�
 test('확정한 하루 계획은 닷 새 수정본이 와도 바로 바뀌지 않고 수정 제안으로만 뜬다', async () => {
   D.reset()
   D.writeInbox(`weekly--${WEEK}.json`, weekly(iso(-120)))
-  D.writeInbox(`dayplan--${D1}.json`, dayplan(2, iso(-60)))
-  assert.equal((await D.invoke('dayplan-confirm', { date: D1, useRevision: 2 })).ok, true)
+  const dpCreated = iso(-60)
+  D.writeInbox(`dayplan--${D1}.json`, dayplan(2, dpCreated))
+  assert.equal((await D.invoke('dayplan-confirm', { date: D1, useRevision: 2, useCreatedAt: dpCreated })).ok, true)
   D.writeInbox(`dayplan--${D1}.json`, dayplan(3, iso(-1), '인공지능개론 05강 9~10번'))
   const dp = (await D.invoke('plan-day', D1)).plan.dayplan
   assert.equal(dp.revision, 2)
@@ -94,8 +96,9 @@ test('새 주간 확정본이 와도 체크·이름 바꾸기·당일 이동(더
 test('오늘 체크 → 밤 넘기기에는 남은 번호만, 이미 한 번호는 다음 날 계획에서도 완료', async () => {
   D.reset()
   D.writeInbox(`weekly--${WEEK}.json`, weekly(iso(-120)))
-  D.writeInbox(`dayplan--${D1}.json`, dayplan(1, iso(-60)))
-  await D.invoke('dayplan-confirm', { date: D1, useRevision: 1 })
+  const dpCreated = iso(-60)
+  D.writeInbox(`dayplan--${D1}.json`, dayplan(1, dpCreated))
+  await D.invoke('dayplan-confirm', { date: D1, useRevision: 1, useCreatedAt: dpCreated })
   const must = (await D.invoke('plan-day', D1)).plan.dayplan.slots.morning.must[0]
   await D.invoke('plan-check', { ...must, date: D1 })                       // 8~10번 끝
   const w = await D.invoke('plan-wrapup', D1)
@@ -109,7 +112,8 @@ test('오늘 체크 → 밤 넘기기에는 남은 번호만, 이미 한 번호�
 test('영수증을 못 썼으면 닷에게 보냈다고 하지 않는다 (sent: false)', async () => {
   D.reset()
   D.writeInbox(`weekly--${WEEK}.json`, weekly(iso(-120)))
-  D.writeInbox(`dayplan--${D1}.json`, dayplan(1, iso(-60)))
+  const dpCreated = iso(-60)
+  D.writeInbox(`dayplan--${D1}.json`, dayplan(1, dpCreated))
   const r = await D.invoke('plan-day', D1)
   D.breakReceipts()
   const mv = await D.invoke('plan-move', { ...find(r, 'w-ai-0'), date: D1, fromSlot: 'evening', to: D1, slot: 'afternoon', window: '' })
@@ -118,7 +122,7 @@ test('영수증을 못 썼으면 닷에게 보냈다고 하지 않는다 (sent: 
   assert.equal(rn.ok, true); assert.equal(rn.sent, false, '이름 바꾸기')
   const ck = await D.invoke('plan-check', { ...find(r, 'w-ai-0'), date: D1 })
   assert.equal(ck.ok, true); assert.equal(ck.sent, false, '체크')
-  const cf = await D.invoke('dayplan-confirm', { date: D1, useRevision: 1 })
+  const cf = await D.invoke('dayplan-confirm', { date: D1, useRevision: 1, useCreatedAt: dpCreated })
   assert.equal(cf.ok, true); assert.equal(cf.sent, false, '하루 계획 확정')
   D.fixReceipts()
   const mv2 = await D.invoke('plan-move', { ...find(r, 'w-ai-0'), date: D1, fromSlot: 'afternoon', to: D1, slot: 'evening', window: '' })
@@ -135,4 +139,58 @@ test('밤 넘기기를 못 썼으면 다음 번에 다시 쓴다 (못 쓴 걸 �
   const w2 = await D.invoke('plan-wrapup', D1)
   assert.equal(w2.handoffSent, true)
   assert.equal(D.receipts().filter(x => x.action === 'plan-handoff').length, 1)
+})
+
+// ── 닷 패치(두기-계획-점검-패치)에서 옮긴 상황들 ──
+test('닷이 수정본 번호를 다시 써도(번호 같고 내용·작성 시각 다름) 본 적 없는 내용을 확정하지 않고, 확정 전 새 내용을 볼 수 있다', async () => {
+  D.reset()
+  D.writeInbox(`weekly--${WEEK}.json`, weekly(iso(-120)))
+  const c1 = iso(-60)
+  D.writeInbox(`dayplan--${D1}.json`, dayplan(1, c1))
+  assert.equal((await D.invoke('dayplan-confirm', { date: D1, useRevision: 1, useCreatedAt: c1 })).ok, true)
+  const c2 = iso(-5)
+  D.writeInbox(`dayplan--${D1}.json`, dayplan(1, c2, '인공지능개론 06강 1~2번'))
+  const dp = (await D.invoke('plan-day', D1)).plan.dayplan
+  assert.match(dp.slots.morning.must[0].title, /05강 8~10번/, '확정본은 그대로')
+  assert.ok(dp.pendingPlan, '수정 제안 내용을 확정 전에 볼 수 있어야 함')
+  assert.match(dp.pendingPlan.slots.morning.must[0].title, /06강 1~2번/)
+  assert.equal((await D.invoke('dayplan-confirm', { date: D1, useRevision: 1, useCreatedAt: c1 })).ok, false, '옛 작성 시각으로는 새 내용을 확정 못 함')
+  assert.equal((await D.invoke('dayplan-confirm', { date: D1, useRevision: dp.pendingRevision, useCreatedAt: dp.pendingPlan.createdAt })).ok, true)
+  assert.match(D.dayPlanFor(D1).slots.morning.must[0].title, /06강 1~2번/)
+})
+
+test('상태 저장이 실패하면 확정했다고 하지 않고 영수증도 안 쓴다', async () => {
+  D.reset()
+  const c1 = iso(-60)
+  D.writeInbox(`dayplan--${D1}.json`, dayplan(1, c1))
+  const fs = require('fs'), path = require('path'), sp = path.join(D.dir, 'mailbox-state.json')
+  fs.rmSync(sp, { force: true }); fs.mkdirSync(sp)          // 상태 파일 자리에 폴더 → 저장 실패
+  try {
+    const r = await D.invoke('dayplan-confirm', { date: D1, useRevision: 1, useCreatedAt: c1 })
+    assert.equal(r.ok, false)
+    assert.equal(D.receipts().filter(x => x.action === 'dayplan-confirm').length, 0)
+  } finally { fs.rmSync(sp, { recursive: true, force: true }); fs.writeFileSync(sp, '{}') }
+})
+
+test('밤 넘기기 파일이 없어졌으면(같은 내용이어도) 다시 쓴다', async () => {
+  D.reset()
+  D.writeInbox(`weekly--${WEEK}.json`, weekly(iso(-120)))
+  assert.equal((await D.invoke('plan-wrapup', D1)).handoffSent, true)
+  const fs = require('fs'), path = require('path')
+  fs.rmSync(path.join(D.mailbox, 'receipts', `receipt--handoff-${D1}.json`))
+  assert.equal((await D.invoke('plan-wrapup', D1)).handoffSent, true)
+  assert.equal(D.receipts().filter(x => x.action === 'plan-handoff').length, 1)
+})
+
+test('같은 과목·같은 칸이어도 다른 자료나 복습은 주간 할 일을 가리지 않는다', async () => {
+  D.reset()
+  const day = { morning: [], afternoon: [{ id: 'w-nlp', title: '자연어처리 10주차-1 2번' }], evening: [] }
+  D.writeInbox(`weekly--${WEEK}.json`, { ...weekly(iso(-120)), days: { [D1]: day } })
+  const dpWith = (text) => ({ schemaVersion: 1, kind: 'day-plan', date: D1, weekId: WEEK, status: 'proposed', revision: 1, createdAt: iso(-60),
+    slots: { afternoon: { must: [{ id: 'd-nlp', subject: '자연어처리', text }], extra: [] } } })
+  for (const [text, hidden] of [['자연어처리 10주차-2 2번', false], ['자연어처리 10주차-1 2번 복습', false], ['자연어처리 10주차-1 2번 · 설명', true]]) {
+    D.writeInbox(`dayplan--${D1}.json`, dpWith(text))
+    const it = find(await D.invoke('plan-day', D1), 'w-nlp')
+    assert.equal(!!it.superseded, hidden, text)
+  }
 })

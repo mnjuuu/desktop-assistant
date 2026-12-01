@@ -94,8 +94,8 @@ function mergeChanges(fresh, base, mine) {
   }
   return fresh
 }
-function saveState(s) {
-  if (stateBroken) return
+function saveState(s) {   // 저장했으면 true
+  if (stateBroken) return false
   const base = stateBase.get(s)
   let out = s
   if (base && base.ver !== stateVer) {   // 오래된 사본 → 바뀐 칸만 최신 위에
@@ -110,11 +110,12 @@ function saveState(s) {
     if (bakOld && fs.existsSync(STATE_PATH)) { try { JSON.parse(fs.readFileSync(STATE_PATH, 'utf8')); fs.copyFileSync(STATE_PATH, STATE_PATH + '.bak') } catch {} }
     fs.writeFileSync(STATE_PATH + '.tmp', text)
     fs.renameSync(STATE_PATH + '.tmp', STATE_PATH)
-  } catch (err) { console.error('상태 저장 실패:', err); return }
+  } catch (err) { console.error('상태 저장 실패:', err); return false }
   stateVer++
   if (out === s) stateBase.set(s, { ver: stateVer, raw: text })   // 같은 객체를 이어서 고쳐 저장해도 됨
   else { stateBase.set(out, { ver: stateVer, raw: text }); stateBase.set(s, { ver: -1, raw: JSON.stringify(s) }) }   // 오래된 사본은 다음에도 바뀐 칸만 얹음
   if (typeof scheduleProgressFile === 'function') scheduleProgressFile()
+  return true
 }
 
 // ── 메일박스 감시 ──────────────────────────────────────
@@ -653,7 +654,8 @@ function writeHandoff(date) {
   const items = handoffItems(date)
   const st = loadState(); st.handoffSent = st.handoffSent || {}
   const sig = JSON.stringify(items)
-  if (st.handoffSent[date] === sig) return { items, sent: true }
+  const config0 = loadConfig(), fp0 = config0.mailboxFolder ? path.join(config0.mailboxFolder, 'receipts', `receipt--handoff-${date}.json`) : ''
+  if (st.handoffSent[date] === sig && fp0 && fs.existsSync(fp0)) return { items, sent: true }   // 같은 내용을 이미 넣었고 파일도 있으면 그대로
   let sent = false   // 실제로 썼을 때만 '보냄'으로 기억 (못 썼으면 다음에 다시)
   const config = loadConfig()
   if (config.mailboxFolder) {
@@ -1897,7 +1899,7 @@ function dayPlanFor0(date) {
     if (conf.snapshot.firstTask) conf.snapshot.firstTask.subject = subj(conf.snapshot.firstTask.subject)
     // 수정본: 번호가 더 크거나, 번호가 같거나 작아도 더 나중에 만든 다른 내용이면 (닷이 번호를 다시 1부터 써도 놓치지 않게)
     const pending = file && (file.revision > conf.revision || (R.isLater(file.createdAt, conf.snapshot.createdAt) && JSON.stringify(file.slots) !== JSON.stringify(conf.snapshot.slots))) ? file : null
-    return { ...conf.snapshot, status: 'confirmed', pendingRevision: pending ? pending.revision : null }
+    return { ...conf.snapshot, status: 'confirmed', pendingRevision: pending ? pending.revision : null, pendingPlan: pending ? { createdAt: pending.createdAt, slots: pending.slots } : null }   // 확정 전에 새 내용을 보여 주려고
   }
   if (!file) return null
   return { ...file, status: file.status === 'confirmed' ? 'confirmed' : 'proposed', pendingRevision: null }
@@ -1944,8 +1946,10 @@ function dayplanLinksFor(date, w, dp) {
   return musts.filter(x => {
     if (!x.subject || !(R.sameSubject(w.subject, x.subject) || R.subjectIdOf(w) === R.subjectIdOf(x))) return false   // 과목 목록에 없는 과목도 이름 앞부분으로
     const xr = stepRangeOf(x.title)
-    if (wr && xr && wr.unit === xr.unit) return xr.nums.some(n => wr.nums.includes(n))
-    return x.slot === (w.relocate || w.slot)
+    if (wr && xr) return wr.unit === xr.unit && xr.nums.some(n => wr.nums.includes(n))   // 같은 자료(복습 여부 포함)의 겹친 번호만
+    // 번호로 못 읽는 이름: 과목과 칸만 같다고 다른 자료·복습을 가리지 않음 — 이름 앞부분(' · ' 앞)이 같을 때만
+    const label = (it) => String(it.title || '').split(/\s+·\s+/)[0].replace(/\s+/g, '')
+    return !!label(w) && label(w) === label(x)
   })
 }
 // 하나의 판정기: 기록으로 완료·남은 번호를 정하고, 하루 계획이 대체한 주간 할 일은 '했는지 확인할 번호'(checkRest)만 따로 남김
@@ -2029,15 +2033,17 @@ ipcMain.handle('plan-part', async (event, { item, nums, did }) => {
   if (did && item.date) { try { await syncDerivedDone(item.date, { partNumbers: ns }) } catch {} }
   return { ok: true, sent }
 })
-ipcMain.handle('dayplan-confirm', (event, { date, useRevision }) => {
+ipcMain.handle('dayplan-confirm', (event, { date, useRevision, useCreatedAt } = {}) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) return { ok: false, reason: 'missing' }
   const file = readDayPlanFile(date)
   if (!file) return { ok: false, reason: 'missing' }
-  if (useRevision != null && file.revision !== useRevision) return { ok: false, reason: 'changed', revision: file.revision }   // 화면에서 본 수정본만 확정 (그사이 바뀌었으면 다시 보여 줌)
+  // 화면에서 본 수정본만 확정: 번호와 작성 시각이 둘 다 같아야 (닷이 번호를 다시 써도 본 적 없는 내용은 확정 안 함)
+  if (file.revision !== useRevision || (file.createdAt || '') !== (useCreatedAt || '')) return { ok: false, reason: 'changed', revision: file.revision }
   const st = loadState()
   st.dayplanConfirmed = st.dayplanConfirmed || {}
   st.dayplanConfirmed[date] = { revision: file.revision, at: new Date().toISOString(), snapshot: file }
   for (const k of Object.keys(st.dayplanConfirmed)) if (k < localDate(new Date(Date.now() - 14 * 864e5))) delete st.dayplanConfirmed[k]
-  saveState(st)
+  if (!saveState(st)) return { ok: false, reason: 'save' }   // 두기에 못 남겼으면 확정했다고 하지 않음
   const sent = writePlanReceipt('dayplan-confirm', { weekId: file.weekId, id: date, title: date }, { date, revision: file.revision })
   return { ok: true, sent }
 })
