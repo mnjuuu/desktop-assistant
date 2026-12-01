@@ -1125,6 +1125,26 @@
 
     const ASSETS_DIR = path.join(__dirname, 'assets')
     const manifest = JSON.parse(fs.readFileSync(path.join(ASSETS_DIR, 'manifest.json'), 'utf8'))
+    // ── 캐릭터 팩: 설정에서 고른 캐릭터(assets/characters/<id>/)의 그림을 씀. 폴더 구조·파일 이름은 두기(assets/)와 같음 ──
+    // 만드는 중에도 쓰게: 그 캐릭터에 아직 없는 그림은 그 캐릭터의 대기 그림(A2 첫 장)으로, 대기 그림도 없으면 두기 그림으로
+    // 캐릭터가 나오는 그림만 바꿈 (기본 모션·공부·주간 리뷰·가장자리). 다이너마이트·말풍선·소품·아이콘은 같이 씀
+    const CHAR = ipcRenderer.sendSync('character-get') || { id: 'dugi', name: '두기', root: '' }
+    const CHAR_ROOT = CHAR.root || ''
+    const CHAR_KINDS = /^(motions|study|weekly-review[\\/]frames|edge)[\\/].*\.png$/i
+    const charOwn = new Map()
+    const hasOwn = (rel) => { if (!charOwn.has(rel)) charOwn.set(rel, !!CHAR_ROOT && fs.existsSync(path.join(CHAR_ROOT, rel))); return charOwn.get(rel) }
+    function charJson(rel, base) { if (!CHAR_ROOT) return base; try { return JSON.parse(fs.readFileSync(path.join(CHAR_ROOT, rel), 'utf8')) } catch { return base } }
+    ;(() => {   // 캐릭터 manifest.json이 있으면 같은 id 모션의 frames·durationsMs·fps 등을 덮어씀 (프레임 수가 달라도 됨)
+      const own = charJson('manifest.json', null)
+      for (const m of (own && Array.isArray(own.motions) ? own.motions : [])) { const b = manifest.motions.find(x => x.id === m.id); if (b) Object.assign(b, m) }
+    })()
+    const charIdleRel = (() => { const a2 = manifest.motions.find(x => x.id === 'A2'); const rel = a2 && a2.frames && a2.frames[0] ? path.join(a2.folder, a2.frames[0]) : ''; return rel && hasOwn(rel) ? rel : '' })()
+    function charFile(rel) {
+      const base = path.join(ASSETS_DIR, rel)
+      if (!CHAR_ROOT || !CHAR_KINDS.test(rel)) return base
+      if (hasOwn(rel)) return path.join(CHAR_ROOT, rel)
+      return charIdleRel ? path.join(CHAR_ROOT, charIdleRel) : base
+    }
 
     const characterEl = document.getElementById('character')
     const bubbleEl    = document.getElementById('bubble')
@@ -1240,12 +1260,12 @@
     // 필기(1~3)·타이핑(4~7) 반복 중 기준 컷에서 가끔 눈 깜빡임, 45~90초마다 표정 반응 묶음.
     // 다른 모션이 시작되면(중지·알림 등) 바로 끊김
     const STUDY_DIR = path.join(ASSETS_DIR, 'study')
-    const studyMotion = JSON.parse(fs.readFileSync(path.join(STUDY_DIR, 'study-motion.json'), 'utf8'))
+    const studyMotion = charJson(path.join('study', 'study-motion.json'), JSON.parse(fs.readFileSync(path.join(STUDY_DIR, 'study-motion.json'), 'utf8')))
     let studyLoopTimer = null
     let studyLoopActive = false
     let lastReactionSeq = null
     const randBetween = ([a, b]) => a + Math.random() * (b - a)
-    function showStudyFrame(rel) { characterEl.src = path.join(STUDY_DIR, rel) }
+    function showStudyFrame(rel) { characterEl.src = charFile(path.join('study', rel)) }
 
     function stopStudyLoop() {
       studyLoopActive = false
@@ -1341,7 +1361,7 @@
 
       function showFrame() {
         const frameName = motion.frames[frameIndex]
-        characterEl.src = path.join(ASSETS_DIR, motion.folder, frameName)
+        characterEl.src = charFile(path.join(motion.folder, frameName))
 
         if (motion.caption && motion.caption.frame === frameIndex + 1 && motion.caption.render === 'appBubble') {
           showBubble(motion.caption.text, 3000)
@@ -1504,7 +1524,7 @@
       const finishAt = dp.finishFrame
 
       function showFrame() {
-        characterEl.src = path.join(ASSETS_DIR, motion.folder, motion.frames[frameIndex])
+        characterEl.src = charFile(path.join(motion.folder, motion.frames[frameIndex]))
         const frameNum = frameIndex + 1
         propEl.style.display = frameNum < finishAt ? '' : 'none'
 
@@ -2129,15 +2149,15 @@
     // ── 일요일 주간 검토 모션 (assets/weekly-review/motions.json — 사용자 제작 팩 v4) ──
     // letterArrive(걸어오며) → readLoop×3(말풍선, 버튼 숨김) → awaitChoice(버튼) → 웅: unfold → 필기·차·과자 반복 / 지금은 안 열기: decline / 검토 끝내기: finish
     // 모션만 담당 — 노션 저장·확정·닷에게 보내기는 하지 않음
-    const WR = JSON.parse(fs.readFileSync(path.join(ASSETS_DIR, 'weekly-review', 'motions.json'), 'utf8'))
+    const WR = charJson(path.join('weekly-review', 'motions.json'), JSON.parse(fs.readFileSync(path.join(ASSETS_DIR, 'weekly-review', 'motions.json'), 'utf8')))
     const wrFx = { steam: document.getElementById('wr-steam'), thought: document.getElementById('wr-thought'), flowers: document.getElementById('wr-flowers') }
     const wrSleep = (ms) => new Promise(r => setTimeout(r, ms))
     // 미리 불러 두기
     for (const f of new Set(Object.values(WR).filter(Array.isArray).flat().filter(x => Array.isArray(x) && typeof x[0] === 'string').map(x => x[0]).concat(WR.taste))) {
-      const im = new Image(); im.src = path.join(ASSETS_DIR, 'weekly-review', 'frames', f + '.png')
+      const im = new Image(); im.src = charFile(path.join('weekly-review', 'frames', f + '.png'))
     }
     function wrShow(n) {
-      characterEl.src = path.join(ASSETS_DIR, 'weekly-review', 'frames', n + '.png')
+      characterEl.src = charFile(path.join('weekly-review', 'frames', n + '.png'))
       const mug = n.startsWith('treats/') || /^table\/(ready|write-a|write-b|blink)$/.test(n)
       wrFx.steam.hidden = !mug
       if (mug) { const [x, y] = WR.steam[n] || WR.steam.idle; wrFx.steam.style.left = x * 100 + '%'; wrFx.steam.style.top = y * 100 + '%' }
@@ -3557,7 +3577,7 @@
     let headTopCache = null   // 대기 첫 프레임에서 그림이 시작되는 줄(정수리)과 그 줄의 가운데 — 512 캔버스 기준
     ;(() => {
       const idle = manifest && manifest.motions.find(m => m.id === 'A2')
-      const src = idle && idle.frames && idle.frames[0] ? path.join(ASSETS_DIR, idle.folder || 'motions/A2_idle', idle.frames[0]) : path.join(ASSETS_DIR, 'motions', 'A2_idle', 'A2_idle_01.png')
+      const src = charFile(idle && idle.frames && idle.frames[0] ? path.join(idle.folder || 'motions/A2_idle', idle.frames[0]) : path.join('motions', 'A2_idle', 'A2_idle_01.png'))
       const im = new Image()
       im.onload = () => {
         const c = document.createElement('canvas'); c.width = c.height = 512
@@ -3722,7 +3742,7 @@
       let i = 0, noteTimer = null
       const notes = () => { let k = 0; dynNote.classList.add('show'); noteTimer = setInterval(() => { dynNote.src = `${DYN}X1_note_0${(k++ % 3) + 1}.png` }, 220) }
       const step = () => {
-        characterEl.src = path.join(ASSETS_DIR, m.folder, m.frames[i])
+        characterEl.src = charFile(path.join(m.folder, m.frames[i]))
         if (i + 1 === 6) notes()
         if (i + 1 === (m.explodeAtFrame || 7)) boom()
         const d = m.durationsMs[i++]
@@ -3909,7 +3929,7 @@
     const RING_ITEMS = [
       { key: 'plan', label: '하루 계획', src: 'assets/icons/plan-calendar.png', w: PLAN_ICON_W, h: PLAN_ICON, act: () => openPlanFromMenu() },
       { key: 'laptop', label: '잠자기 방지', src: 'assets/icons/starlight-open.png', w: 120, h: 120, pad: 18, artTop: 26, act: () => onKeepWorkingClick() },
-      { key: 'chat', label: '두기와 대화하기', src: 'assets/icons/chat-ring.png', w: 84, h: Math.round(84 * 379 / 424), act: () => { menuOpen = false; removeRing(); playMotion('F3', () => playMotion(getIdleMotion())); openChat() } },
+      { key: 'chat', label: `${CHAR.name}와 대화하기`, src: 'assets/icons/chat-ring.png', w: 84, h: Math.round(84 * 379 / 424), act: () => { menuOpen = false; removeRing(); playMotion('F3', () => playMotion(getIdleMotion())); openChat() } },
       { key: 'blog', label: '블로그', src: 'assets/icons/blog-ring.png', w: 104, h: Math.round(104 * 281 / 424), act: () => onBlogMenuClick() },
     ]
     const RING_RX = 98, RING_RY = 26
@@ -4116,7 +4136,7 @@
       let frameIndex = 0
 
       function showG0Frame() {
-        characterEl.src = path.join(ASSETS_DIR, grabMotion.folder, grabMotion.frames[frameIndex])
+        characterEl.src = charFile(path.join(grabMotion.folder, grabMotion.frames[frameIndex]))
 
         const frameNum = frameIndex + 1
         if (frameNum >= pickup.detachAtFrame) {
@@ -4469,7 +4489,7 @@
     const edgeImgs = {}
     for (const [key, file] of Object.entries({ idle: 'A2-idle.png', head: 'A2-face.png', body: 'A2-body-only.png', peek: 'A2-peek-angle.png', wrap: 'wrapped-body.png' })) {
       const im = new Image()
-      im.src = path.join(ASSETS_DIR, 'edge', file)
+      im.src = charFile(path.join('edge', file))
       edgeImgs[key] = im
     }
     let edge = null   // { side, mode, t0, stretch, inset, anchor, point, drag, reseat }
@@ -4780,7 +4800,7 @@
     function blogMotion(id) { return manifest.motions.find(m => m.id === id) }
     function showBlogFrame(id, idx) {
       const m = blogMotion(id)
-      characterEl.src = path.join(ASSETS_DIR, m.folder, m.frames[idx])
+      characterEl.src = charFile(path.join(m.folder, m.frames[idx]))
     }
 
     // BLOG0: 메뉴 자리의 수첩을 왼손 쪽으로 집기 (캐릭터 반전, 4컷부터 손 좌표 추적)
@@ -4795,7 +4815,7 @@
       if (motionTimer) clearTimeout(motionTimer)
       let frameIndex = 0
       function step() {
-        characterEl.src = path.join(ASSETS_DIR, BLOG0.folder, BLOG0.frames[frameIndex])
+        characterEl.src = charFile(path.join(BLOG0.folder, BLOG0.frames[frameIndex]))
         const frameNum = frameIndex + 1
         if (frameNum >= pickup.detachAtFrame) {
           const grip = pickup.gripCanvasPx[String(frameNum)]
@@ -4935,7 +4955,7 @@
           }
         }
         const idx = queue.shift()
-        characterEl.src = path.join(ASSETS_DIR, motion.folder, motion.frames[idx])
+        characterEl.src = charFile(path.join(motion.folder, motion.frames[idx]))
         if (idx === 2) triggerBlogBubble()
         blog2LoopTimer = setTimeout(step, motion.durationsMs[idx])
       }

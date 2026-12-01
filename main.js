@@ -37,6 +37,26 @@ function saveConfig(c) {
 // 기준 과목 목록 = 열품타 과목 + 시험 설정 과목, 별칭 = 설정 subjectAliases (예: { "NLP": "자연어처리" })
 function refreshSubjects(c = loadConfig()) { R.setSubjects([...(c.yptSubjectNames || []), ...Object.keys(c.examSubjects || {})], c.subjectAliases || {}) }
 refreshSubjects()
+// ── 캐릭터 팩: assets/characters/<id>/character.json { id, name } — 두기는 기본(assets/ 바로 아래) ──
+const CHAR_DIR = path.join(__dirname, 'assets', 'characters')
+function listCharacters() {
+  const out = [{ id: 'dugi', name: '두기', root: '' }]
+  try {
+    for (const d of fs.readdirSync(CHAR_DIR)) {
+      try { const j = JSON.parse(fs.readFileSync(path.join(CHAR_DIR, d, 'character.json'), 'utf8')); if (j && j.id === d && d !== 'dugi') out.push({ id: d, name: str(j.name, 20) || d, root: path.join(CHAR_DIR, d) }) } catch {}
+    }
+  } catch {}
+  return out
+}
+function activeCharacter() { const all = listCharacters(), id = (TEST_DIR && process.env.DUGI_CHARACTER) || loadConfig().character || 'dugi'; return all.find(c => c.id === id) || all[0] }   // 개발 테스트: DUGI_CHARACTER=<id>
+ipcMain.on('character-get', (e) => { e.returnValue = activeCharacter() })
+ipcMain.handle('character-list', () => ({ list: listCharacters().map(({ id, name }) => ({ id, name })), active: activeCharacter().id }))
+ipcMain.handle('character-set', (e, id) => {
+  if (!listCharacters().some(c => c.id === id)) return { ok: false }
+  const c = loadConfig(); c.character = id; saveConfig(c)
+  if (mainWin && !mainWin.isDestroyed()) mainWin.reload()   // 그림은 창을 새로 열 때 읽음
+  return { ok: true }
+})
 ipcMain.handle('subject-rules', () => { const c = loadConfig(); return { known: [...(c.yptSubjectNames || []), ...Object.keys(c.examSubjects || {})], aliases: c.subjectAliases || {} } })   // 화면도 같은 기준으로
 
 // ── 상태 파일(mailbox-state.json) 저장은 여기 한 곳에서만 ──

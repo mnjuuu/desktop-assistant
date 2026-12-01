@@ -140,6 +140,15 @@
   </section>
 
   <section>
+    <h2>🐾 캐릭터</h2>
+    <div class="row">
+      <span class="grow">바탕화면 캐릭터</span>
+      <select id="character"></select>
+    </div>
+    <p class="desc" style="margin-top:6px">그림이 아직 없는 장면은 그 캐릭터의 기본 자세로 보여요. 바꾸면 캐릭터 창이 새로 켜져요.</p>
+  </section>
+
+  <section>
     <h2>📬 우편함 폴더</h2>
     <p class="desc">inbox·receipts 폴더가 들어 있는 상위 폴더예요.</p>
     <div class="row">
@@ -270,6 +279,12 @@
 
     // 시작
     ipcRenderer.invoke('get-login-item').then(on => { $('login-item').checked = on })
+    ipcRenderer.invoke('character-list').then(({ list, active }) => {
+      const sel = $('character')
+      for (const c of list) { const o = document.createElement('option'); o.value = c.id; o.textContent = c.name; sel.appendChild(o) }
+      sel.value = active
+      sel.addEventListener('change', () => ipcRenderer.invoke('character-set', sel.value))
+    })
     $('login-item').addEventListener('change', (e) => ipcRenderer.invoke('set-login-item', e.target.checked))
 
     // 우편함
