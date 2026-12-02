@@ -3799,8 +3799,13 @@
       (m) => `${m}분째예요… 두기 손이 근질근질해요`,
       () => '이제 진짜 공부할 시간이에요!',
     ]
+    let dynLastMsgAt = 0
+    setInterval(() => {
+      if (dynEl.classList.contains('show') && Date.now() - dynLastMsgAt > 20000) { dynEl.classList.remove('show', 'danger', 'paused'); dynWatchEnd() }
+    }, 5000)
     ipcRenderer.on('dynamite', (e, d) => {
-      if (edge) return
+      dynLastMsgAt = Date.now()
+      if (edge && d.state !== 'hide') return   // 가장자리에 숨어 있어도 '숨기기'는 받음 (놓치면 공부가 끝나도 남음)
       if (d.state === 'hide') { dynEl.classList.remove('show', 'danger', 'paused'); dynWatchEnd(); return }
       if (d.state === 'pause') { dynWatchEnd(); dynEl.classList.add('paused'); dynEl.classList.remove('danger'); if (d.remain != null) dynSet(d.remain); return }
       if (d.state === 'start' || d.state === 'tick') {

@@ -3348,7 +3348,8 @@ setInterval(async () => {
       sendToRenderer('dynamite', { state: 'done', ok: !!(res && res.ok), label: target.label, item: cur.item, studying: !!cur.studying, closed: fg.autoClose !== false })
       dyn.booming = false
     }
-  } finally { dyn.busy = false }
+  } catch (err) { console.error('다이너마이트 오류:', err); if (dyn.on) { dyn.on = false; sendToRenderer('dynamite', { state: 'hide' }) } }
+  finally { dyn.busy = false; dyn.booming = false }   // 터지는 도중 오류가 나도 감시가 멈추지 않게
 }, 3000)
 
 
