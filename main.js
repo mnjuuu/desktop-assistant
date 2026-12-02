@@ -23,9 +23,30 @@ const CONFIG_PATH = path.join(app.getPath('userData'), 'config.json')
 const TEST_DIR = !app.isPackaged && process.env.DUGI_TEST_DIR ? process.env.DUGI_TEST_DIR : ''
 const STATE_PATH  = TEST_DIR ? path.join(TEST_DIR, 'mailbox-state.json') : path.join(app.getPath('userData'), 'mailbox-state.json')
 
+// ── 읽기 캐시: 파일의 수정 시각·크기가 그대로면 전에 읽은 글을 다시 씀 (바뀌면 바로 새로 읽음) ──
+// 계획 계산은 날짜마다 같은 상태·설정·우편함 파일을 수백 번 읽어서 본체가 멈췄음(그동안 두기 끌기도 멈춤). 해석(JSON.parse)은 매번 새로 해서 고쳐 써도 안전
+const fileCache = new Map()
+function cachedText(fp) {
+  const st = fs.statSync(fp)   // 없으면 예외 — 읽기 실패와 같게
+  const key = `${st.mtimeMs}|${st.size}`
+  const hit = fileCache.get(fp)
+  if (hit && hit.key === key) return hit.text
+  const text = fs.readFileSync(fp, 'utf8')
+  fileCache.set(fp, { key, text })
+  return text
+}
+function cachedList(dir) {
+  const st = fs.statSync(dir)
+  const key = `dir|${st.mtimeMs}`
+  const hit = fileCache.get(dir)
+  if (hit && hit.key === key) return hit.list.slice()
+  const list = fs.readdirSync(dir)
+  fileCache.set(dir, { key, list })
+  return list.slice()
+}
 function loadConfig() {
   let c = {}
-  try { c = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8')) } catch {}
+  try { c = JSON.parse(cachedText(CONFIG_PATH)) } catch {}
   if (TEST_DIR) c.mailboxFolder = path.join(TEST_DIR, 'mailbox')
   return c
 }
@@ -68,7 +89,7 @@ const stateBase = new WeakMap()   // 읽은 객체 → { ver: 읽을 때 저장 
 let stateVer = 0, stateBroken = false
 function loadState() {
   let raw = null, s = null
-  try { raw = fs.readFileSync(STATE_PATH, 'utf8') } catch {}
+  try { raw = cachedText(STATE_PATH) } catch {}
   if (raw != null) { try { s = JSON.parse(raw) } catch {} }
   if (raw != null && !s) {
     try { raw = fs.readFileSync(STATE_PATH + '.bak', 'utf8'); s = JSON.parse(raw); console.error('상태 파일이 깨져서 백업에서 읽음') } catch { s = null }
@@ -77,6 +98,16 @@ function loadState() {
   if (!s || typeof s !== 'object') { s = EMPTY_STATE(); raw = null }
   stateBase.set(s, { ver: stateVer, raw })
   return s
+}
+// 읽기 전용 상태: 파일이 그대로면 해석해 둔 객체를 같이 씀 (빠름). 고칠 땐 반드시 loadState()로 새로 받아서 saveState
+let peekCache = null
+function peekState() {
+  let raw = null
+  try { raw = cachedText(STATE_PATH) } catch {}
+  if (peekCache && peekCache.raw === raw) return peekCache.obj
+  const obj = loadState()
+  peekCache = { raw, obj }
+  return obj
 }
 const plainObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v)
 function mergeChanges(fresh, base, mine) {
@@ -322,15 +353,15 @@ function readWeeklyPlan(raw, done) {
 }
 let planPreview = null   // 설정의 미리보기 (우편함엔 안 씀)
 function findPlanFor(date) {
-  const done = loadState().planDone || {}
+  const done = peekState().planDone || {}
   if (planPreview && planPreview.days[date]) return readWeeklyPlan(planPreview, done)
   const dir = inboxDir()
   let best = null
   try {
-    for (const f of fs.readdirSync(dir)) {
+    for (const f of cachedList(dir)) {
       if (!f.startsWith('weekly--') || !f.endsWith('.json')) continue
       try {
-        const p = readWeeklyPlan(JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')), done)
+        const p = readWeeklyPlan(JSON.parse(cachedText(path.join(dir, f))), done)
         if (p && p.days[date] && (!best || R.isLater(p.confirmedAt, best.confirmedAt))) best = p
       } catch {}
     }
@@ -355,7 +386,7 @@ function reconcileMoves() {
   for (const [key, m] of Object.entries(moves)) {
     const weekId = key.slice(0, key.indexOf(':')), id = key.slice(key.indexOf(':') + 1)
     let p = null
-    try { p = readWeeklyPlan(JSON.parse(fs.readFileSync(path.join(inboxDir(), `weekly--${weekId}.json`), 'utf8')), {}) } catch {}
+    try { p = readWeeklyPlan(JSON.parse(cachedText(path.join(inboxDir(), `weekly--${weekId}.json`))), {}) } catch {}
     if (!p || !p.confirmedAt || (m.basePlan && m.basePlan === p.confirmedAt)) continue
     const pos = planPosOf(p, id)
     if (!pos) continue
@@ -413,7 +444,7 @@ ipcMain.handle('plan-day', async (event, date) => {
 // 지난날·이동 상태: 옮긴 건 원래 날짜에 "12/3으로 이동", 지난 날의 할 일은 미완료, 수업·근로는 지난 일정, 마감은 마감 지남
 function md(date) { const [, m, d] = date.split('-').map(Number); return `${m}/${d}` }
 function applyPlanStatus(slots, date) {
-  const moves = loadState().planMoves || {}
+  const moves = peekState().planMoves || {}
   const today = localDate(), now = Date.now()
   for (const it of Object.values(slots).flat()) {
     const mv = moves[`${it.weekId}:${it.id}`]
@@ -427,7 +458,7 @@ function applyPlanStatus(slots, date) {
 }
 // 지운 것 빼기 · 같은 날 칸을 바꾼 것 옮기기 · 시간 있는 것 먼저 정렬
 function finalizeSlots(slots) {
-  const st0 = loadState(), del = { ...(st0.planDeleted || {}), ...(st0.planUnassigned || {}) }   // 미배정도 하루 목록에선 빠짐
+  const st0 = peekState(), del = { ...(st0.planDeleted || {}), ...(st0.planUnassigned || {}) }   // 미배정도 하루 목록에선 빠짐
   const all = Object.entries(slots).flatMap(([k, arr]) => arr.map(it => [k, it]))
   for (const k of Object.keys(slots)) slots[k] = []
   for (const [k, it] of all) {
@@ -446,7 +477,7 @@ function finalizeSlots(slots) {
   }
 }
 function movedInto(date, slots) {
-  const st = loadState(), moves = st.planMoves || {}, done = st.planDone || {}
+  const st = peekState(), moves = st.planMoves || {}, done = st.planDone || {}
   const present = new Set(Object.values(slots || {}).flat().map(it => `${it.weekId}:${it.id}`))   // 그날 계획에 그대로 있으면 계획 쪽에서 칸만 바꿈
   return Object.entries(moves).filter(([k, m]) => m.to === date && (m.from !== date || !present.has(k))).map(([k, m]) => ({
     ...m.item, subject: subj(m.item.subject) || R.subjectOfTitle(m.item.title), slot: m.slot, window: m.window || '', start: m.start || m.item.start || null, end: m.end || m.item.end || null, at: m.at || m.item.at || null,
@@ -455,7 +486,7 @@ function movedInto(date, slots) {
 // 오늘 기준 지난 7일의 못 한 할 일 (자동으로 옮기지 않음 — 골라서 옮김). 수업·근로·마감은 제외
 function leftoverItems(today) {
   const out = []
-  const moves = loadState().planMoves || {}
+  const moves = peekState().planMoves || {}
   for (let k = 7; k >= 1; k--) {
     const d = new Date(today + 'T00:00:00'); d.setDate(d.getDate() - k)
     const date = localDate(d)
@@ -467,7 +498,7 @@ function leftoverItems(today) {
     resolvePlan(date, items, dayPlanFor(date))
     for (const it of items) {
       const mv = moves[`${it.weekId}:${it.id}`]
-      if (it.kind !== 'task' || it.done || it.superseded || (mv && mv.to !== date) || (loadState().planDeleted || {})[`${it.weekId}:${it.id}`] || (loadState().planUnassigned || {})[`${it.weekId}:${it.id}`]) continue
+      if (it.kind !== 'task' || it.done || it.superseded || (mv && mv.to !== date) || (peekState().planDeleted || {})[`${it.weekId}:${it.id}`] || (peekState().planUnassigned || {})[`${it.weekId}:${it.id}`]) continue
       out.push({ ...it, title: it.restTitle || it.title, fromLabel: md(date), unassigned: true })   // 일부만 했으면 남은 번호만
     }
   }
@@ -545,13 +576,13 @@ function studySlotsOf(p, date) {
 }
 // 할 일의 남은 분: 진행 기록(멈출 때 고른 것) → 닷의 예상 분
 function remainingMin(it) {
-  const pr = (loadState().planProgress || {})[`${it.weekId}:${it.id}`]
+  const pr = (peekState().planProgress || {})[`${it.weekId}:${it.id}`]
   if (pr && Number.isFinite(pr.remainingMinutes)) return pr.remainingMinutes
   return it.estimatedMinutes || 0
 }
 // 목표별 여유: (목표일까지 남은 할 일 분) − (그 할 일이 놓인 남은 공부 칸 분). 칸을 여러 목표가 나눠 쓰면 예상 분 비율로 나눔
 function goalStatus(today) {
-  const st = loadState(), del = st.planDeleted || {}
+  const st = peekState(), del = st.planDeleted || {}
   const now = new Date(), nowH = now.getHours() + now.getMinutes() / 60
   const plans = new Map()
   const result = []
@@ -1864,7 +1895,7 @@ function rememberSubjects(res) {
 // ── 다음 날 계획 (닷 제안 dayplan--) — 확정하면 다시 확인받기 전엔 안 바뀜 ──
 function readDayPlanFile(date) {
   try {
-    const d = JSON.parse(fs.readFileSync(path.join(inboxDir(), `dayplan--${date}.json`), 'utf8'))
+    const d = JSON.parse(cachedText(path.join(inboxDir(), `dayplan--${date}.json`)))
     if (d.kind !== 'day-plan' || d.schemaVersion !== 1 || d.date !== date) return null
     const item = (x, slot, kind) => {
       const text = str(x && (x.text || x.title), 200); if (!text) return null
@@ -1935,7 +1966,7 @@ function rangeTitle(it, nums) {   // "인공지능개론 05강 7~8번" + [7] →
   return `${pre ? pre + ' ' : ''}${R.unitLabel(r.unit, nums)}`
 }
 function applyRenames(items) {
-  const rn = loadState().planRenames || {}
+  const rn = peekState().planRenames || {}
   for (const it of items) { const t = rn[`${it.weekId}:${it.id}`]; if (t) it.title = t }
 }
 // 닷 하루 계획 필수 계획 ↔ 주간 할 일 연결: 같은 과목에서 범위가 겹치면(단위가 달라 못 비교하면 같은 칸) 하루 계획이 대체(superseded)
@@ -1957,14 +1988,20 @@ function dayplanLinksFor(date, w, dp) {
 //  · 예전 체크(planDone)·부분 확인(planPartDone)은 처음 한 번 기록으로 옮김
 function resolvePlan(date, items, dp) {
   applyRenames(items)
-  const st = loadState(), pdone = st.planDone || {}, part = st.planPartDone || {}
-  st.recordsFromDone = st.recordsFromDone || {}
+  let st = peekState()
+  const fromDone0 = st.recordsFromDone || {}
+  // 예전 체크(planDone)·부분 확인(planPartDone)을 기록으로 옮길 게 있을 때만 새로 읽어서 저장 (보통은 읽기만)
+  if (items.some(it => { const k = `${it.weekId}:${it.id}`; return ((st.planDone || {})[k] && !fromDone0[k]) || ((st.planPartDone || {})[k] && !fromDone0[`part:${k}`]) })) st = loadState()
+  const pdone = st.planDone || {}, part = st.planPartDone || {}
+  const migrating = st !== (peekCache && peekCache.obj)   // 새로 읽었을 때만 고쳐 씀
+  if (migrating) st.recordsFromDone = st.recordsFromDone || {}
   let changed = false
   const refs = new Map()
   for (const it of items) {
     const ref = stepRef(it); if (!ref) continue
     refs.set(it, ref)
     const key = `${it.weekId}:${it.id}`
+    if (!migrating) continue
     if (pdone[key] && !st.recordsFromDone[key]) { addRecords(st, ref, ref.nums, key); st.recordsFromDone[key] = true; changed = true }
     if (part[key] && !st.recordsFromDone[`part:${key}`]) { addRecords(st, ref, part[key], `part:${key}`); st.recordsFromDone[`part:${key}`] = true; changed = true }
   }
@@ -1992,7 +2029,7 @@ function resolvePlan(date, items, dp) {
 function resolvedDayPlan(date) {
   const dp = dayPlanFor(date)
   if (!dp) return null
-  const pdone = loadState().planDone || {}
+  const pdone = peekState().planDone || {}
   const items = Object.values(dp.slots || {}).flatMap(sl => [...(sl.must || []), ...(sl.extra || [])])
   for (const it of items) { it.dpMust = true; it.done = !!pdone[`${it.weekId}:${it.id}`] }
   resolvePlan(date, items, null)
@@ -2054,7 +2091,7 @@ ipcMain.handle('dayplan-choice', (event, { date, goalId, optionId, text }) => {
 })
 // 과목별 진도 요약: 완료한 범위 · 다음 중간 목표까지 남은 것 · 시험 날짜
 function subjectSummary(date) {
-  const st = loadState(), c = loadConfig()
+  const st = peekState(), c = loadConfig()
   const out = []
   const seen = new Set()
   for (let k = -7; k <= 7; k++) {
@@ -2062,7 +2099,7 @@ function subjectSummary(date) {
     const p = findPlanFor(localDate(d))
     if (!p) continue
     let raw = null
-    try { raw = JSON.parse(fs.readFileSync(path.join(inboxDir(), `weekly--${p.weekId}.json`), 'utf8')) } catch {}
+    try { raw = JSON.parse(cachedText(path.join(inboxDir(), `weekly--${p.weekId}.json`))) } catch {}
     const exams = ((raw && Array.isArray(raw.exams)) ? raw.exams : []).map(e => ({ ...e, subject: subj(e.subject) }))
     for (const g of ((raw && raw.goals) || []).map(g => ({ ...g, subject: subj(g.subject) }))) {
       if (!g.subject || seen.has(g.subject)) continue
@@ -2120,7 +2157,7 @@ ipcMain.handle('progress-info', (event, subject) => {
     const d = new Date(); d.setDate(d.getDate() + k)
     const p = findPlanFor(localDate(d))
     if (!p) continue
-    const rawPlan = (() => { try { return JSON.parse(fs.readFileSync(path.join(inboxDir(), `weekly--${p.weekId}.json`), 'utf8')) } catch { return null } })()
+    const rawPlan = (() => { try { return JSON.parse(cachedText(path.join(inboxDir(), `weekly--${p.weekId}.json`))) } catch { return null } })()
     for (const g of (rawPlan && rawPlan.goals) || []) if (R.sameSubject(g.subject, name) && Array.isArray(g.steps)) for (const x of g.steps) if (typeof x === 'string' && !raw.includes(x)) raw.push(x)
   }
   const last = (st.lastProgress || {})[name] || null
@@ -3009,10 +3046,10 @@ function planStatusKo(it) {
 function examScopeLines(today) {
   const best = {}
   try {
-    for (const f of fs.readdirSync(inboxDir())) {
+    for (const f of cachedList(inboxDir())) {
       if (!f.startsWith('weekly--') || !f.endsWith('.json')) continue
       let raw = null
-      try { raw = JSON.parse(fs.readFileSync(path.join(inboxDir(), f), 'utf8')) } catch { continue }
+      try { raw = JSON.parse(cachedText(path.join(inboxDir(), f))) } catch { continue }
       for (const e0 of (raw && Array.isArray(raw.exams) ? raw.exams : [])) {
         const e = e0 && { ...e0, subject: subj(e0.subject) }
         if (!e || !e.subject) continue
