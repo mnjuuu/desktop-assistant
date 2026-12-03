@@ -930,7 +930,7 @@ ipcMain.handle('plan-card-set', (event, v) => {
   saveConfig(c)
   return planCardCfg()
 })
-ipcMain.on('plan-card-shown', () => { const st = loadState(); st.planCardShownAt = new Date().toISOString(); saveState(st) })
+ipcMain.on('plan-card-shown', () => { planningUntil = Date.now() + PLANNING_GRACE_MS; const st = loadState(); st.planCardShownAt = new Date().toISOString(); saveState(st) })
 setInterval(() => {
   if (!mainWin) return
   const cfg = planCardCfg()
@@ -3327,6 +3327,15 @@ ipcMain.handle('dynamite-set', (event, v) => {
   return dynamiteCfg()
 })
 const dyn = { key: '', used: 0, on: false, lastSeen: 0, prevAt: 0, target: null, busy: false, booming: false }
+// 계획 짜는 중이면 안 셈: 두기 계획 카드를 열었거나 닷(chatgpt.com/dots·설정한 닷 주소)이 맨 앞이면 그때부터 10분, '나중에' 누르면 그 10분 동안
+const PLANNING_GRACE_MS = 10 * 60000
+let planningUntil = 0
+function isDotFront(front) {
+  const u = String((front && front.url) || '')
+  if (!u) return false
+  const d = planSettings().dotUrl.replace(/^https:\/\//, '').split(/[?#]/)[0]
+  return /^(chatgpt\.com|chat\.openai\.com)\/(dots|g)\//.test(u) || (!!d && u.startsWith(d))
+}
 let dynTest = null   // 점검용: { until } 동안 공부할 시간으로 침
 ipcMain.on('dynamite-test', (event, sec) => { dynTest = { until: Date.now() + (sec || 120) * 1000 }; dyn.key = 'test'; dyn.used = Math.max(0, dynamiteCfg().minutes * 60 - (sec || 120)) })
 setInterval(async () => {
@@ -3345,6 +3354,13 @@ setInterval(async () => {
     if (dyn.key !== cur.key) { dyn.key = cur.key; dyn.used = 0; dyn.prevAt = 0 }
     const front = await runFocus(['front'])
     if (front && front.ok) lastFrontApp = front.bundleId || ''
+    if (front && front.ok && isDotFront(front)) planningUntil = Date.now() + PLANNING_GRACE_MS
+    const ask = !studyActive && cur.key !== 'test' ? (peekState().studyStartAsk || {})[cur.key] || {} : {}
+    if (!studyActive && cur.key !== 'test' && (Date.now() < planningUntil || (ask.snoozeUntil && Date.now() < Date.parse(ask.snoozeUntil)))) {
+      dyn.prevAt = 0
+      if (dyn.on) { dyn.on = false; sendToRenderer('dynamite', { state: 'hide' }) }
+      return
+    }
     let target = front && front.ok ? matchGuardTarget(fg, front) : null
     if (!target && fg.sites.length) {   // 맨 앞이 아니어도 옆 창에 띄워 둔 유튜브·인스타(최소화한 창은 빼고)
       const sc = await runFocus(['scan', JSON.stringify(siteWords(fg))])
