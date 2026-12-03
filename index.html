@@ -4250,7 +4250,10 @@
     let longPressTimer = null
     let studyClickHinted = false
     async function handleCharacterClick() {
-      if (currentNotif) return   // 우편함 카드는 줄마다 골라야 닫힘
+      if (currentNotif) {   // 우편함 알림·편지·기록 카드는 줄마다 골라야 닫힘. 보기만 하는 카드(계획·브리핑)는 두기를 누르면 닫힘 (✕와 같음)
+        if (['plan', 'briefing', 'archive'].includes(mailMode) && !mailCard.classList.contains('locked')) closeMailCard(true)
+        return
+      }
       if (menuAnimating) return
       if (yptStudy) {   // 공부 중 한 번 누르기: 하루 계획 카드 열고 닫기 (모션 없이 카드만)
         if (mailMode === 'plan') { closeMailCard(false); return }
