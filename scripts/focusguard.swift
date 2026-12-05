@@ -2,7 +2,7 @@ import Cocoa
 import ApplicationServices
 
 // 집중 모드 도우미 — 결과는 JSON 한 줄. 손쉬운 사용 권한만 사용 (브라우저 자동화 권한 X)
-//   focusguard front                → 맨 앞 앱 {bundleId, name} + 브라우저면 주소창의 url
+//   focusguard front                → 맨 앞 앱 {bundleId, name, windows(화면에 보이는 창 수)} + 브라우저면 주소창의 url
 //   focusguard quit <bundleId>      → 그 앱에 일반 종료 요청 (저장 안 한 문서가 있으면 앱이 물어봄)
 //   focusguard close-tab <bundleId> → 그 앱이 맨 앞일 때만 ⌘W로 지금 탭 닫기
 let args = CommandLine.arguments
@@ -78,8 +78,40 @@ func webAreaURL(pid: pid_t) -> String? {
     return nil
 }
 
+// ── 화면에 실제로 보이는지: 지금 화면의 일반 창(앞→뒤 순서)으로 가려진 정도를 계산 ──
+struct CGWin { let pid: pid_t; let rect: CGRect }
+let screenWins: [CGWin] = {
+    let list = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
+    return list.compactMap { w in
+        guard (w[kCGWindowLayer as String] as? Int) == 0, ((w[kCGWindowAlpha as String] as? Double) ?? 1) > 0.05,
+              let pid = w[kCGWindowOwnerPID as String] as? pid_t,
+              let b = w[kCGWindowBounds as String] as? [String: Any], let r = CGRect(dictionaryRepresentation: b as CFDictionary),
+              r.width > 80, r.height > 80 else { return nil }
+        return CGWin(pid: pid, rect: r)
+    }
+}()
+let screenRects: [CGRect] = NSScreen.screens.map { s in
+    let h = NSScreen.screens.first?.frame.height ?? s.frame.height
+    return CGRect(x: s.frame.minX, y: h - s.frame.maxY, width: s.frame.width, height: s.frame.height)
+}
+// 그 창이 화면에 보이는 비율 (0~1). 다른 데스크톱·숨긴 앱·최소화 창은 목록에 없어서 0
+func visibleFraction(pid: pid_t, frame: CGRect) -> Double {
+    guard let i = screenWins.firstIndex(where: { $0.pid == pid && abs($0.rect.minX - frame.minX) < 4 && abs($0.rect.minY - frame.minY) < 4 && abs($0.rect.width - frame.width) < 8 }) else { return 0 }
+    let r = screenWins[i].rect, above = screenWins[..<i].filter { $0.pid != pid }.map { $0.rect }
+    var seen = 0, total = 0
+    for gx in 0..<12 { for gy in 0..<12 {
+        let p = CGPoint(x: r.minX + r.width * (Double(gx) + 0.5) / 12, y: r.minY + r.height * (Double(gy) + 0.5) / 12)
+        guard screenRects.contains(where: { $0.contains(p) }) else { continue }
+        total += 1
+        if !above.contains(where: { $0.contains(p) }) { seen += 1 }
+    } }
+    return total == 0 ? 0 : Double(seen) / Double(total)
+}
+func shown(_ pid: pid_t, _ win: AXUIElement) -> Bool { visibleFraction(pid: pid, frame: frameOf(win)) >= 0.25 }
+func selectedTab(_ t: AXUIElement) -> Bool { boolAttr(t, "AXSelected") || ((attr(t, kAXValueAttribute) as? Int) ?? 0) == 1 }
+
 // ── 열린 탭 전부 보기: 최소화(⌘M)하지 않은 브라우저 창의 탭 제목 + 독 웹 앱 창 ──
-//   scan '["youtube","instagram"]'  → 제목에 단어가 들어간 탭·웹 앱 창 목록
+//   scan '["youtube","instagram"]'  → 제목에 단어가 들어간 탭·웹 앱 창 중 화면에 보이는 것 (지금 탭 + 1/4 넘게 안 가려진 창)
 //   close '["youtube","instagram"]' → 그 탭·창을 전부 닫음 (최소화한 창은 그대로)
 struct Hit { let pid: pid_t; let bundle: String; let kind: String; let title: String; let win: AXUIElement; let tab: AXUIElement? }
 func boolAttr(_ e: AXUIElement, _ n: String) -> Bool { (attr(e, n) as? Bool) ?? false }
@@ -100,7 +132,7 @@ func tabsOf(_ win: AXUIElement) -> [AXUIElement] {
     }
     return found
 }
-func scanHits(_ words: [String]) -> [Hit] {
+func scanHits(_ words: [String], onlyVisible: Bool = false) -> [Hit] {
     var hits: [Hit] = []
     let has = { (t: String) -> Bool in let l = t.lowercased(); return words.contains { l.contains($0) } }
     for app in NSWorkspace.shared.runningApplications {
@@ -110,6 +142,7 @@ func scanHits(_ words: [String]) -> [Hit] {
         let ax = AXUIElementCreateApplication(app.processIdentifier)
         for w in (attr(ax, kAXWindowsAttribute) as? [AXUIElement]) ?? [] {
             if boolAttr(w, kAXMinimizedAttribute) { continue }   // ⌘M으로 내려 둔 창은 건드리지 않음
+            if onlyVisible && !shown(app.processIdentifier, w) { continue }   // 셀 때는 화면에 보이는 창만 (다른 창 뒤에 가려졌으면 안 셈)
             if web {
                 let name = app.localizedName ?? ""
                 if has(name) || has(str(w, kAXTitleAttribute)) { hits.append(Hit(pid: app.processIdentifier, bundle: b, kind: "webapp", title: name, win: w, tab: nil)) }
@@ -121,6 +154,7 @@ func scanHits(_ words: [String]) -> [Hit] {
                 if has(t) { hits.append(Hit(pid: app.processIdentifier, bundle: b, kind: "window", title: t, win: w, tab: nil)) }
             }
             for t in tabs {
+                if onlyVisible && !selectedTab(t) { continue }   // 셀 때는 지금 보고 있는 탭만 (뒤쪽 탭은 안 셈)
                 let title = [str(t, kAXTitleAttribute), str(t, kAXDescriptionAttribute), str(t, "AXHelp")].first { !$0.isEmpty } ?? ""
                 if has(title) { hits.append(Hit(pid: app.processIdentifier, bundle: b, kind: "tab", title: title, win: w, tab: t)) }
             }
@@ -169,6 +203,7 @@ case "front":
     guard let app = NSWorkspace.shared.frontmostApplication else { fail("no_front") }
     let bundle = app.bundleIdentifier ?? ""
     var d: [String: Any] = ["ok": true, "bundleId": bundle, "name": app.localizedName ?? bundle]
+    d["windows"] = screenWins.filter { $0.pid == app.processIdentifier }.count   // 0이면 창 없이 앱만 맨 앞 (창을 다 닫은 웹 앱 등)
     if browsers.contains(bundle), let url = addressBarURL(pid: app.processIdentifier) ?? webAreaURL(pid: app.processIdentifier), !url.isEmpty { d["url"] = url }
     else if isWebApp(bundle) {
         d["webApp"] = true
@@ -179,7 +214,7 @@ case "front":
 case "scan", "close":
     let words = ((args.count > 2 ? (try? JSONSerialization.jsonObject(with: Data(args[2].utf8))) as? [String] : nil) ?? []).map { $0.lowercased() }.filter { !$0.isEmpty }
     guard !words.isEmpty else { fail("usage") }
-    let hits = scanHits(words)
+    let hits = scanHits(words, onlyVisible: cmd == "scan")
     let list = hits.map { ["bundleId": $0.bundle, "kind": $0.kind, "title": $0.title] }
     if cmd == "scan" { out(["ok": true, "hits": list]) }
     var closed = 0

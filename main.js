@@ -2342,6 +2342,7 @@ function siteHost(text) {
   return String(text || '').trim().toLowerCase().replace(/^[a-z]+:\/\//, '').replace(/^www\./, '').split(/[/?#:\s]/)[0]
 }
 function matchGuardTarget(cfg, front) {
+  if (front.windows === 0) return null   // 창을 다 닫고 앱만 맨 앞에 남은 경우 (쾅 하고 닫은 유튜브 웹 앱 등) — 보는 게 없으니 안 셈
   const app = cfg.apps.find(a => a.bundleId === front.bundleId)
   if (app) return { key: 'app:' + app.bundleId, label: app.name, kind: 'app', bundleId: app.bundleId }
   const host = front.url ? siteHost(front.url) : ''
