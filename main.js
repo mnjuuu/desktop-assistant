@@ -930,7 +930,7 @@ ipcMain.handle('plan-card-set', (event, v) => {
   saveConfig(c)
   return planCardCfg()
 })
-ipcMain.on('plan-card-shown', () => { planningUntil = Date.now() + PLANNING_GRACE_MS; const st = loadState(); st.planCardShownAt = new Date().toISOString(); saveState(st) })
+ipcMain.on('plan-card-shown', () => { const st = loadState(); st.planCardShownAt = new Date().toISOString(); saveState(st) })
 setInterval(() => {
   if (!mainWin) return
   const cfg = planCardCfg()
@@ -3315,8 +3315,8 @@ ipcMain.handle('chat-to-dot', (event, history) => {
 })
 
 
-// ── ② 딴짓 다이너마이트: 공부할 시간인데 공부 안 하고 딴짓(집중 모드에 등록한 앱·사이트)이 맨 앞이면 허용 시간이 줄어듦 ──
-// 다른 데로 가면 멈춤, 0이 되면 두기가 폭파 → 그 앱·사이트 닫기. 허용 시간은 공부할 시간마다 새로. '오늘은 쉴래'면 그 시간엔 안 셈
+// ── ② 딴짓 다이너마이트: 열품타 공부 중에 딴짓(집중 모드에 등록한 앱·사이트)이 보이면 허용 시간이 줄어듦 ──
+// 다른 데로 가면 멈춤, 0이 되면 두기가 폭파 → 그 앱·사이트 닫기. 허용 시간은 공부를 시작할 때마다 새로
 // 허용 시간은 집중 모드의 '이만큼 넘게 쓰면 반응' 분을 같이 씀 (설정 한 곳)
 function dynamiteCfg() { const d = loadConfig().dynamite || {}, m = +focusGuardConfig().minutes; return { enabled: d.enabled !== false, minutes: Number.isFinite(m) && m > 0 ? m : 15, nagEvery: Number.isFinite(d.nagEvery) ? d.nagEvery : 2 } }
 ipcMain.handle('dynamite-get', () => dynamiteCfg())
@@ -3328,25 +3328,15 @@ ipcMain.handle('dynamite-set', (event, v) => {
   return dynamiteCfg()
 })
 const dyn = { key: '', used: 0, on: false, lastSeen: 0, prevAt: 0, target: null, busy: false, booming: false }
-// 계획 짜는 중이면 안 셈: 두기 계획 카드를 열었거나 닷(chatgpt.com/dots·설정한 닷 주소)이 맨 앞이면 그때부터 10분, '나중에' 누르면 그 10분 동안
-const PLANNING_GRACE_MS = 10 * 60000
-let planningUntil = 0
-function isDotFront(front) {
-  const u = String((front && front.url) || '')
-  if (!u) return false
-  const d = planSettings().dotUrl.replace(/^https:\/\//, '').split(/[?#]/)[0]
-  return /^(chatgpt\.com|chat\.openai\.com)\/(dots|g)\//.test(u) || (!!d && u.startsWith(d))
-}
 let dynTest = null   // 점검용: { until } 동안 공부할 시간으로 침
 ipcMain.on('dynamite-test', (event, sec) => { dynTest = { until: Date.now() + (sec || 120) * 1000 }; dyn.key = 'test'; dyn.used = Math.max(0, dynamiteCfg().minutes * 60 - (sec || 120)) })
 setInterval(async () => {
   if (!mainWin || dyn.busy || dyn.booming) return
   const cfg = dynamiteCfg(), fg = focusGuardConfig()
-  // 공부 중(열품타)이면 그 공부 동안, 아니면 계획한 공부할 시간 동안. 허용 모드(🔓)면 안 셈
+  // 열품타 공부 중에만 셈 (공부 시간인데 안 켰으면 공부 시작 알림만). 허용 모드(🔓)면 안 셈
   const cur = studyActive ? { key: `study-${studyStartedAt}`, item: null, studying: true }
-    : dynTest && Date.now() < dynTest.until ? { key: 'test', item: null } : studyTimeNow()
-  const skipped = cur && !studyActive && ((loadState().studyStartAsk || {})[cur.key] || {}).skip
-  if (!fg.enabled || (studyActive && guardAllowSites) || !cur || skipped || (!fg.apps.length && !fg.sites.length)) {   // 다이너마이트 끄면 전부 꺼짐
+    : dynTest && Date.now() < dynTest.until ? { key: 'test', item: null } : null
+  if (!fg.enabled || (studyActive && guardAllowSites) || !cur || (!fg.apps.length && !fg.sites.length)) {   // 다이너마이트 끄면 전부 꺼짐
     if (dyn.on) { dyn.on = false; sendToRenderer('dynamite', { state: 'hide' }) }
     return
   }
@@ -3355,13 +3345,6 @@ setInterval(async () => {
     if (dyn.key !== cur.key) { dyn.key = cur.key; dyn.used = 0; dyn.prevAt = 0 }
     const front = await runFocus(['front'])
     if (front && front.ok) lastFrontApp = front.bundleId || ''
-    if (front && front.ok && isDotFront(front)) planningUntil = Date.now() + PLANNING_GRACE_MS
-    const ask = !studyActive && cur.key !== 'test' ? (peekState().studyStartAsk || {})[cur.key] || {} : {}
-    if (!studyActive && cur.key !== 'test' && (Date.now() < planningUntil || (ask.snoozeUntil && Date.now() < Date.parse(ask.snoozeUntil)))) {
-      dyn.prevAt = 0
-      if (dyn.on) { dyn.on = false; sendToRenderer('dynamite', { state: 'hide' }) }
-      return
-    }
     let target = front && front.ok ? matchGuardTarget(fg, front) : null
     if (!target && fg.sites.length) {   // 맨 앞이 아니어도 옆 창에 띄워 둔 유튜브·인스타(최소화한 창은 빼고)
       const sc = await runFocus(['scan', JSON.stringify(siteWords(fg))])
